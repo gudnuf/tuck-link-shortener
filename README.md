@@ -101,6 +101,8 @@ The validation table was committed as literal fixtures (`33f63c9`) before `norma
 ## Security notes
 
 - Tuck is an open redirect by design: it sends visitors to any http or https URL someone stored. There is no allowlist or reputation check.
+  - An allowlist would be a host list checked in `normalize_url` with a new 422 message: small to add, and it turns Tuck into an internal shortener that only reaches approved sites.
+  - A reputation check would look up each destination in a threat feed (Google Safe Browsing, URLhaus) when it is created, and again on redirect because a site can turn bad later. It blocks known phishing and malware, but it adds an API key, a network call on create, a cache table, a choice of failing open or closed when the feed is down, and a warning page in place of the 302 for flagged links. It also sends every stored URL to a third party, and the demo stops working offline.
 - Only `http` and `https` are accepted. URLs with credentials (`user:pass@`) and URLs that point back at Tuck itself are rejected.
 - All HTML goes through an escape-by-default helper. `?created=` only selects a row and the 404 page never echoes the path.
 - `POST /links` from a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) returns 403.
