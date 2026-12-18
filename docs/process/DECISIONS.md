@@ -32,3 +32,4 @@ Format: time · decision · why · who decided · alternatives rejected.
 - ~14:53 · Prefetch counts like any GET. · Skipping it undercounts when the prefetched redirect is used. · human approved
 - ~14:53 · Rejected: moving Phase 2 to its own doc (brief allows one plan doc); merging launch lane into Lane 0; dropping Nix writable cache (needed for `nix run github:`). · lead
 - 14:54 · PR #1 merged with a merge commit (no squash). Phase 1 started on phase-1/web. · Preserve reviewable history. · human approved
+- 15:0x · Restored an explicit pending state as a pending *control* (button "Shortening…", disabled, aria-busy) after the 14:53 simplification dropped the pending row. · Re-reading the requirements for the README outline showed the requirements ask for a pending state; the simplification had silently removed it. AI_NOTES candidate: AI omission caught by re-checking against requirements. · lead
