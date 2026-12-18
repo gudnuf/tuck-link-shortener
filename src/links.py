@@ -55,6 +55,9 @@ def _is_loopback(host: str) -> bool:
         ip = ipaddress.ip_address(host)
     except ValueError:
         return False
+    # Unwrap ::ffff:127.0.0.1 explicitly: whether is_loopback covers IPv4-mapped
+    # addresses depends on the Python patch release.
+    ip = getattr(ip, "ipv4_mapped", None) or ip
     return ip.is_loopback or ip.is_unspecified
 
 
