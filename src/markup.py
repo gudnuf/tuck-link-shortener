@@ -4,8 +4,8 @@ Every value interpolated with `h` is escaped unless it is already `Markup`.
 Attribute values must always be double-quoted in the template; quotes are
 escaped too, so a value can never leave its attribute.
 
-This module is named `html` and lives on the Worker's import path, so it
-shadows the standard library's `html`. It must not import `html` itself.
+This module is not named `html`: `src/` is on the Worker's import path, so
+that name would shadow the standard library's `html` module.
 """
 
 from __future__ import annotations

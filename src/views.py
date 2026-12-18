@@ -1,0 +1,182 @@
+"""Pages and fragments. Every id, class and data- name is in contract.html.
+
+Values go through `h`, so they are escaped. The stored destination is only
+text or a `title`; the Open control links to the short URL instead.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from links import Rejected
+from markup import Markup, h, join
+
+PAGE = """<!doctype html>
+<html lang="en"{theme}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tuck</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/tuck.css">
+<script src="/assets/htmx.min.js" defer></script>
+<script src="/assets/app.js" defer></script>
+</head>
+<body>
+<header class="site-header">
+<a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false">\
+<use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
+<button id="theme-toggle" class="theme-toggle" type="button" hidden \
+aria-pressed="false" aria-label="Switch to dark theme"><svg class="theme-icon" \
+aria-hidden="true" focusable="false" viewBox="0 0 24 24">\
+<circle cx="12" cy="12" r="5"></circle></svg></button>
+</header>
+{main}</body>
+</html>
+"""
+
+FORM = """<form id="create-form" class="create" action="/links" method="post"{state}{oob}
+hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true"
+hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+<div class="field">
+<label class="field-label" for="url">Long URL</label>
+<input id="url" name="url" type="text" inputmode="url" autocomplete="off"
+autocapitalize="none" autocorrect="off" spellcheck="false"
+placeholder="https://" value="{url}"{url_invalid}>
+</div>
+<details class="alias"{open}>
+<summary class="alias-toggle">Custom alias (optional)</summary>
+<div class="field">
+<label class="field-label" for="alias">Custom alias (optional)</label>
+<div class="field-row">
+<span class="field-prefix">{origin}/</span>
+<input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
+autocapitalize="none" autocorrect="off" spellcheck="false"
+value="{alias}"{alias_invalid}>
+</div>
+<p class="field-hint">3–32 lowercase letters, digits or hyphens; \
+starts and ends with a letter or digit.</p>
+</div>
+</details>
+<button class="button button-primary" type="submit" \
+data-pending-label="Shortening…">Shorten</button>
+<p id="form-error" class="form-error" data-network-error="Could not reach Tuck. \
+Check your connection and try again.">{message}</p>
+</form>
+"""
+
+ERROR_ICON = Markup(
+    '<svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16">'
+    '<path d="M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5" fill="none" '
+    'stroke="currentColor" stroke-width="1.5"/></svg>'
+)
+
+ROW = """<tr id="link-{id}" class="link"{state} style="view-transition-name: link-{id}">
+<td class="link-short"><code data-short-url>{short}</code>{badge}</td>
+<td class="link-dest"><span class="link-url" title="{url}">{url}</span></td>
+<td class="link-count"><span data-count>{count}</span></td>
+<td class="link-actions">
+<button class="button copy" type="button" data-copy="{short}">Copy</button>
+<a class="button open" href="{short}" target="_blank" rel="noopener">Open</a>
+</td>
+</tr>
+"""
+
+TABLE = """<table class="links-table">
+<thead>
+<tr>
+<th scope="col">Short link</th>
+<th scope="col">Destination</th>
+<th scope="col" class="col-count">Clicks</th>
+<th scope="col"><span class="visually-hidden">Actions</span></th>
+</tr>
+</thead>
+<tbody>
+{rows}</tbody>
+</table>
+"""
+
+EMPTY = Markup(
+    '<p class="empty">No links yet. Paste a long URL above to tuck it into a '
+    "short one.</p>\n"
+)
+
+NOT_FOUND = Markup("""<main class="not-found" data-state="404">
+<h1 class="not-found-title">Nothing is tucked here</h1>
+<p class="not-found-text">This short link does not exist. \
+Check the address, or make a new one.</p>
+<a class="button button-primary home-link" href="/">Make a short link</a>
+</main>
+""")
+
+INVALID = Markup(' aria-invalid="true" aria-describedby="form-error"')
+JUST_CREATED = (
+    Markup(' data-state="just-created"'),
+    Markup(' <span class="badge">Just created</span>'),
+)
+
+
+def page(main: Markup, cookie: str | None) -> Markup:
+    # Only the two allowlisted values reach the markup, never the raw cookie.
+    found = re.search(r"(?:^|;)\s*theme=(light|dark)\s*(?:;|$)", cookie or "")
+    theme = Markup(f' class="theme-{found[1]}"' if found else "")
+    return h(PAGE, theme=theme, main=main)
+
+
+def form(origin: str, url: str = "", alias: str = "",
+         error: Rejected | None = None, *, oob: bool = False) -> Markup:
+    field = error.field if error else None
+    return h(
+        FORM,
+        state=Markup(' data-state="error"' if error else ""),
+        oob=Markup(' hx-swap-oob="true"' if oob else ""),
+        url=url,
+        url_invalid=INVALID if field == "url" else "",
+        # A preserved alias stays visible instead of folded away.
+        open=Markup(" open" if field == "alias" or alias else ""),
+        origin=origin,
+        alias=alias,
+        alias_invalid=INVALID if field == "alias" else "",
+        message=join([ERROR_ICON, str(error)]) if error else "",
+    )
+
+
+def row(origin: str, link: dict[str, Any], created: str | None) -> Markup:
+    state, badge = JUST_CREATED if link["code"] == created else ("", "")
+    short = f"{origin}/{link['code']}"
+    return h(ROW, id=int(link["id"]), state=state, short=short, badge=badge,
+             url=link["url"], count=int(link["clicks"]))
+
+
+def links_section(origin: str, links: list[dict[str, Any]],
+                  created: str | None = None) -> Markup:
+    rows = join(row(origin, link, created) for link in links)
+    return h(
+        '<section id="links" class="links" data-state="{state}" '
+        'aria-labelledby="links-title">\n'
+        '<h2 id="links-title" class="links-title">Your links</h2>\n{body}</section>\n',
+        state="list" if links else "empty",
+        body=h(TABLE, rows=rows) if links else EMPTY,
+    )
+
+
+def home(origin: str, links: list[dict[str, Any]], cookie: str | None,
+         created: str | None = None, form_html: Markup | None = None) -> Markup:
+    main = h(
+        '<main class="workspace">\n{form}{links}</main>\n<div id="announce" '
+        'class="visually-hidden" role="status" aria-live="polite"></div>\n',
+        form=form_html or form(origin),
+        links=links_section(origin, links, created),
+    )
+    return page(main, cookie)
+
+
+def created_fragment(origin: str, links: list[dict[str, Any]], code: str) -> Markup:
+    # htmx swaps the list; the fresh form and the announcement ride along out of
+    # band, and innerHTML keeps the existing live region so it speaks once.
+    return join([
+        links_section(origin, links, code),
+        form(origin, oob=True),
+        Markup('<div id="announce" hx-swap-oob="innerHTML">Short link created</div>\n'),
+    ])
