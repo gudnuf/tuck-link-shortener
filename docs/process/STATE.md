@@ -65,3 +65,17 @@ Short. "Agent-verified" (probe + 4 reviews + what changed) vs "Needs your judgme
 - Human answered PR #1: alias yes, Folded paper approved, lanes credible, REAL TS (esbuild chosen), unfurler explained. Approved changes 1–11 (AI-risk guardrails, refresh = list re-fetch, prefetch counts).
 - PR #1 merged (merge commit 5e0b25e on main). Branch phase-1/web created.
 - Lane 0 worker running (contract freeze → M0). Lead commits after review. Next: lanes A/B/C/D in parallel.
+
+## ~15:25 PST — gather (Phase 1 mid-build)
+Arc: plan merged → contract freeze → four parallel lanes → core green, polish features landing.
+- PRs: #1 plan (merged, 5e0b25e). #2 draft "Build Tuck Phase 1" (phase-1/web). #3 "Draft README and AI notes" (docs/phase-1 → phase-1/web, waiting on human; worktree at <scratch path>
+- phase-1/web commits: 9113be6 M0 · 33f63c9 validation fixtures (before code) · d69305a design · 87a2f2a timeout/503 · 39d88ec + d59c15f contract theme names, scripts · ab94755 core · a7b55a1 integration suite · 0740d39 notes.
+- Verified by lead: integration 60/60, ruff, typecheck, check:contract.
+- Lanes in flight: A launch (no report yet); B theme cookie + DB-error 503; C dark theme + count-only refresh; D E2E + theme tests.
+- Uncommitted lane work in tree: dev, flake.*, scripts/, playwright.config.ts, tests/e2e/, app.ts/css edits — commit per lane after review.
+- Human-added scope: light/dark class-based theme toggle (polish, not the "addition").
+- Human cue: start Phase 2 when Phase 1 done, in parallel with the final docs pass.
+- Deck: "Tuck: interview walkthrough" <private deck link> (slug <redacted>) — update with real results after Phase 1.
+- Writing standards: local skill .claude/skills/tuck-writing + AGENTS.md section; stop-slop installed locally (pinned).
+- Next: lane reports → commit → M1 launch verify → hands-on agent pass → Impeccable critique/polish/audit → break-it checks → release reviews (fresh Claude, Codex astra high, Neon, Fable) → docs pass 2 → Gate 2 (ready PR, SHA, demo script, timing).
+- Open: CSS is 773 lines (trim in polish); maxplayer 0.8.6-rc2 question unanswered; Phase 2 §9 not shortened.
