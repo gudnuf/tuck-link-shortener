@@ -22,3 +22,6 @@ pylock.toml
 # nix build output
 result
 result-*
+
+# contract tooling: pinned cargo-typify install
+.tools/

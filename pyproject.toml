@@ -10,6 +10,7 @@ dev = [
     "workers-py==1.17.10",
     "workers-runtime-sdk",
     "ruff",
+    "datamodel-code-generator==0.114.0",
 ]
 
 [tool.ruff]
