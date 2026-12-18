@@ -60,3 +60,8 @@ Short. "Agent-verified" (probe + 4 reviews + what changed) vs "Needs your judgme
 ## 2026-12-18 — Gate 1 PR open
 - PR #1 https://github.com/gudnuf/tuck-link-shortener/pull/1 · branch plan/tuck · head a2557f0 · PLAN.md only (377 lines)
 - Waiting on human approve+merge. Next: Lane 0 contract freeze on phase-1/web, then lanes A–D in parallel.
+
+## 14:54 PST — Gate 1 merged, Phase 1 started
+- Human answered PR #1: alias yes, Folded paper approved, lanes credible, REAL TS (esbuild chosen), unfurler explained. Approved changes 1–11 (AI-risk guardrails, refresh = list re-fetch, prefetch counts).
+- PR #1 merged (merge commit 5e0b25e on main). Branch phase-1/web created.
+- Lane 0 worker running (contract freeze → M0). Lead commits after review. Next: lanes A/B/C/D in parallel.
