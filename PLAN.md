@@ -248,7 +248,7 @@ Human review waits and reviewer queue time are logged separately. Any overrun is
 **AI-risk guardrails** (from a pre-build pitfall review; every worker gets these as rules)
 - [ ] **Tests can fail.** Before M8, the lead breaks the increment, the `Location` header and the scheme check one at a time; each must turn a test red.
 - [ ] **Tests before code.** Lane D commits the validation table as literal fixtures before Lane B writes `normalize_url`. Expected values are never produced by running the code under test. A milestone counts only after the lead sees its suite red, then green.
-- [ ] **Small enough to explain.** `src/` stays under about 550 lines (revised from 400: about 185 lines are readable markup in `views.py`) and `client/app.ts` under about 80. Comments explain why, not what.
+- [ ] **Small enough to explain.** `src/` stays under about 550 lines (revised from 400: about 185 lines are readable markup in `views.py`) and `client/app.ts` under about 110 logic lines (revised from 80 after the theme toggle, timeout and count refresh). Comments explain why, not what.
 - [ ] **No dead code.** `tsc` with `noUnusedLocals`/`noUnusedParameters`, and `ruff check`, both clean.
 - [ ] **Escaping beyond the form.** The Open control links to the short URL, and the stored destination is shown as escaped text, never rendered as an `href`; `?created=` only selects a row and is never echoed; the 404 page does not echo the path. Tests send `?created=<script>` and `/<svg onload=x>`.
 - [ ] **Cross-site POST rejected.** `POST /links` with a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) returns 403.
