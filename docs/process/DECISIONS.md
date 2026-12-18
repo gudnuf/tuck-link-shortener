@@ -1,0 +1,34 @@
+# Tuck — decision log (source for AI_NOTES.md)
+
+Private working log. AI_NOTES.md is drafted from this at Gate 2; scrub before copying
+(no brief text, job ids, local paths, raw reviews). Times PST, 2026-12-18.
+Format: time · decision · why · who decided · alternatives rejected.
+
+## Planning (Codex session, 13:50–14:29)
+- 13:50 · Planning started in Codex; produced the private kickoff brief. · Separate planning from build. · human
+
+## Build session (Claude Code, from 14:30:49)
+- 14:05 · Agent-native repo: AGENTS.md canonical, CLAUDE.md/GEMINI.md symlinks. · Any harness gets the same context. · human
+- ~14:36 · Lead runs as meta-agent; Claude subagents do hands-on work; lead reviews artifacts, never self-report. · Keep strategic context clean; verify via outputs. · human
+- 14:3x · Runtime probe before committing to Python Workers. · Biggest unknown was Python↔D1 interop under Pyodide. Result: UPDATE…RETURNING atomic, 22/22 concurrent clicks, restart persistence, HEAD no-count. · lead
+- 14:3x · Python Worker + local D1, server-rendered HTML + htmx 2.0.11 vendored, no SPA. · Challenge prefers Python; HTML-only browser boundary keeps it small. · lead
+- 14:3x · Redirect = one `UPDATE … SET clicks = clicks + 1 … RETURNING url`. · Atomic, no read-modify-write race, redirect and count can't disagree. · lead (probe-verified)
+- 14:3x · 302 + Cache-Control: no-store, never 301. · 301 is cached by browsers, so repeat clicks would go uncounted. · lead
+- 14:3x · Cross-model plan review: Claude, Codex (gpt-6.3-astra), Neon and Fable via free private MaxPlayer jobs; same synthetic plan, no brief, 0 sats. · Independent perspectives without leaking private material. · human (added Fable; required Astra 6.3)
+- 14:3x · Accepted all 8 Codex findings (pinned lockfiles, writable Nix cache, strict normalize_url, HX-Retarget, hx-sync, explicit dispatch/405, isolated test harness). · Each was a concrete failure mode. · lead
+- 14:3x · Accepted Neon's Phase 2 findings (persist before swap + NUT-09, idempotent change claim, receive-then-send default). Rejected Neon's Phase 1 cuts. · Human: answer time risk with parallel lanes, not scope cuts. · human
+- 14:4x · Accepted Fable F1–F5 (success hand-off, /links 303+Vary, ordered normalize_url, Phase 2 state machine, namespace/reserved words). Kept "Clicks" label over "Visits". · Matches challenge wording; README defines it. · lead
+- 14:4x · Extra feature = optional custom alias. · Useful for links spoken aloud / on slides; built only after core is green. · lead, approved by human at Gate 1
+- 14:4x · Visual direction "Folded paper" via Impeccable. · Product idea = long thing tucked small; calm single accent. · lead, approved by human
+- 14:4x · Parallel worker lanes (0 contract, A launch, B core, C design, D verification) with disjoint write scopes + protect order. · Hold one-hour target without cutting scope. · human directive
+- 14:4x · Non-ASCII URLs encoded (IDNA host, percent-encoded path), not rejected. · More useful; still emits ASCII Location. · lead (human did not object)
+- 14:4x · Impeccable hooks skipped. · Keep tooling local, nothing shipped. · lead
+- 14:50 · PR description: agent-verified vs needs-judgment, one decision. · Human reviews reasoning, not code. · human
+- ~14:50 · Client code = real TypeScript bundled by pinned esbuild (was @ts-check JS). · Human preference for real TS. esbuild over Vite: one command, no second dev server competing with Wrangler; output git-ignored, built by bootstrap. · human (TS) / lead (esbuild)
+- ~14:50 · Clicks count chat unfurlers; no User-Agent bot filter. · Filtering is guesswork; simple and documented beats clever. · lead, explained to human
+- ~14:52 · Pre-build AI-pitfall research (3 parallel agents: interviewer pitfalls, stack gotchas, plan red-team). · It's a coding interview; AI-typical failures cost points. Two agent claims rejected after checking against the probe (workers-py version, missing-row None). · human asked
+- ~14:53 · Adopted guardrails 1–11: break-it test check, tests-before-code fixtures, size budget (src ≲400 lines, app.ts ≲80), dead-code checks, extra XSS paths, cross-site POST 403, single counter writer, stack rules, loopback self-loop rejection, contract.html, demo rehearsal + port check, README security notes + SHA-cited claims, walkthrough for the human. · Target the specific ways AI-built submissions fail review. · human approved
+- ~14:53 · Simplified refresh to a list re-fetch on tab return; dropped pending row and generation guard. · Complex client state = flaky tests, hard to explain. · human approved
+- ~14:53 · Prefetch counts like any GET. · Skipping it undercounts when the prefetched redirect is used. · human approved
+- ~14:53 · Rejected: moving Phase 2 to its own doc (brief allows one plan doc); merging launch lane into Lane 0; dropping Nix writable cache (needed for `nix run github:`). · lead
+- 14:54 · PR #1 merged with a merge commit (no squash). Phase 1 started on phase-1/web. · Preserve reviewable history. · human approved
