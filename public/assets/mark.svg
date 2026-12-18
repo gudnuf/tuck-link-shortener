@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 40 20">
+  <!-- The Tuck mark: a long stroke that folds back on itself into a short loop.
+       Referenced as /assets/mark.svg#mark. The stroke follows currentColor; the
+       fold reads the CSS accent variable through the <use> shadow tree, with a literal fallback. -->
+  <symbol id="mark" viewBox="0 0 40 20">
+    <g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 14.5H28" stroke="currentColor"/>
+      <path d="M28 14.5a4.75 4.75 0 0 0 0-9.5h-7.5" style="stroke: var(--accent, #e8501a)"/>
+    </g>
+  </symbol>
+  <use href="#mark" width="40" height="20" color="#1c1a17"/>
+</svg>

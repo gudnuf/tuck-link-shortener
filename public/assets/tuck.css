@@ -1,41 +1,773 @@
-/* Design tokens (PLAN.md §3). Names are frozen; values are placeholders set in Lane C.
-   Lane C also zeroes the motion tokens under prefers-reduced-motion. */
+/* Tuck: "Folded paper" (PLAN.md §3).
+   Warm paper, near-black ink and one vermilion accent that marks where the
+   action happens. Neutrals carry a faint tint of the accent hue, so the page
+   uses only one hue. Dashed lines are fold lines, as in paper craft. */
 :root {
-  /* Type */
-  --font-ui: system-ui, sans-serif;
-  --font-code: ui-monospace, monospace;
+  color-scheme: light;
+
+  /* Type: a system grotesque for UI, mono only for codes and URLs. Scale 1.2. */
+  --font-ui: "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text",
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-code: "SF Mono", ui-monospace, "JetBrains Mono", "Cascadia Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
   --step--1: 0.875rem;
   --step-0: 1rem;
-  --step-1: 1.25rem;
-  --step-2: 1.5rem;
-  --step-3: 2rem;
+  --step-1: 1.2rem;
+  --step-2: 1.44rem;
+  --step-3: 1.728rem;
 
-  /* Color */
-  --paper: #fff;
-  --ink: #000;
-  --ink-muted: #555;
-  --rule: #ccc;
-  --accent: #e0531f;
-  --accent-ink: #fff;
+  /* Color. Contrast on --paper: ink 15.4:1, ink-muted 5.2:1, accent-ink 5.9:1,
+     accent 3.3:1 (focus ring and fills only), ink on accent 4.6:1. */
+  --paper: #f5f1e8;
+  --paper-raised: #fffdf8;
+  --ink: #1c1a17;
+  --ink-muted: #6b645b;
+  --rule: #d6d0c4;
+  --accent: #e8501a;
+  --accent-ink: #a8350a;
+  --accent-wash: #f4e7dc;
 
-  /* Space */
+  /* Space: one ratio (~1.5). */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.5rem;
-  --space-6: 2rem;
+  --space-4: 1.125rem;
+  --space-5: 1.75rem;
+  --space-6: 2.5rem;
 
-  /* Radius */
-  --radius-s: 2px;
-  --radius-m: 4px;
+  /* Radius: nearly square, like a cut sheet. */
+  --radius-s: 3px;
+  --radius-m: 5px;
 
-  /* Focus */
-  --focus-ring: 2px solid var(--accent);
+  /* Focus: accent ring on an offset, 3:1+ against paper and the created-row wash. */
+  --focus-ring: 3px solid var(--accent);
 
   /* Motion */
   --dur-fast: 140ms;
-  --dur-base: 200ms;
-  --ease-out: ease-out;
+  --dur-base: 220ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+  }
+}
+
+/* ---------------------------------------------------------------- base */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--step-0);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  caret-color: var(--accent);
+}
+
+::selection {
+  background: var(--accent-wash);
+  color: var(--ink);
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+code {
+  font-family: var(--font-code);
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+/* ---------------------------------------------------------------- header */
+.site-header,
+.workspace,
+.not-found {
+  width: 100%;
+  max-width: 60rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+.site-header {
+  padding-block: var(--space-4) var(--space-3);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1);
+  margin-inline-start: calc(-1 * var(--space-1));
+  border-radius: var(--radius-s);
+  font-size: var(--step-1);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.mark {
+  width: 2.5em;
+  height: 1.25em;
+  color: var(--ink);
+}
+
+/* ---------------------------------------------------------------- form */
+.workspace {
+  padding-block: var(--space-3) var(--space-6);
+}
+
+.create {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-3);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.field-label {
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+#url,
+#alias {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  border-radius: var(--radius-s);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font-family: var(--font-code);
+  /* 16px keeps iOS from zooming the page on focus. */
+  font-size: max(16px, var(--step-0));
+}
+
+#url {
+  height: 3.25rem;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--ink-muted);
+  box-shadow: 0 1px 0 var(--rule);
+}
+
+#url::placeholder {
+  color: var(--ink-muted);
+}
+
+#url:hover,
+.field-row:hover {
+  border-color: var(--ink);
+}
+
+#url:focus-visible {
+  border-color: var(--ink);
+}
+
+/* The alias input and its origin prefix read as one control. */
+.field-row {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border: 1px solid var(--ink-muted);
+  border-radius: var(--radius-s);
+  background: var(--paper-raised);
+}
+
+.field-row:focus-within {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+  border-color: var(--ink);
+}
+
+.field-prefix {
+  display: flex;
+  align-items: center;
+  max-width: 60%;
+  padding-inline: var(--space-3) var(--space-1);
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: var(--step--1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#alias {
+  flex: 1;
+  height: 2.75rem;
+  padding-inline: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+}
+
+/* The row's ring stands in for the input's own. */
+#alias:focus-visible {
+  outline: none;
+}
+
+#url[aria-invalid="true"],
+.field-row:has([aria-invalid="true"]) {
+  border-color: var(--accent-ink);
+}
+
+.field-row:has([aria-invalid="true"]) #alias {
+  border: 0;
+}
+
+.field-hint {
+  color: var(--ink-muted);
+  font-size: var(--step--1);
+}
+
+/* Alias disclosure: a quiet toggle beside the primary action. */
+.alias {
+  min-width: 0;
+}
+
+.alias .field-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.alias-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding-inline: var(--space-1);
+  margin-inline-start: calc(-1 * var(--space-1));
+  border-radius: var(--radius-s);
+  color: var(--ink-muted);
+  font-size: var(--step--1);
+  font-weight: 550;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.alias-toggle::-webkit-details-marker {
+  display: none;
+}
+
+/* A drawn chevron that turns when the disclosure opens. */
+.alias-toggle::before {
+  content: "";
+  width: 0.45em;
+  height: 0.45em;
+  margin-inline: 0.15em 0.1em;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.alias[open] > .alias-toggle::before {
+  transform: rotate(45deg);
+}
+
+.alias-toggle:hover,
+.alias[open] > .alias-toggle {
+  color: var(--ink);
+}
+
+.alias[open] > .field {
+  padding-block: var(--space-1) var(--space-2);
+  animation: unfold var(--dur-base) var(--ease-out);
+}
+
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* ---------------------------------------------------------------- buttons */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 2.5rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--ink-muted);
+  border-radius: var(--radius-s);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--step--1);
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.button:hover {
+  border-color: var(--ink);
+  background: var(--paper);
+}
+
+.button:active {
+  transform: translateY(1px);
+}
+
+.button-primary {
+  min-height: 3.25rem;
+  padding-inline: var(--space-5);
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--ink);
+  font-size: var(--step-0);
+  letter-spacing: -0.005em;
+}
+
+.button-primary:hover {
+  border-color: var(--accent-ink);
+  background: var(--accent-ink);
+  color: var(--paper);
+}
+
+.create .button-primary {
+  width: 100%;
+}
+
+/* Pending: the button keeps its place and reads "Shortening…" (set by app.ts). */
+.button:disabled,
+#create-form[data-state="pending"] .button-primary {
+  cursor: progress;
+  transform: none;
+}
+
+#create-form[data-state="pending"] .button-primary {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+  color: var(--accent-ink);
+}
+
+#create-form[data-state="pending"] #url {
+  color: var(--ink-muted);
+}
+
+/* ---------------------------------------------------------------- errors */
+.form-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--accent-ink);
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+.form-error .icon {
+  margin-top: 0.2em;
+}
+
+.form-error:empty {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- list */
+.links {
+  margin-top: var(--space-6);
+}
+
+.links-title {
+  margin-bottom: var(--space-3);
+  font-size: var(--step-1);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+/* Empty: a dashed fold line around the space the first link will fill. */
+.empty {
+  padding: var(--space-5) var(--space-4);
+  border: 1px dashed var(--ink-muted);
+  border-radius: var(--radius-m);
+  color: var(--ink-muted);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.links-table {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 1px solid var(--ink);
+}
+
+.links-table th {
+  padding: var(--space-2) var(--space-2);
+  color: var(--ink-muted);
+  font-size: var(--step--1);
+  font-weight: 550;
+  text-align: start;
+  border-bottom: 1px solid var(--rule);
+}
+
+.links-table td {
+  padding: var(--space-3) var(--space-2);
+  vertical-align: middle;
+}
+
+.link {
+  border-bottom: 1px solid var(--rule);
+}
+
+.link[data-state="just-created"] {
+  background: var(--accent-wash);
+}
+
+.link-short code {
+  font-size: var(--step--1);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  display: inline-block;
+  margin-inline-start: var(--space-1);
+  padding: 0.1em 0.45em;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-s);
+  color: var(--accent-ink);
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.4;
+  white-space: nowrap;
+  vertical-align: 0.1em;
+}
+
+.link-dest {
+  min-width: 0;
+}
+
+/* The destination is escaped text, never a link: one ellipsized line, full
+   value in the title tooltip. */
+.link-url {
+  display: block;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: var(--step--1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.links-table .col-count,
+.link-count {
+  text-align: end;
+}
+
+[data-count] {
+  display: inline-block;
+  font-size: var(--step-0);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.link-actions {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.link-actions .button + .button {
+  margin-inline-start: var(--space-2);
+}
+
+.copy {
+  /* Fits "Copied" too, so the swap never shifts Open. */
+  min-width: 6.25rem;
+}
+
+/* The hand-off moves focus here by script, which browsers often leave
+   without :focus-visible after a mouse submit; show the ring anyway. */
+.link[data-state="just-created"] .copy:focus {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.copy[data-state="copied"] {
+  border-color: var(--accent-ink);
+  color: var(--accent-ink);
+}
+
+/* Phone: each row becomes a stacked block; codes and actions stay on top. */
+@media (max-width: 47.99rem) {
+  .links-table,
+  .links-table tbody {
+    display: block;
+  }
+
+  .links-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .link {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "short count"
+      "dest  dest"
+      "act   act";
+    column-gap: var(--space-3);
+    row-gap: var(--space-1);
+    padding: var(--space-3) var(--space-2);
+  }
+
+  .links-table td {
+    display: block;
+    padding: 0;
+    min-width: 0;
+  }
+
+  .link-short {
+    grid-area: short;
+  }
+
+  .link-dest {
+    grid-area: dest;
+  }
+
+  .links-table .link-count {
+    grid-area: count;
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+  }
+
+  /* The column header is hidden here, so the count names itself. */
+  .link-count::before {
+    content: "Clicks";
+    color: var(--ink-muted);
+    font-size: var(--step--1);
+  }
+
+  .link-actions {
+    grid-area: act;
+    display: flex;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+
+  .link-actions .button {
+    flex: 1 1 0;
+    min-height: 2.75rem;
+  }
+
+  .link-actions .button + .button {
+    margin-inline-start: 0;
+  }
+}
+
+@media (min-width: 48rem) {
+  .site-header,
+  .workspace,
+  .not-found {
+    padding-inline: var(--space-6);
+  }
+
+  .site-header {
+    padding-block: var(--space-5) var(--space-4);
+  }
+
+  /* Field on its own row; alias toggle and Shorten share the next, in DOM order. */
+  .create {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-4);
+    align-items: start;
+  }
+
+  .create > .field,
+  .create > .form-error {
+    grid-column: 1 / -1;
+  }
+
+  /* Same height as Shorten, so the toggle's label centres on the button's. */
+  .alias-toggle {
+    min-height: 3.25rem;
+  }
+
+  .create .button-primary {
+    width: auto;
+    min-width: 10rem;
+  }
+
+  .alias[open] > .field {
+    max-width: 34rem;
+  }
+
+  .links-table {
+    table-layout: fixed;
+  }
+
+  .links-table th:nth-child(1) {
+    width: 34%;
+  }
+
+  .links-table th:nth-child(3) {
+    width: 5rem;
+  }
+
+  .links-table th:nth-child(4) {
+    width: 12.5rem;
+  }
+
+  .links-table td:first-child,
+  .links-table th:first-child {
+    padding-inline-start: var(--space-3);
+  }
+
+  .links-table td:last-child {
+    padding-inline-end: var(--space-3);
+  }
+}
+
+/* ---------------------------------------------------------------- 404 */
+.not-found {
+  padding-block: var(--space-6);
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+}
+
+/* The mark's strip, unfolded: nothing was tucked into it. */
+.not-found::before {
+  content: "";
+  width: 7rem;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--ink) 0 70%, var(--accent) 70% 100%);
+  margin-bottom: var(--space-2);
+}
+
+.not-found-title {
+  max-width: 20ch;
+  font-size: var(--step-3);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.not-found-text {
+  max-width: 34ch;
+  color: var(--ink-muted);
+}
+
+.home-link {
+  margin-top: var(--space-2);
+}
+
+@media (min-width: 48rem) {
+  .not-found {
+    padding-block: 18vh var(--space-6);
+  }
+
+  .not-found-title {
+    font-size: calc(var(--step-3) * 1.2);
+  }
+}
+
+/* ---------------------------------------------------------------- motion
+   Signature: after a create, htmx swaps #links inside a view transition. Each
+   row carries view-transition-name: link-<id>, so existing rows slide down to
+   their new places while the new row (no old snapshot, hence :only-child)
+   unfolds into the top. The rest of the page swaps instantly and stays still. */
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+::view-transition-group(*) {
+  animation-duration: var(--dur-base);
+  animation-timing-function: var(--ease-out);
+}
+
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--dur-fast);
+}
+
+::view-transition-new(*):only-child {
+  animation: tuck-in var(--dur-base) var(--ease-out) both;
+}
+
+@keyframes tuck-in {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+    transform: translateY(-0.5rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
+  .alias[open] > .field {
+    animation: none;
+  }
+}
