@@ -95,3 +95,19 @@ Lead's plan for it:
 - Head: add meta description, theme-color (both schemes), keep CSS external (small), scripts defer.
 - Spawn a perf-audit agent once lanes B/C report: run pinned Lighthouse (mobile + desktop, both themes) against a local server, targets Perf ≥95, A11y 100, BP 100, SEO ≥90, CLS 0; report fixes routed to lanes (C: CSS/animation, B: head meta). Consider adding a repeatable `npm run test:perf` (Lane D).
 - 15:32 · d244c56 toggle aria-pressed only (sun/moon swap kept). Perf work DISPATCHED: lane-c = first-paint CSS entrance (mark fold draw-in + settle ≤300ms), cross-document view transitions, CLS-free toggle slot, confirm no webfonts, trim tuck.css; lane-b = head meta (description, theme-color ×2, color-scheme). Lighthouse audit agent still to spawn after both report.
+
+## ~17:15 PST — gather (Phase 1 late build)
+Arc: lanes A–D landed and verified → human review on PR #2 added live updates → human asked for a full redesign, a preview deploy, a footer link and an About blurb.
+- Pushed on phase-1/web since the last gather: 1a9c7c1 (D1 503s, theme cookie) · 08dc360 (htmx/TS rule) · e2531f7 (cross-document view transitions dropped) · 73db425 (./dev + nix run) · bb75e10 (E2E suite) · 27981e2 (IPv4-mapped loopback) · 87cea81 (PR #3 docs merged).
+- Lead-verified: lint, typecheck and contract check pass; integration 60/60 (now 62 tests); E2E 32/32; `./dev` serves 200 and SIGTERM leaves no workerd.
+- Uncommitted in the tree:
+  - Lane C live updates and review fixes (app.ts, tuck.css, views.py, contract.html). Waits for Lane D's live-update tests, which are committed first and shown red on a HEAD worktree.
+  - Lane D harness and tests.
+  - Lane E CI (.github/workflows/ci.yml). Waits for the harness sync-once fix, because a fresh clone currently cancels 58/62 integration tests.
+- In flight:
+  - Lane D: harness race, restart-test flake (5 runs), live-update tests, alias-prefix click test, theme tests.
+  - fable-design: Impeccable redesign. Phase A comps go to the human. Phase B runs in a worktree on the commit after live updates; it includes the alias-prefix fix, the GitHub footer link and the About blurb.
+  - Lane F: preview deploy, worker tuck-preview on workers.dev with its own remote D1. It may stop on missing OAuth scopes; the human runs `wrangler login`.
+- Open questions for the human: Cloudflare Access or a rate limit before sharing the preview widely (open redirect); maxplayer 0.8.6-rc2 install; shortening PLAN §9.
+- Next: redesign → Lighthouse audit → hands-on pass → simplification pass (/simplify → code-simplifier → test-audit proposals, with a keep list) → break-it → dead code → release reviews → docs pass 2 (README: preview deploy section, the x86_64-darwin nixpkgs 26.05 note) → deck → rehearsal → redeploy preview → Gate 2. Phase 2 starts after Phase 1, in parallel with docs pass 2.
+- Reply on PR #2's three inline threads with the commit SHA once Lane C's work lands.
