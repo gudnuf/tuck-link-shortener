@@ -77,13 +77,15 @@ playwright.config.ts  README.md  AI_NOTES.md
 ### Frozen UI contract (Lane 0)
 Form `#create-form` contains a "Long URL" field `#url` and a "Custom alias (optional)" field `#alias`, both with `inputmode`, `autocapitalize="none"`, `autocorrect="off"` and `spellcheck="false"`. It also has a "Shorten" button and an error region `#form-error`. The list is `#links`, with rows `#link-<id>`, count cells `[data-count]`, and "Copy" and "Open" controls. The polite live region is `#announce`. The input is `type="text"` so the server's messages are the only validation messages.
 
+Lane 0 also commits `tests/fixtures/contract.html`: one static page showing every state (empty, list, just-created, error, copied, 404) with a fixed `data-state` vocabulary. Lane C styles against it and clones no server markup into TypeScript. A check fails if CSS or TS uses a class, id or `data-` name absent from that file.
+
 ### Routes
 | Method | Path | Without `HX-Request` | With `HX-Request` | Notes |
 |---|---|---|---|---|
 | GET, HEAD | `/` | 200, full workspace, newest first (`ORDER BY created_at DESC, id DESC`). `?created=<code>` marks that row "Just created". | n/a | |
 | POST | `/links` | Success: 303 to `/?created=<code>`. Error: 422 (invalid) or 409 (taken or reserved) re-renders the full page with the input preserved. | 201 with the `#links` fragment plus an out-of-band form reset. 422/409 send the form fragment with `HX-Retarget: #create-form` and `HX-Reswap: outerHTML`. | `htmx.config.responseHandling` swaps 422/409 only. Those rules come before the defaults. |
 | GET | `/links` | 303 to `/` | 200 with the list fragment | `Vary: HX-Request` and `Cache-Control: no-store` |
-| GET | `/:code` | 302 with `Location: <stored url>` and `Cache-Control: no-store`. Unknown code: designed HTML 404 with a home link. | Same | Prefetch (`Sec-Purpose`/`Purpose: prefetch`): 302 without counting |
+| GET | `/:code` | 302 with `Location: <stored url>` and `Cache-Control: no-store`. Unknown code: designed HTML 404 with a home link. | Same | Prefetch is not special-cased (§4 Clicks) |
 | HEAD | `/:code` | Lookup only: 302 or 404, empty body, **no increment** | Same | |
 | any other | known path | 405 with `Allow` (`/`: GET, HEAD; `/links`: GET, POST; `/:code`: GET, HEAD) | Same | |
 | static | `/assets/*`, `/favicon.svg` | Served by Wrangler assets before the Worker runs. A missing asset falls through to a 404 because it is multi-segment, and never reaches code lookup. | | |
@@ -113,7 +115,7 @@ CREATE TABLE links (
 5. Require a hostname whose labels are all non-empty and which contains a dot or is `localhost`.
 6. Reject userinfo (`user:pass@`).
 7. IDNA-encode the host. Percent-encode non-ASCII characters elsewhere, keeping existing `%XX` sequences. If encoding fails, reject.
-8. Reject a destination whose origin equals the app's own request origin, because it would loop.
+8. Reject a destination that loops back to Tuck: the request origin, or any loopback host (`localhost`, `127.0.0.0/8`, `[::1]`, `0.0.0.0`, trailing-dot and case variants) on the app's port. Other local ports (the `:8788` fixture) stay allowed.
 9. Require a length of 2048 characters or less after normalization.
 10. Store exactly the normalized string and emit it verbatim in `Location`. Never fetch destinations.
 
@@ -131,10 +133,11 @@ CREATE TABLE links (
 | `https://example.com:99999/path`, `https://example.com:abc/path` | 422, never 500 |
 | `http://.com`, `http://./` | 422 (empty host label) |
 | `https://u:p@a.com/`, `https://bank.com@evil.example/` | 422 (credentials not allowed) |
-| `<own origin>/loop` | 422 "That link points back to Tuck" |
+| `<own origin>/loop`, `http://127.0.0.1:8787/x`, `http://[::1]:8787/x`, `http://LOCALHOST.:8787/x` | 422 "That link points back to Tuck" |
+| `https://a.com/?`, `https://a.com/100%`, `https://Bücher.example/` | Created; `Location` round-trips exactly (no dropped `?`, no double encoding), host lowercased and IDNA-encoded |
 | 2,049-character URL, empty input | 422 with a specific message |
 
-Every 422 inserts no row and preserves the input.
+Every 422 inserts no row and preserves the input. The format rule (`CODE_RE`) and the `RESERVED` set are defined once in `src/links.py` and imported by dispatch, views and tests; nothing restates them.
 
 ### Codes and aliases
 - **Random codes.** Six characters drawn with `secrets.choice` from the 32-character alphabet `a–z` minus `l` and `o`, plus `2–9`. A UNIQUE conflict or a reserved word triggers a retry, up to 5 attempts. If all attempts fail, the response is 503 with a retry message.
@@ -144,10 +147,10 @@ Every 422 inserts no row and preserves the input.
 - **Duplicates.** The same destination submitted twice creates two links, which is documented. There is no server-side dedupe.
 
 ### Clicks, success hand-off, refresh
-- **Click definition.** Every GET redirect counts, including repeat visits. HEAD, prefetch, static files and unknown codes do not. Chat unfurlers that send a GET will count, and the README says so. The column is labeled "Clicks".
-- **Success hand-off.** Rows show and copy the **absolute** short URL, built from the request origin. With htmx: focus moves to the new row's Copy button, the row scrolls into view, and `#announce` says "Short link created" once. Without JS: the 303 to `/?created=<code>` renders that row marked "Just created". A pending row appears immediately and is replaced only by server-confirmed content.
+- **Click definition.** Every GET redirect counts, including repeat visits and browser prefetch (skipping prefetch would undercount when the prefetched redirect is later used). HEAD, static files and unknown codes do not. Chat unfurlers that send a GET will count, and the README says so. The column is labeled "Clicks".
+- **Success hand-off.** Rows show and copy the **absolute** short URL, built from the request origin. With htmx: focus moves to the new row's Copy button, the row scrolls into view, and `#announce` says "Short link created" once. Without JS: the 303 to `/?created=<code>` renders that row marked "Just created".
 - **Clipboard fallback.** If copying fails, the full URL is shown as selected text. This is a first-class path because phones on a LAN address are in a non-secure context.
-- **Refresh.** On `visibilitychange` and `pageshow`, the page refreshes **count cells only**. It does not replace the list, run a view transition, or move focus or selection. A refresh is skipped while a create is in flight. A request-generation guard discards stale responses, and displayed counts never decrease. The form uses `hx-sync="this:drop"` and disables its button during a submit, so a rapid double submit creates exactly one row. Without JS, a double submit can create two rows; this is a documented limitation.
+- **Refresh.** On `visibilitychange` and `pageshow`, the page re-fetches `GET /links` and swaps `#links` without a view transition. It is skipped while focus is inside the list or a create is in flight (`hx-sync` on one queue), so it never steals focus or races a create. The form uses `hx-sync="this:drop"` and disables its button during a submit, so a rapid double submit creates exactly one row. Without JS, a double submit can create two rows; this is a documented limitation.
 
 ## 5. Launch and reproducibility
 
@@ -171,7 +174,7 @@ The lead acts as a meta-agent. It owns PLAN.md, reviews every diff, integrates, 
 
 | Lane | Writes | Starts | Hands off |
 |---|---|---|---|
-| **0 · Contract freeze** (short; the lead reviews it) | `wrangler.toml`, `pyproject.toml`/`uv.lock`, `package.json` with **all** npm scripts as stubs, `tsconfig.json`, migration 0001, `src/entry.py` route stubs, vendored htmx, `tuck.css` token names, the UI contract in §4 | Right after the Gate 1 merge | M0: the frozen interfaces |
+| **0 · Contract freeze** (short; the lead reviews it) | `wrangler.toml`, `pyproject.toml`/`uv.lock`, `package.json` with **all** npm scripts as stubs, `tsconfig.json`, migration 0001, `src/entry.py` route stubs, vendored htmx, `tuck.css` token names, the UI contract and `contract.html` in §4 | Right after the Gate 1 merge | M0: the frozen interfaces |
 | **A · Launch** | `flake.nix`, `flake.lock`, `dev`, `scripts/bootstrap`, `.gitignore` | After M0 | M1 |
 | **B · Core** (sole owner of server, SQL and markup) | `src/**`, `migrations/**` | After M0 | M2–M5, then M7 (alias) |
 | **C · Design** | `public/assets/tuck.css`, `client/app.ts`, `mark.svg`, `public/favicon.svg` | After M0 | M6. Markup changes go to Lane B as requests. |
@@ -206,7 +209,7 @@ Human review waits and reviewer queue time are logged separately. Any overrun is
 | M5 | htmx enhancement, the success hand-off, error retargeting and the count-only refresh work. | `npm run test:e2e` (created in M5) |
 | M6 | Every state is designed, and the signature motion runs. | E2E plus Impeccable critique screenshots at 360px and desktop |
 | M7 | Aliases work: create, 409 on a taken or reserved alias, case-insensitive lookup. | Integration and E2E alias specs |
-| M8 | All suites are green on one SHA, and the hands-on pass is complete. | `npm run typecheck && npm run test:integration && npm run test:e2e` |
+| M8 | All suites are green on one SHA, the guardrails pass (including the break-it check), and the hands-on pass is complete. | `npm run typecheck && npm run test:integration && npm run test:e2e` |
 | M9 | The release reviews are folded in, the docs are written, and the Gate 2 PR is marked ready. | PR shows the reviewed and final SHAs |
 
 **Shared contract checks.** There are none in Phase 1: no structured data crosses a language boundary, because the browser receives HTML only.
@@ -217,7 +220,7 @@ Human review waits and reviewer queue time are logged separately. Any overrun is
 - [ ] A create returns a link with 0 clicks.
 - [ ] `GET /<code>` returns 302 with the exact `Location` (query and fragment) and `Cache-Control: no-store`.
 - [ ] 1 GET + 20 concurrent GETs + 1 GET leave exactly 22 clicks.
-- [ ] HEAD, a prefetch-header GET and an unknown code each leave the count unchanged.
+- [ ] HEAD and an unknown code each leave the count unchanged.
 - [ ] Every rejected row of the validation table returns 422 (never 500), and the table has no new row.
 - [ ] An unknown code returns a 404 HTML page with a home link. Nested paths and missing assets return 404 without counting.
 - [ ] `/DEMO-DAY` and `/demo-day/` resolve and count once each.
@@ -235,12 +238,22 @@ Human review waits and reviewer queue time are logged separately. Any overrun is
 - [ ] Alias creation works, and the row shows `/<alias>`.
 - [ ] An unknown code shows the 404 page, and its home link returns to the workspace.
 - [ ] A long URL causes no overflow at 360px. Keyboard-only submission works. A rapid double submit creates exactly one row.
-- [ ] When a request fails (route aborted), the pending row is removed, an error is shown, and a retry succeeds.
-- [ ] A stale refresh is held while a create completes. The new row remains, and counts do not decrease.
+- [ ] When a request fails (route aborted), an error is shown, no row appears, and a retry succeeds.
+- [ ] Returning to the tab after clicking a link elsewhere shows the new count without a reload or focus loss.
 - [ ] No page errors or console errors occur in any test.
 - [ ] Variant, JS disabled: the POST redirects to `/?created=` with the row marked. Loading `/links` after an error lands on `/` with the form.
 - [ ] Variant, reduced motion: no animations run, and the result is the same.
 - [ ] Variant, View Transitions removed: the result is the same, applied instantly.
+
+**AI-risk guardrails** (from a pre-build pitfall review; every worker gets these as rules)
+- [ ] **Tests can fail.** Before M8, the lead breaks the increment, the `Location` header and the scheme check one at a time; each must turn a test red.
+- [ ] **Tests before code.** Lane D commits the validation table as literal fixtures before Lane B writes `normalize_url`. Expected values are never produced by running the code under test. A milestone counts only after the lead sees its suite red, then green.
+- [ ] **Small enough to explain.** `src/` stays under about 400 lines and `client/app.ts` under about 80. Comments explain why, not what.
+- [ ] **No dead code.** `tsc` with `noUnusedLocals`/`noUnusedParameters`, and `ruff check`, both clean.
+- [ ] **Escaping beyond the form.** The Open control's `href` is rechecked for `^https?://` at render time; `?created=` only selects a row and is never echoed; the 404 page does not echo the path. Tests send `?created=<script>` and `/<svg onload=x>`.
+- [ ] **Cross-site POST rejected.** `POST /links` with a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) returns 403.
+- [ ] **Single counter writer.** A grep shows `clicks` is changed only by the one `UPDATE … RETURNING` statement.
+- [ ] **Stack rules:** never pass Python `None` to `.bind()` (it becomes JS `undefined`); keep assets `not_found_handling` at its default so slugs reach the Worker; use htmx 2.x docs only (htmx.org, not four.htmx.org); no randomness at import time (snapshots freeze it); `tsc --noEmit` is the only type check (esbuild does not type-check).
 
 **Hands-on computer-use pass** (a clean browser session and the mission only; no source, test scripts, DOM inspection, API calls or database edits)
 - [ ] The mission, paraphrased: you need a memorable link for a talk. Make one, paste it into a new tab, confirm where it lands, come back and check the count. Make a mistake, hit a taken alias, open a missing link, and recover without help. Redo the main flow at phone width and with the keyboard only. Report where you hesitated.
@@ -259,8 +272,9 @@ Human review waits and reviewer queue time are logged separately. Any overrun is
 - [ ] Each finding is verified against code or behavior. Material fixes are retested, and the delta is rechecked. The reviewed and final SHAs are both recorded, and coverage gaps are labeled.
 
 **Handoff**
-- [ ] The README starts with actual start and end times, timezone, active time and breaks (including planning and review). It covers setup with and without Nix, the alias and who benefits from it, verification commands and results, limitations and next steps.
-- [ ] AI_NOTES.md is written. The 90-second demo script follows the challenge's order. The app is left running at `http://localhost:8787`.
+- [ ] The README starts with actual start and end times, timezone, active time and breaks (including planning and review). It covers setup with and without Nix, the alias and who benefits from it, verification commands and results, limitations and next steps, and a short **Security notes** section (open redirect by design, what is escaped, no rate limit, cross-site POST rejected). Every "verified" claim names its command and SHA; timings are copied from the bootstrap's own log.
+- [ ] The lead gives the human a one-page walkthrough of the four most-asked areas: the redirect statement, `normalize_url`, error retargeting, and the bootstrap.
+- [ ] AI_NOTES.md is written. The 90-second demo script follows the challenge's order. The demo is rehearsed once on the final SHA with a fresh `TUCK_STATE` and a warm cache. The bootstrap fails fast with a clear message if the port is taken. The app is left running at `http://localhost:8787`.
 
 ## 9. Phase 2: Nostr and Cashu (only after the human's "Start Phase 2" cue)
 
@@ -330,9 +344,9 @@ Every reviewer saw the same synthetic candidate plan, with no source, no challen
 | Reviewer | Top findings | What changed |
 |---|---|---|
 | Claude (lead) | Recording flow needs a second-origin destination; must-haves map to routes and checks; client JS and codegen weight | Added the destination fixture on `:8788`. Alias waits until core checks pass. Client code is real TypeScript with esbuild (human decision at Gate 1). Codegen is deferred to Phase 2. Rendering is escape-by-default. |
-| Codex (gpt-6.3-astra, medium, read-only) | Unpinned toolchain; read-only store copy; URL inputs that crash or cannot be redirected; htmx error target; refresh race; dispatch and 405; smoke isolation | Lockfiles with `--locked`/`npm ci`; temp → chmod → atomic cache; `normalize_url` and the failing-input table; `HX-Retarget`/`HX-Reswap`; `hx-sync` plus generation guard; explicit dispatch, 405 and negative asset tests; harness-owned isolated state. The D1 interop concern was already settled by the probe. |
+| Codex (gpt-6.3-astra, medium, read-only) | Unpinned toolchain; read-only store copy; URL inputs that crash or cannot be redirected; htmx error target; refresh race; dispatch and 405; smoke isolation | Lockfiles with `--locked`/`npm ci`; temp → chmod → atomic cache; `normalize_url` and the failing-input table; `HX-Retarget`/`HX-Reswap`; `hx-sync` (later simplified to a plain list refresh); explicit dispatch, 405 and negative asset tests; harness-owned isolated state. The D1 interop concern was already settled by the probe. |
 | Neon (advisor-mp, Gemini 4 Neon; private free MaxPlayer job) | Crash between swap and D1 commit; contradiction between "claim once" and "same on retry"; single-swap change vs NUT-13 restore; Phase 1 overloaded | Orders persisted before the swap plus NUT-09 recovery; idempotent change claim until spent or TTL; receive-then-send default behind a P0 gate. Risks added: container disk, reservation abuse, change encryption key. |
-| Fable (fable-mp, Claude Fable 5.2; private free MaxPlayer job) | Success hand-off unspecified; `/links` dual representation; validation on parsed rather than raw input; no Phase 2 state machine; namespace gaps | Absolute URL, focus and live region, `?created=`; `GET /links` 303 with `Vary`; ordered `normalize_url`; the state machine table; reserved Phase 2 names, case-insensitive lookup, `status` column; count-only refresh; prefetch skip; input attributes. |
+| Fable (fable-mp, Claude Fable 5.2; private free MaxPlayer job) | Success hand-off unspecified; `/links` dual representation; validation on parsed rather than raw input; no Phase 2 state machine; namespace gaps | Absolute URL, focus and live region, `?created=`; `GET /links` 303 with `Vary`; ordered `normalize_url`; the state machine table; reserved Phase 2 names, case-insensitive lookup, `status` column; input attributes. (Count-only refresh and prefetch skip were later simplified; see §8 AI-risk guardrails.) |
 
 **Rejected or deferred**
 - Neon's Phase 1 cuts were **rejected**: dropping TypeScript, View Transitions, the Nix launcher, browser variants, the hands-on pass and the three-model review. The human directed that time risk be met with parallel lanes, and the requirements call for these items. The sequencing insight was kept as the protect order.
@@ -362,7 +376,7 @@ Every reviewer saw the same synthetic candidate plan, with no source, no challen
 
 1. **Phase 1 time.** The full scope depends on lane parallelism. Any overrun is reported in real time, never hidden.
 2. **Nix cold start and Linux** are unverified. A slow first `nix run` would hurt the reviewer's first impression.
-3. **Counts include unfurlers.** Chat link previews send a GET and count. Prefetch is excluded.
+3. **Counts include unfurlers and prefetch.** Chat link previews and browser prefetch send a GET and count; the README says so.
 4. **The list is global and unbounded** because there are no accounts. That is fine locally but not if deployed.
 5. **Phone coverage is emulation.** On a LAN the page is a non-secure context, so phones always get the clipboard fallback.
 6. **A double submit without JS** can create two rows, by design.
@@ -374,5 +388,5 @@ Every reviewer saw the same synthetic candidate plan, with no source, no challen
 2. **Non-ASCII URLs.** Encode them (IDNA host, percent-encoded path) as planned, or reject them with a clear message (smaller and stricter)?
 3. **Aliases.** Is a 3-character minimum, lowercase only with case-insensitive lookup, right for links read aloud?
 4. **Visual direction.** "Folded paper", with a single tangerine/vermilion accent on warm paper. Approve, or name the direction you prefer.
-5. **Click definition.** Every GET redirect, including repeats and chat unfurlers, but not HEAD or prefetch, labeled "Clicks". Agree?
+5. **Click definition.** Every GET redirect, including repeats, chat unfurlers and prefetch, but not HEAD, labeled "Clicks". Agree?
 6. **Phase 2 price.** Is 10 sats the merchant's **net** amount (payer covers mint fees, as planned) or the **gross** amount the payer sends?
