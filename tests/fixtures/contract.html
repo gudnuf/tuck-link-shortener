@@ -30,6 +30,15 @@
     [data-network-error]         on #form-error: the message shown when the
                                  request fails before any response
     style="view-transition-name: link-<id>" on each row (signature motion)
+    autofocus                    on the just-created row's Copy button only
+                                 (htmx focuses it after the swap; the browser
+                                 does on the no-JS ?created= page)
+    .links-head #refresh         heading row of #links and its Refresh button,
+                                 inside a GET form to / so it reloads without
+                                 JS. client/app.ts intercepts it and updates
+                                 the list in place (counts, plus new rows at
+                                 the top); the same update runs every 15 s
+                                 while the tab is visible.
 
   Theme (class-based):
     html.theme-light | html.theme-dark   explicit choice; no class = follow
@@ -95,7 +104,10 @@
   </form>
 
   <section id="links" class="links" data-state="empty" aria-labelledby="links-title">
-    <h2 id="links-title" class="links-title">Your links</h2>
+    <div class="links-head">
+      <h2 id="links-title" class="links-title">Your links</h2>
+      <form action="/" method="get"><button id="refresh" class="button" type="submit">Refresh</button></form>
+    </div>
     <p class="empty">No links yet. Paste a long URL above to tuck it into a short one.</p>
   </section>
 </main>
@@ -135,7 +147,10 @@
   </form>
 
   <section id="links" class="links" data-state="list" aria-labelledby="links-title">
-    <h2 id="links-title" class="links-title">Your links</h2>
+    <div class="links-head">
+      <h2 id="links-title" class="links-title">Your links</h2>
+      <form action="/" method="get"><button id="refresh" class="button" type="submit">Refresh</button></form>
+    </div>
     <table class="links-table">
       <thead>
         <tr>
@@ -160,7 +175,7 @@
           <td class="link-dest"><span class="link-url" title="https://example.com/%E4%BD%A0%E5%A5%BD">https://example.com/%E4%BD%A0%E5%A5%BD</span></td>
           <td class="link-count"><span data-count>0</span></td>
           <td class="link-actions">
-            <button class="button copy" type="button" data-copy="http://localhost:8787/k3m9q2" data-state="copied"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2"/></svg>Copied</button>
+            <button class="button copy" type="button" data-copy="http://localhost:8787/k3m9q2" data-state="copied" autofocus><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2"/></svg>Copied</button>
             <a class="button open" href="http://localhost:8787/k3m9q2" target="_blank" rel="noopener">Open</a>
           </td>
         </tr>
@@ -213,7 +228,10 @@
   </form>
 
   <section id="links" class="links" data-state="empty" aria-labelledby="links-title">
-    <h2 id="links-title" class="links-title">Your links</h2>
+    <div class="links-head">
+      <h2 id="links-title" class="links-title">Your links</h2>
+      <form action="/" method="get"><button id="refresh" class="button" type="submit">Refresh</button></form>
+    </div>
     <p class="empty">No links yet. Paste a long URL above to tuck it into a short one.</p>
   </section>
 </main>
@@ -254,7 +272,10 @@
   </form>
 
   <section id="links" class="links" data-state="list" aria-labelledby="links-title">
-    <h2 id="links-title" class="links-title">Your links</h2>
+    <div class="links-head">
+      <h2 id="links-title" class="links-title">Your links</h2>
+      <form action="/" method="get"><button id="refresh" class="button" type="submit">Refresh</button></form>
+    </div>
     <table class="links-table">
       <thead>
         <tr>
