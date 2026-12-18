@@ -30,8 +30,19 @@
     [data-network-error]         on #form-error: the message shown when the
                                  request fails before any response
     style="view-transition-name: link-<id>" on each row (signature motion)
+
+  Theme (class-based):
+    html.theme-light | html.theme-dark   explicit choice; no class = follow
+                                 prefers-color-scheme. The server sets the
+                                 class from the `theme` cookie (light|dark) so
+                                 the first paint is correct with no inline script.
+    #theme-toggle                button.theme-toggle in .site-header, rendered
+                                 `hidden`; client/app.ts unhides it, flips the
+                                 class, sets the cookie (1 year, SameSite=Lax,
+                                 Path=/) and updates aria-pressed + aria-label
+                                 ("Switch to dark theme" / "Switch to light theme").
 -->
-<html lang="en">
+<html lang="en" class="theme-light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -50,6 +61,7 @@
 <p class="contract-label">state: empty (GET / with no links)</p>
 <header class="site-header">
   <a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false"><use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
+  <button id="theme-toggle" class="theme-toggle" type="button" hidden aria-pressed="false" aria-label="Switch to dark theme"><svg class="theme-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"></circle></svg></button>
 </header>
 <main class="workspace">
   <form id="create-form" class="create" action="/links" method="post"
