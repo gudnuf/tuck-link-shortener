@@ -5,34 +5,73 @@ Canonical instructions for AI coding agents working in this repo.
 
 ## Project
 
-**tuck-link-shortener** — a link shortener. _(Details TBD.)_
+**Tuck** turns a long URL into a short link, redirects visitors with a 302, counts each redirect, and lists every link newest first on one page. Python Cloudflare Worker + local D1, server-rendered HTML enhanced by htmx. `PLAN.md` is the approved spec; read it before changing behavior.
 
 ## Status
 
-Bootstrapped. No code yet.
+Phase 1, milestone M0 (contract freeze): config, schema, route stubs, vendored htmx, token names and the UI contract exist. Feature code comes in lanes A–D (PLAN.md §6).
 
 ## Repo layout
 
 ```
-AGENTS.md      # this file — single source of truth for agents
-CLAUDE.md      # -> AGENTS.md (Claude Code)
-GEMINI.md      # -> AGENTS.md (Gemini CLI)
-README.md      # human-facing overview
-docs/          # design notes, decisions
+wrangler.toml             # Worker config: python_workers, assets ./public, D1 binding DB
+pyproject.toml  uv.lock   # Python dev tools (workers-py/pywrangler, ruff)
+package.json  package-lock.json  tsconfig.json   # wrangler, tsc, esbuild, Playwright
+migrations/0001_links.sql # the links table
+src/entry.py              # fetch handler, explicit dispatch, HTTP only
+src/links.py              # CODE_RE, RESERVED, ALPHABET, normalize_url, new_code, SQL
+src/views.py              # pages and fragments (Lane B)
+src/markup.py             # escape-by-default HTML helper (h, escape, join, Markup)
+client/app.ts             # TypeScript → public/assets/app.js (built, git-ignored)
+public/assets/            # htmx.min.js 2.0.11 (vendored), tuck.css, mark.svg
+tests/fixtures/contract.html  # frozen UI contract: every state, ids, data-state values
+tests/integration/  tests/e2e/  # Lane D
+PLAN.md  PRODUCT.md  README.md  docs/
 ```
 
 ## Stack
 
-_TBD_
+- Python Worker via `pywrangler` (workers-py 1.17.10), compatibility date 2026-12-17, local D1 only.
+- Standard-library Python; no template engine, no Python runtime dependencies.
+- htmx 2.0.11 served locally (no CDN). Strict TypeScript, bundled by esbuild.
+- Pins: wrangler 4.176.0, @playwright/test 1.66.1, TypeScript, esbuild (see lockfiles).
 
 ## Commands
 
-_TBD (install / dev / test / lint / build / deploy)_
+```
+uv sync --locked && npm ci          # install pinned toolchain
+npm run build                       # esbuild client/app.ts → public/assets/app.js
+npm run typecheck                   # tsc --noEmit (the only type check)
+npm run lint                        # ruff check src
+uv run pywrangler d1 migrations apply DB --local --persist-to ./state
+uv run pywrangler dev --persist-to ./state --port 8787
+npm run dev                         # ./dev (Lane A): bootstrap + dev server
+npm run test:integration            # node --test tests/integration/
+npm run test:e2e:install && npm run test:e2e   # Playwright
+npm run check:contract              # CSS/TS names must exist in contract.html
+```
 
 ## Conventions
 
-_TBD_
+- Write scopes per lane are in PLAN.md §6; do not edit outside yours. The lead commits.
+- Markup uses only ids, classes and `data-` names from `tests/fixtures/contract.html`. Change that file first, via the lead.
+- `CODE_RE` and `RESERVED` live only in `src/links.py`; import them, never restate them.
+- All HTML goes through `src/markup.py` (`h(...)` escapes every value); attributes are always double-quoted.
+- Every SQL value is bound. `clicks` changes only in `UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url`.
+- No JSON routes. `src/` stays under ~400 lines, `client/app.ts` under ~80. Comments explain why.
+- No dead code: `tsc` (`noUnusedLocals`/`noUnusedParameters`) and `ruff` must be clean.
+- Tests are written before code; expected values are literals, never produced by the code under test.
+- Do not put local absolute paths, secrets or transcripts in committed files.
 
 ## Gotchas
 
-_TBD_
+- Never pass Python `None` to `.bind()`: it becomes JS `undefined`, not SQL NULL. D1 rows come back as JS proxies; call `.to_py()`.
+- Keep `[assets]` `not_found_handling` at its default so short codes reach the Worker.
+- Use htmx 2.x docs only (htmx.org, not four.htmx.org).
+- No randomness at import time (Worker snapshots freeze it); call `secrets.choice` inside functions.
+- `tsc --noEmit` is the only type check; esbuild strips types without checking them.
+- Never name a module in `src/` after a stdlib module: `src/` is on the Worker's import path, so it shadows the stdlib (a file named `html.py` broke `from html import escape`). The helper is `src/markup.py` for that reason.
+- The Open control links to the short URL (so opening counts a click). The stored destination is shown as escaped text and is never rendered as an `href`.
+- htmx logs responses marked `error: true` to the console; 422/409 are configured `swap: true, error: false` in `client/app.ts`.
+- `pywrangler` regenerates `pylock.toml`, `python_modules/` and `.venv-workers/` on every sync/dev; all are git-ignored.
+- Stop the dev server by process group; check `pgrep workerd` is empty afterward.

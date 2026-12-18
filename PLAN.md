@@ -67,7 +67,7 @@ migrations/0001_links.sql
 src/entry.py      # fetch handler, explicit dispatch, HTTP only
 src/links.py      # normalize_url, code/alias rules, SQL
 src/views.py      # pages and fragments
-src/html.py       # escape-by-default helper
+src/markup.py     # escape-by-default helper (not html.py: it would shadow the stdlib)
 public/assets/    # htmx.min.js (2.0.11), app.js (built), tuck.css, mark.svg
 public/favicon.svg
 tests/integration/  tests/e2e/  tests/fixtures/destination/   # second-origin page on :8788
@@ -148,7 +148,7 @@ Every 422 inserts no row and preserves the input. The format rule (`CODE_RE`) an
 
 ### Clicks, success hand-off, refresh
 - **Click definition.** Every GET redirect counts, including repeat visits and browser prefetch (skipping prefetch would undercount when the prefetched redirect is later used). HEAD, static files and unknown codes do not. Chat unfurlers that send a GET will count, and the README says so. The column is labeled "Clicks".
-- **Success hand-off.** Rows show and copy the **absolute** short URL, built from the request origin. With htmx: focus moves to the new row's Copy button, the row scrolls into view, and `#announce` says "Short link created" once. Without JS: the 303 to `/?created=<code>` renders that row marked "Just created".
+- **Success hand-off.** Rows show and copy the **absolute** short URL, built from the request origin. With htmx: focus moves to the new row's Copy button, the row scrolls into view, and `#announce` says "Short link created" once. Without JS: the 303 to `/?created=<code>` renders that row marked "Just created". While a create is in flight, the form shows a pending control: the button reads "Shortening…", is disabled and the form is `aria-busy`; it is restored on success or failure. No row or code is shown until the server confirms it.
 - **Clipboard fallback.** If copying fails, the full URL is shown as selected text. This is a first-class path because phones on a LAN address are in a non-secure context.
 - **Refresh.** On `visibilitychange` and `pageshow`, the page re-fetches `GET /links` and swaps `#links` without a view transition. It is skipped while focus is inside the list or a create is in flight (`hx-sync` on one queue), so it never steals focus or races a create. The form uses `hx-sync="this:drop"` and disables its button during a submit, so a rapid double submit creates exactly one row. Without JS, a double submit can create two rows; this is a documented limitation.
 
@@ -238,7 +238,7 @@ Human review waits and reviewer queue time are logged separately. Any overrun is
 - [ ] Alias creation works, and the row shows `/<alias>`.
 - [ ] An unknown code shows the 404 page, and its home link returns to the workspace.
 - [ ] A long URL causes no overflow at 360px. Keyboard-only submission works. A rapid double submit creates exactly one row.
-- [ ] When a request fails (route aborted), an error is shown, no row appears, and a retry succeeds.
+- [ ] A slow create shows the pending control. When a request fails (route aborted), the pending control is restored, an error is shown, no row appears, and a retry succeeds.
 - [ ] Returning to the tab after clicking a link elsewhere shows the new count without a reload or focus loss.
 - [ ] No page errors or console errors occur in any test.
 - [ ] Variant, JS disabled: the POST redirects to `/?created=` with the row marked. Loading `/links` after an error lands on `/` with the form.
@@ -250,7 +250,7 @@ Human review waits and reviewer queue time are logged separately. Any overrun is
 - [ ] **Tests before code.** Lane D commits the validation table as literal fixtures before Lane B writes `normalize_url`. Expected values are never produced by running the code under test. A milestone counts only after the lead sees its suite red, then green.
 - [ ] **Small enough to explain.** `src/` stays under about 400 lines and `client/app.ts` under about 80. Comments explain why, not what.
 - [ ] **No dead code.** `tsc` with `noUnusedLocals`/`noUnusedParameters`, and `ruff check`, both clean.
-- [ ] **Escaping beyond the form.** The Open control's `href` is rechecked for `^https?://` at render time; `?created=` only selects a row and is never echoed; the 404 page does not echo the path. Tests send `?created=<script>` and `/<svg onload=x>`.
+- [ ] **Escaping beyond the form.** The Open control links to the short URL, and the stored destination is shown as escaped text, never rendered as an `href`; `?created=` only selects a row and is never echoed; the 404 page does not echo the path. Tests send `?created=<script>` and `/<svg onload=x>`.
 - [ ] **Cross-site POST rejected.** `POST /links` with a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) returns 403.
 - [ ] **Single counter writer.** A grep shows `clicks` is changed only by the one `UPDATE … RETURNING` statement.
 - [ ] **Stack rules:** never pass Python `None` to `.bind()` (it becomes JS `undefined`); keep assets `not_found_handling` at its default so slugs reach the Worker; use htmx 2.x docs only (htmx.org, not four.htmx.org); no randomness at import time (snapshots freeze it); `tsc --noEmit` is the only type check (esbuild does not type-check).

@@ -1,0 +1,16 @@
+name = "tuck"
+main = "src/entry.py"
+compatibility_date = "2026-12-17"
+compatibility_flags = ["python_workers"]
+
+# Static files are served before the Worker runs. Keep not_found_handling at
+# its default so unknown paths (short codes) reach the Worker.
+[assets]
+directory = "./public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tuck"
+# Placeholder: Phase 1 runs on local D1 only. Replace before any deploy.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"

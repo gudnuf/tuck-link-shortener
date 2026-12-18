@@ -1,0 +1,281 @@
+<!doctype html>
+<!--
+  Tuck UI contract (frozen in Lane 0, PLAN.md §4 "Frozen UI contract").
+
+  Lane B renders exactly these ids, classes and data- attributes. Lane C styles
+  and scripts only names that appear in this file. Lane D's check:contract fails
+  if CSS or TS uses a class, id or data- name absent from here. To add a name,
+  ask the lead to change this file first.
+
+  Each <section data-contract="..."> is an independent snapshot of the page
+  body, so ids repeat across snapshots here. The real page has each id once.
+  data-contract and .contract-* exist only in this fixture.
+
+  data-state vocabulary (the only values used anywhere):
+    #links[data-state]           empty | list
+    tr.link[data-state]          just-created      (absent on other rows)
+    #create-form[data-state]     pending | error   (absent when idle; pending is
+                                 set by client/app.ts with aria-busy="true")
+    button.copy[data-state]      copied            (set by client/app.ts)
+    main[data-state]             404               (not-found page only)
+
+  Other hooks:
+    #create-form #url #alias #form-error #links #announce
+    #link-<id>                   one row per link, <id> = links.id
+    [data-count]                 the click count cell's number
+    [data-short-url]             absolute short URL text; selected as the
+                                 clipboard fallback when copying fails
+    [data-copy]                  on the Copy button: the absolute short URL
+    [data-pending-label]         on the submit button: its text while pending
+    [data-network-error]         on #form-error: the message shown when the
+                                 request fails before any response
+    style="view-transition-name: link-<id>" on each row (signature motion)
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tuck UI contract</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../public/assets/tuck.css">
+<style>
+  .contract-state { border-top: 4px dashed #999; margin-top: 3rem; }
+  .contract-label { font: 12px/1.4 ui-monospace, monospace; color: #777; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================ empty -->
+<section class="contract-state" data-contract="empty">
+<p class="contract-label">state: empty (GET / with no links)</p>
+<header class="site-header">
+  <a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false"><use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
+</header>
+<main class="workspace">
+  <form id="create-form" class="create" action="/links" method="post"
+        hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true"
+        hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+    <div class="field">
+      <label class="field-label" for="url">Long URL</label>
+      <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
+             autocapitalize="none" autocorrect="off" spellcheck="false"
+             placeholder="https://" value="">
+    </div>
+    <details class="alias">
+      <summary class="alias-toggle">Custom alias (optional)</summary>
+      <div class="field">
+        <label class="field-label" for="alias">Custom alias (optional)</label>
+        <div class="field-row">
+          <span class="field-prefix">http://localhost:8787/</span>
+          <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
+                 autocapitalize="none" autocorrect="off" spellcheck="false" value="">
+        </div>
+        <p class="field-hint">3–32 lowercase letters, digits or hyphens; starts and ends with a letter or digit.</p>
+      </div>
+    </details>
+    <button class="button button-primary" type="submit" data-pending-label="Shortening…">Shorten</button>
+    <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. Check your connection and try again."></p>
+  </form>
+
+  <section id="links" class="links" data-state="empty" aria-labelledby="links-title">
+    <h2 id="links-title" class="links-title">Your links</h2>
+    <p class="empty">No links yet. Paste a long URL above to tuck it into a short one.</p>
+  </section>
+</main>
+<div id="announce" class="visually-hidden" role="status" aria-live="polite"></div>
+</section>
+
+<!-- ============================================================ list + just-created + copied -->
+<section class="contract-state" data-contract="list">
+<p class="contract-label">states: list, just-created (row 2, via ?created= or htmx 201), copied (row 2 Copy button)</p>
+<header class="site-header">
+  <a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false"><use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
+</header>
+<main class="workspace">
+  <form id="create-form" class="create" action="/links" method="post"
+        hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true"
+        hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+    <div class="field">
+      <label class="field-label" for="url">Long URL</label>
+      <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
+             autocapitalize="none" autocorrect="off" spellcheck="false"
+             placeholder="https://" value="">
+    </div>
+    <details class="alias">
+      <summary class="alias-toggle">Custom alias (optional)</summary>
+      <div class="field">
+        <label class="field-label" for="alias">Custom alias (optional)</label>
+        <div class="field-row">
+          <span class="field-prefix">http://localhost:8787/</span>
+          <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
+                 autocapitalize="none" autocorrect="off" spellcheck="false" value="">
+        </div>
+        <p class="field-hint">3–32 lowercase letters, digits or hyphens; starts and ends with a letter or digit.</p>
+      </div>
+    </details>
+    <button class="button button-primary" type="submit" data-pending-label="Shortening…">Shorten</button>
+    <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. Check your connection and try again."></p>
+  </form>
+
+  <section id="links" class="links" data-state="list" aria-labelledby="links-title">
+    <h2 id="links-title" class="links-title">Your links</h2>
+    <table class="links-table">
+      <thead>
+        <tr>
+          <th scope="col">Short link</th>
+          <th scope="col">Destination</th>
+          <th scope="col" class="col-count">Clicks</th>
+          <th scope="col"><span class="visually-hidden">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr id="link-3" class="link" style="view-transition-name: link-3">
+          <td class="link-short"><code data-short-url>http://localhost:8787/demo-day</code></td>
+          <td class="link-dest"><span class="link-url" title="https://example.com/talks/2026/demo-day?utm_source=slides#agenda">https://example.com/talks/2026/demo-day?utm_source=slides#agenda</span></td>
+          <td class="link-count"><span data-count>12</span></td>
+          <td class="link-actions">
+            <button class="button copy" type="button" data-copy="http://localhost:8787/demo-day">Copy</button>
+            <a class="button open" href="http://localhost:8787/demo-day" target="_blank" rel="noopener">Open</a>
+          </td>
+        </tr>
+        <tr id="link-2" class="link" data-state="just-created" style="view-transition-name: link-2">
+          <td class="link-short"><code data-short-url>http://localhost:8787/k3m9q2</code> <span class="badge">Just created</span></td>
+          <td class="link-dest"><span class="link-url" title="https://example.com/%E4%BD%A0%E5%A5%BD">https://example.com/%E4%BD%A0%E5%A5%BD</span></td>
+          <td class="link-count"><span data-count>0</span></td>
+          <td class="link-actions">
+            <button class="button copy" type="button" data-copy="http://localhost:8787/k3m9q2" data-state="copied"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2"/></svg>Copied</button>
+            <a class="button open" href="http://localhost:8787/k3m9q2" target="_blank" rel="noopener">Open</a>
+          </td>
+        </tr>
+        <tr id="link-1" class="link" style="view-transition-name: link-1">
+          <td class="link-short"><code data-short-url>http://localhost:8787/x7p4rw</code></td>
+          <td class="link-dest"><span class="link-url" title="http://localhost:8788/landing?x=1#y">http://localhost:8788/landing?x=1#y</span></td>
+          <td class="link-count"><span data-count>1</span></td>
+          <td class="link-actions">
+            <button class="button copy" type="button" data-copy="http://localhost:8787/x7p4rw">Copy</button>
+            <a class="button open" href="http://localhost:8787/x7p4rw" target="_blank" rel="noopener">Open</a>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+<div id="announce" class="visually-hidden" role="status" aria-live="polite">Short link created</div>
+</section>
+
+<!-- ============================================================ pending -->
+<section class="contract-state" data-contract="pending">
+<p class="contract-label">state: pending (create in flight; restored on success or failure; no row until the server confirms)</p>
+<header class="site-header">
+  <a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false"><use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
+</header>
+<main class="workspace">
+  <form id="create-form" class="create" action="/links" method="post" data-state="pending" aria-busy="true"
+        hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true"
+        hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+    <div class="field">
+      <label class="field-label" for="url">Long URL</label>
+      <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
+             autocapitalize="none" autocorrect="off" spellcheck="false"
+             placeholder="https://" value="https://example.com/a/very/long/path?q=1">
+    </div>
+    <details class="alias">
+      <summary class="alias-toggle">Custom alias (optional)</summary>
+      <div class="field">
+        <label class="field-label" for="alias">Custom alias (optional)</label>
+        <div class="field-row">
+          <span class="field-prefix">http://localhost:8787/</span>
+          <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
+                 autocapitalize="none" autocorrect="off" spellcheck="false" value="">
+        </div>
+        <p class="field-hint">3–32 lowercase letters, digits or hyphens; starts and ends with a letter or digit.</p>
+      </div>
+    </details>
+    <button class="button button-primary" type="submit" data-pending-label="Shortening…" disabled>Shortening…</button>
+    <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. Check your connection and try again."></p>
+  </form>
+
+  <section id="links" class="links" data-state="empty" aria-labelledby="links-title">
+    <h2 id="links-title" class="links-title">Your links</h2>
+    <p class="empty">No links yet. Paste a long URL above to tuck it into a short one.</p>
+  </section>
+</main>
+<div id="announce" class="visually-hidden" role="status" aria-live="polite"></div>
+</section>
+
+<!-- ============================================================ error -->
+<section class="contract-state" data-contract="error">
+<p class="contract-label">state: error (422 invalid or 409 taken/reserved; input preserved; alias details open when the alias is at fault)</p>
+<header class="site-header">
+  <a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false"><use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
+</header>
+<main class="workspace">
+  <form id="create-form" class="create" action="/links" method="post" data-state="error"
+        hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true"
+        hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+    <div class="field">
+      <label class="field-label" for="url">Long URL</label>
+      <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
+             autocapitalize="none" autocorrect="off" spellcheck="false"
+             placeholder="https://" value="https://example.com/launch">
+    </div>
+    <details class="alias" open>
+      <summary class="alias-toggle">Custom alias (optional)</summary>
+      <div class="field">
+        <label class="field-label" for="alias">Custom alias (optional)</label>
+        <div class="field-row">
+          <span class="field-prefix">http://localhost:8787/</span>
+          <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
+                 autocapitalize="none" autocorrect="off" spellcheck="false"
+                 value="demo-day" aria-invalid="true" aria-describedby="form-error">
+        </div>
+        <p class="field-hint">3–32 lowercase letters, digits or hyphens; starts and ends with a letter or digit.</p>
+      </div>
+    </details>
+    <button class="button button-primary" type="submit" data-pending-label="Shortening…">Shorten</button>
+    <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. Check your connection and try again."><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>That alias is taken. Try another.</p>
+  </form>
+
+  <section id="links" class="links" data-state="list" aria-labelledby="links-title">
+    <h2 id="links-title" class="links-title">Your links</h2>
+    <table class="links-table">
+      <thead>
+        <tr>
+          <th scope="col">Short link</th>
+          <th scope="col">Destination</th>
+          <th scope="col" class="col-count">Clicks</th>
+          <th scope="col"><span class="visually-hidden">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr id="link-3" class="link" style="view-transition-name: link-3">
+          <td class="link-short"><code data-short-url>http://localhost:8787/demo-day</code></td>
+          <td class="link-dest"><span class="link-url" title="https://example.com/talks/2026/demo-day?utm_source=slides#agenda">https://example.com/talks/2026/demo-day?utm_source=slides#agenda</span></td>
+          <td class="link-count"><span data-count>12</span></td>
+          <td class="link-actions">
+            <button class="button copy" type="button" data-copy="http://localhost:8787/demo-day">Copy</button>
+            <a class="button open" href="http://localhost:8787/demo-day" target="_blank" rel="noopener">Open</a>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+<div id="announce" class="visually-hidden" role="status" aria-live="polite"></div>
+</section>
+
+<!-- ============================================================ 404 -->
+<section class="contract-state" data-contract="404">
+<p class="contract-label">state: 404 (unknown code, nested path or missing asset; never echoes the path)</p>
+<header class="site-header">
+  <a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false"><use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
+</header>
+<main class="not-found" data-state="404">
+  <h1 class="not-found-title">Nothing is tucked here</h1>
+  <p class="not-found-text">This short link does not exist. Check the address, or make a new one.</p>
+  <a class="button button-primary home-link" href="/">Make a short link</a>
+</main>
+</section>
+
+</body>
+</html>

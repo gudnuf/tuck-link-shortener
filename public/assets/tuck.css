@@ -1,0 +1,41 @@
+/* Design tokens (PLAN.md §3). Names are frozen; values are placeholders set in Lane C.
+   Lane C also zeroes the motion tokens under prefers-reduced-motion. */
+:root {
+  /* Type */
+  --font-ui: system-ui, sans-serif;
+  --font-code: ui-monospace, monospace;
+  --step--1: 0.875rem;
+  --step-0: 1rem;
+  --step-1: 1.25rem;
+  --step-2: 1.5rem;
+  --step-3: 2rem;
+
+  /* Color */
+  --paper: #fff;
+  --ink: #000;
+  --ink-muted: #555;
+  --rule: #ccc;
+  --accent: #e0531f;
+  --accent-ink: #fff;
+
+  /* Space */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  /* Radius */
+  --radius-s: 2px;
+  --radius-m: 4px;
+
+  /* Focus */
+  --focus-ring: 2px solid var(--accent);
+
+  /* Motion */
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+  --ease-out: ease-out;
+}
+
