@@ -422,6 +422,11 @@ a {
   display: none;
 }
 
+/* A resend makes the last error stale; hidden, not removed, so nothing jumps. */
+#create-form[data-state="pending"] .form-error {
+  visibility: hidden;
+}
+
 /* ---------------------------------------------------------------- list */
 .links {
   margin-top: var(--space-6);

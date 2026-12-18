@@ -2,20 +2,24 @@
 // htmx and adds the pending control, copy, the success hand-off and refresh.
 interface Rule { code: string; swap: boolean; error?: boolean }
 declare const htmx: {
-  config: { responseHandling: Rule[] };
+  config: { responseHandling: Rule[]; timeout: number };
   ajax(verb: string, path: string, ctx: { target: string; swap: string }): Promise<void>;
 };
 type HxEvent = CustomEvent<{ elt: HTMLElement; target: HTMLElement; xhr?: XMLHttpRequest }>;
 
-// 422 (invalid) and 409 (taken or reserved) carry the re-rendered form, so they
-// must swap. They are marked non-errors because htmx logs error responses to
+// 422 (invalid), 409 (taken or reserved) and 503 (no free code, try again)
+// carry the re-rendered form, so they must swap. They are marked non-errors because htmx logs error responses to
 // the console, and the E2E suite fails on any console error. These rules go
 // before the defaults because htmx uses the first matching rule.
 htmx.config.responseHandling = [
   { code: "422", swap: true, error: false },
   { code: "409", swap: true, error: false },
+  { code: "503", swap: true, error: false },
   ...htmx.config.responseHandling,
 ];
+// htmx has no timeout by default, so a hung request would leave "Shortening…"
+// up forever. There is no retry: a POST that succeeded slowly would duplicate.
+htmx.config.timeout = 10000;
 
 const $ = (sel: string, root: ParentNode = document) => root.querySelector<HTMLElement>(sel);
 const on = (type: string, fn: (d: HxEvent["detail"]) => void) =>
@@ -28,8 +32,8 @@ const announce = (text: string) => {
   if (region) { region.textContent = ""; requestAnimationFrame(() => (region.textContent = text)); }
 };
 
-// Pending control. htmx disables the button (hx-disabled-elt); this adds the
-// label and aria-busy. afterRequest fires on success, 4xx and network failure.
+// htmx already disables the button (hx-disabled-elt). afterRequest fires on
+// every outcome (success, 4xx, 503, network failure, timeout), so it restores.
 let idleLabel = "";
 const setPending = (form: HTMLElement, busy: boolean) => {
   const button = form.id === "create-form" ? $("button[type=submit]", form) : null;
@@ -41,16 +45,19 @@ const setPending = (form: HTMLElement, busy: boolean) => {
 };
 on("htmx:beforeRequest", (d) => setPending(d.elt, true));
 on("htmx:afterRequest", (d) => setPending(d.elt, false));
-// No response arrived, so there is no server markup: show the form's own message.
-on("htmx:sendError", (d) => {
+// No response arrived, so there is no server markup: show the form's own
+// message. The input is untouched, so the user can resend it.
+const showNetworkError = (d: HxEvent["detail"]) => {
   const err = d.elt.id === "create-form" ? $("#form-error", d.elt) : null;
   if (!err) return;
   err.innerHTML = icon("M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5", 1.5);
   err.append(err.dataset.networkError ?? "");
   d.elt.dataset.state = "error";
-});
+};
+on("htmx:sendError", showNetworkError);
+on("htmx:timeout", showNetworkError);
 
-// Counts by row, so a swap can tick the ones that changed. --dur-base is 0
+// Counts are kept by row id, so a swap can tick the ones that changed. --dur-base is 0
 // under prefers-reduced-motion, which skips the tick too.
 let counts = new Map<string, string>();
 const tickCounts = () => {
@@ -74,7 +81,7 @@ on("htmx:afterSettle", (d) => {
   copy.focus({ preventScroll: true }), copy.scrollIntoView({ block: "nearest" }), announce("Short link created");
 });
 
-// Copy. Without a secure context (a phone on a LAN address) the clipboard API
+// Without a secure context (a phone on a LAN address) the clipboard API
 // is missing or throws, so select the visible URL for a manual copy instead.
 document.addEventListener("click", async (e) => {
   const button = (e.target as Element).closest<HTMLButtonElement>(".copy[data-copy]");
