@@ -159,7 +159,8 @@ a {
   outline-offset: 2px;
 }
 
-.visually-hidden {
+.visually-hidden,
+.alias .field-label {
   position: absolute !important;
   width: 1px;
   height: 1px;
@@ -232,6 +233,8 @@ a {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+  /* As tall as the theme toggle, so unhiding it never changes the header. */
+  min-height: 2.75rem;
   padding: var(--space-1);
   margin-inline-start: calc(-1 * var(--space-1));
   border-radius: var(--radius-s);
@@ -254,7 +257,6 @@ a {
 
 .create {
   display: grid;
-  grid-template-columns: 1fr;
   gap: var(--space-3);
 }
 
@@ -294,11 +296,8 @@ a {
 }
 
 #url:hover,
+#url:focus-visible,
 .field-row:hover {
-  border-color: var(--ink);
-}
-
-#url:focus-visible {
   border-color: var(--ink);
 }
 
@@ -349,10 +348,6 @@ a {
   border-color: var(--accent-ink);
 }
 
-.field-row:has([aria-invalid="true"]) #alias {
-  border: 0;
-}
-
 .field-hint {
   color: var(--ink-muted);
   font-size: var(--step--1);
@@ -361,15 +356,6 @@ a {
 /* Alias disclosure: a quiet toggle beside the primary action. */
 .alias {
   min-width: 0;
-}
-
-.alias .field-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 .alias-toggle {
@@ -548,7 +534,7 @@ a {
 }
 
 .links-table th {
-  padding: var(--space-2) var(--space-2);
+  padding: var(--space-2);
   color: var(--ink-muted);
   font-size: var(--step--1);
   font-weight: 550;
@@ -587,10 +573,6 @@ a {
   line-height: 1.4;
   white-space: nowrap;
   vertical-align: 0.1em;
-}
-
-.link-dest {
-  min-width: 0;
 }
 
 /* The destination is escaped text, never a link: one ellipsized line, full
@@ -641,6 +623,42 @@ a {
 .copy[data-state="copied"] {
   border-color: var(--accent-ink);
   color: var(--accent-ink);
+}
+
+/* ---------------------------------------------------------------- 404 */
+.not-found {
+  padding-block: var(--space-6);
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+}
+
+/* The mark's strip, unfolded: nothing was tucked into it. */
+.not-found::before {
+  content: "";
+  width: 7rem;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--ink) 0 70%, var(--accent) 70% 100%);
+  margin-bottom: var(--space-2);
+}
+
+.not-found-title {
+  max-width: 20ch;
+  font-size: var(--step-3);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.not-found-text {
+  max-width: 34ch;
+  color: var(--ink-muted);
+}
+
+.home-link {
+  margin-top: var(--space-2);
 }
 
 /* Phone: each row becomes a stacked block; codes and actions stay on top. */
@@ -776,45 +794,7 @@ a {
   .links-table td:last-child {
     padding-inline-end: var(--space-3);
   }
-}
 
-/* ---------------------------------------------------------------- 404 */
-.not-found {
-  padding-block: var(--space-6);
-  display: grid;
-  justify-items: start;
-  gap: var(--space-4);
-}
-
-/* The mark's strip, unfolded: nothing was tucked into it. */
-.not-found::before {
-  content: "";
-  width: 7rem;
-  height: 3px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, var(--ink) 0 70%, var(--accent) 70% 100%);
-  margin-bottom: var(--space-2);
-}
-
-.not-found-title {
-  max-width: 20ch;
-  font-size: var(--step-3);
-  font-weight: 650;
-  letter-spacing: -0.025em;
-  line-height: 1.15;
-  text-wrap: balance;
-}
-
-.not-found-text {
-  max-width: 34ch;
-  color: var(--ink-muted);
-}
-
-.home-link {
-  margin-top: var(--space-2);
-}
-
-@media (min-width: 48rem) {
   .not-found {
     padding-block: 18vh var(--space-6);
   }
@@ -846,7 +826,7 @@ a {
 }
 
 ::view-transition-new(*):only-child {
-  animation: tuck-in var(--dur-base) var(--ease-out) both;
+  animation: tuck-in var(--dur-base) var(--ease-out) backwards;
 }
 
 @keyframes tuck-in {
@@ -857,14 +837,69 @@ a {
   }
 }
 
+/* Navigations between pages (the no-JS POST to 303, the 404 home link) fade
+   the old page out over the new one, whose entrance is already playing. The
+   "page" type keeps this off htmx swaps, where the page must stay still. */
+html:active-view-transition-type(page)::view-transition-old(root) {
+  animation: fade-out var(--dur-fast) var(--ease-out) both;
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Entrance, on a full page load only: header and main are never swapped by
+   htmx, so this cannot replay. The fold of the mark draws in through --fold,
+   which inherits into the <use> shadow tree where page selectors cannot reach.
+   Opacity and transform only; the last frame ends by 280ms. */
+@property --fold {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+    types: page;
+  }
+
+  .site-header,
+  .workspace,
+  .not-found {
+    animation: settle var(--dur-base) var(--ease-out) backwards;
+  }
+
+  .workspace,
+  .not-found {
+    animation-delay: 60ms;
+  }
+
+  .mark {
+    animation: fold-in var(--dur-base) var(--ease-out) 60ms backwards;
+  }
+}
+
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes fold-in {
+  from {
+    --fold: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
-  }
-
+  ::view-transition-new(*),
   .alias[open] > .field {
-    animation: none;
+    animation: none !important;
   }
 }
