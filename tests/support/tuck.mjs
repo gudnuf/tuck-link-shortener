@@ -49,8 +49,16 @@ function killGroup(child, signal) {
 process.on("exit", () => {
   for (const child of live) killGroup(child, "SIGKILL");
 });
+// Ctrl-C or a runner's SIGTERM skips "exit" handlers unless we exit ourselves.
+// A caller with its own handlers (serve.mjs) cleans up itself.
+function exitOnSignals() {
+  for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) {
+    if (process.listenerCount(sig) === 0) process.once(sig, () => process.exit(code));
+  }
+}
 
 export async function startTuck({ stateDir, port, readyTimeoutMs = 180_000 } = {}) {
+  exitOnSignals();
   stateDir = resolve(stateDir ?? tempState());
   port ??= await freePort();
   const migrate = spawnSync(
