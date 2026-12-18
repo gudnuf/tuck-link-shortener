@@ -79,3 +79,18 @@ Arc: plan merged → contract freeze → four parallel lanes → core green, pol
 - Writing standards: local skill .claude/skills/tuck-writing + AGENTS.md section; stop-slop installed locally (pinned).
 - Next: lane reports → commit → M1 launch verify → hands-on agent pass → Impeccable critique/polish/audit → break-it checks → release reviews (fresh Claude, Codex astra high, Neon, Fable) → docs pass 2 → Gate 2 (ready PR, SHA, demo script, timing).
 - Open: CSS is 773 lines (trim in polish); maxplayer 0.8.6-rc2 question unanswered; Phase 2 §9 not shortened.
+
+## ~15:30 PST — pre-compact checkpoint
+New commits: 2c457e3 dark theme + count-only refresh · 61701c6 toggle fixed aria-label "Dark theme" + aria-pressed. Budgets now: src ~550, app.ts ~110 logic lines.
+Pending lane items (sent, not yet reported):
+- lane-b: theme cookie → <html class>, hidden #theme-toggle (fixed label, aria-pressed from cookie), D1 errors → 503 with input kept / 503 page on redirect.
+- lane-c: drop label swapping in app.ts (aria-pressed only).
+- lane-d: E2E run, theme tests, console-error allowlist for timeout/sendError/503 tests only.
+- lane-a: launch tooling — no report yet.
+NEW HUMAN REQUEST (not yet dispatched): rendering/perf audit — render fast, pass Lighthouse, load as one smooth thing with a "fancy loading animation", no chunking in of font files.
+Lead's plan for it:
+- Fonts: already system stacks only, no @font-face/webfont downloads (verified by grep) → no font chunking. Keep it that way (no webfonts).
+- No blocking splash/loader (SSR page arrives complete; a loader would delay LCP). Instead a CSS-only entrance: the mark's fold draws in + content settles once on first paint, ≤300 ms, opacity/transform only, no layout shift, off under reduced motion. Plus cross-document view transitions (`@view-transition { navigation: auto; }`) so no-JS POST→303, 404→home feel seamless.
+- CLS: theme toggle is unhidden by JS → reserve its slot so the header never shifts.
+- Head: add meta description, theme-color (both schemes), keep CSS external (small), scripts defer.
+- Spawn a perf-audit agent once lanes B/C report: run pinned Lighthouse (mobile + desktop, both themes) against a local server, targets Perf ≥95, A11y 100, BP 100, SEO ≥90, CLS 0; report fixes routed to lanes (C: CSS/animation, B: head meta). Consider adding a repeatable `npm run test:perf` (Lane D).
