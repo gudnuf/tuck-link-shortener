@@ -39,8 +39,11 @@
     #theme-toggle                button.theme-toggle in .site-header, rendered
                                  `hidden`; client/app.ts unhides it, flips the
                                  class, sets the cookie (1 year, SameSite=Lax,
-                                 Path=/) and updates aria-pressed + aria-label
-                                 ("Switch to dark theme" / "Switch to light theme").
+                                 Path=/) and updates aria-pressed (true = dark).
+                                 The aria-label is fixed ("Dark theme"): a toggle
+                                 button keeps one label and reports state via
+                                 aria-pressed, so screen readers never say
+                                 "Switch to light theme, pressed".
 -->
 <html lang="en" class="theme-light">
 <head>
@@ -63,7 +66,7 @@
 <p class="contract-label">state: empty (GET / with no links)</p>
 <header class="site-header">
   <a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false"><use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
-  <button id="theme-toggle" class="theme-toggle" type="button" hidden aria-pressed="false" aria-label="Switch to dark theme"><svg class="theme-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"></circle></svg></button>
+  <button id="theme-toggle" class="theme-toggle" type="button" hidden aria-pressed="false" aria-label="Dark theme"><svg class="theme-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"></circle></svg></button>
 </header>
 <main class="workspace">
   <form id="create-form" class="create" action="/links" method="post"
