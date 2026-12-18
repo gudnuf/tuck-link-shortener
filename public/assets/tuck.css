@@ -837,21 +837,9 @@ a {
   }
 }
 
-/* Navigations between pages (the no-JS POST to 303, the 404 home link) fade
-   the old page out over the new one, whose entrance is already playing. The
-   "page" type keeps this off htmx swaps, where the page must stay still. */
-html:active-view-transition-type(page)::view-transition-old(root) {
-  animation: fade-out var(--dur-fast) var(--ease-out) both;
-}
-
-@keyframes fade-out {
-  to {
-    opacity: 0;
-  }
-}
-
 /* Entrance, on a full page load only: header and main are never swapped by
-   htmx, so this cannot replay. The fold of the mark draws in through --fold,
+   htmx, so this cannot replay. Navigations get no view transition (redirects
+   and failures never animate, PLAN.md §3); each new page just plays this. The fold of the mark draws in through --fold,
    which inherits into the <use> shadow tree where page selectors cannot reach.
    Opacity and transform only; the last frame ends by 280ms. */
 @property --fold {
@@ -861,11 +849,6 @@ html:active-view-transition-type(page)::view-transition-old(root) {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  @view-transition {
-    navigation: auto;
-    types: page;
-  }
-
   .site-header,
   .workspace,
   .not-found {

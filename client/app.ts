@@ -56,8 +56,8 @@ const showNetworkError = (d: HxEvent["detail"]) => {
 on("htmx:sendError", showNetworkError);
 on("htmx:timeout", showNetworkError);
 
-// Counts are kept by row id, so a swap can tick the ones that changed. --dur-base is 0
-// under prefers-reduced-motion, which skips the tick too.
+// Counts are kept by row id, so a swap can tick the ones that changed.
+// --dur-base is 0 under prefers-reduced-motion, which skips the tick too.
 let counts = new Map<string, string>();
 const tickCounts = () => {
   const ms = parseFloat(css("--dur-base")), seen = new Map<string, string>();
@@ -71,13 +71,14 @@ const tickCounts = () => {
 };
 tickCounts();
 
-// Success hand-off (201 = create): focus the new row's Copy so copying is one key.
+// Success hand-off (201 = create): focus the new row's Copy so copying is one
+// key. The announcement arrives out of band in the same response (views.py).
 on("htmx:afterSettle", (d) => {
   if (d.target.id !== "links") return;
   tickCounts();
   const copy = d.xhr?.status === 201 ? $('#links .link[data-state="just-created"] .copy') : null;
-  if (!copy) return;
-  copy.focus({ preventScroll: true }), copy.scrollIntoView({ block: "nearest" }), announce("Short link created");
+  copy?.focus({ preventScroll: true });
+  copy?.scrollIntoView({ block: "nearest" });
 });
 
 // Without a secure context (a phone on a LAN address) the clipboard API
