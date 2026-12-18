@@ -56,3 +56,7 @@ Short. "Agent-verified" (probe + 4 reviews + what changed) vs "Needs your judgme
 2. Privacy scan of outgoing diff (kickoff, challenge email, raw reviews, paths, job ids).
 3. Branch plan/tuck from main (c951bc6), commit PLAN.md only, push, open ready PR "Plan Tuck and define acceptance checks", report link + head SHA, STOP.
 4. Unnamed-but-tracked: Impeccable hooks intentionally skipped (doctor would flag); scratchpad holds reviews/ledger (ephemeral — key decisions mirrored here); probe dir in scratchpad can be deleted.
+
+## 2026-12-18 — Gate 1 PR open
+- PR #1 https://github.com/gudnuf/tuck-link-shortener/pull/1 · branch plan/tuck · head a2557f0 · PLAN.md only (377 lines)
+- Waiting on human approve+merge. Next: Lane 0 contract freeze on phase-1/web, then lanes A–D in parallel.
