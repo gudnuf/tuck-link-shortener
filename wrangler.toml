@@ -11,6 +11,19 @@ directory = "./public"
 [[d1_databases]]
 binding = "DB"
 database_name = "tuck"
-# Placeholder: Phase 1 runs on local D1 only. Replace before any deploy.
+# Placeholder: local D1 only. The preview uses [env.preview] below.
 database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# Public preview on workers.dev, kept apart from local dev. Deploy with
+# --env preview; the top-level config above stays local-only. Bindings are not
+# inherited by environments, so D1 is declared again with the real id.
+[env.preview]
+name = "tuck-preview"
+workers_dev = true
+
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "tuck-preview"
+database_id = "fe39bdf7-ba81-4a03-96fc-f7267bdc710c"
 migrations_dir = "migrations"
