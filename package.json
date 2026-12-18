@@ -11,10 +11,10 @@
     "typecheck": "tsc --noEmit",
     "lint": "uv run ruff check src",
     "dev": "./dev",
-    "test:integration": "node --test tests/integration/",
+    "test:integration": "node --test 'tests/integration/*.test.mjs'",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",
-    "check:contract": "echo 'TODO(Lane D): fail if CSS or TS uses a class, id or data- name absent from tests/fixtures/contract.html' && exit 0"
+    "check:contract": "node tests/contract-check.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
