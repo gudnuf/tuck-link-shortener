@@ -3,14 +3,13 @@
 interface Rule { code: string; swap: boolean; error?: boolean }
 declare const htmx: {
   config: { responseHandling: Rule[]; timeout: number };
-  ajax(verb: string, path: string, ctx: { target: string; swap: string }): Promise<void>;
 };
 type HxEvent = CustomEvent<{ elt: HTMLElement; target: HTMLElement; xhr?: XMLHttpRequest }>;
 
 // 422 (invalid), 409 (taken or reserved) and 503 (no free code, try again)
-// carry the re-rendered form, so they must swap. They are marked non-errors because htmx logs error responses to
-// the console, and the E2E suite fails on any console error. These rules go
-// before the defaults because htmx uses the first matching rule.
+// carry the re-rendered form, so they must swap. They are marked non-errors
+// because htmx logs error responses to the console, and the E2E suite fails on
+// any console error. They go first because htmx uses the first matching rule.
 htmx.config.responseHandling = [
   { code: "422", swap: true, error: false },
   { code: "409", swap: true, error: false },
@@ -99,11 +98,43 @@ document.addEventListener("click", async (e) => {
   }
 });
 
-// Refresh counts when the user returns. Skipped while focus is in the list (the
-// swap would drop it) or a create is in flight (its own swap is coming).
-const refresh = () => {
+// Refresh counts when the user returns, e.g. from a tab opened with Open. Only
+// the count text changes, so focus, selection and scroll stay put even when
+// focus is still on that Open link. New rows from other tabs wait for a reload.
+const refresh = async () => {
   if (document.visibilityState !== "visible" || $("#create-form")?.dataset.state === "pending") return;
-  if (!$("#links")?.contains(document.activeElement)) void htmx.ajax("GET", "/links", { target: "#links", swap: "outerHTML" });
+  try {
+    const res = await fetch("/links", { headers: { "HX-Request": "true" } });
+    if (!res.ok) return;
+    const fresh = new DOMParser().parseFromString(await res.text(), "text/html");
+    fresh.querySelectorAll<HTMLElement>(".link").forEach((row) => {
+      const cell = $(`#${row.id} [data-count]`), value = $("[data-count]", row)?.textContent;
+      if (cell && value != null && cell.textContent !== value) cell.textContent = value;
+    });
+    tickCounts();
+  } catch {
+    // Offline on return: the counts shown are still true as of the last load.
+  }
 };
 document.addEventListener("visibilitychange", refresh);
 addEventListener("pageshow", (e) => e.persisted && refresh());
+
+// Theme. No class means "follow the system"; a click makes an explicit choice
+// that the cookie carries, so the server can set the class before first paint.
+const root = document.documentElement, toggle = $("#theme-toggle");
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+const isDark = () => root.classList.contains("theme-dark") || (!root.classList.contains("theme-light") && systemDark.matches);
+const syncToggle = () => {
+  toggle?.setAttribute("aria-pressed", String(isDark()));
+  toggle?.setAttribute("aria-label", `Switch to ${isDark() ? "light" : "dark"} theme`);
+};
+toggle?.addEventListener("click", () => {
+  const next = isDark() ? "light" : "dark";
+  root.classList.remove("theme-light", "theme-dark");
+  root.classList.add(`theme-${next}`);
+  document.cookie = `theme=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  syncToggle();
+});
+systemDark.addEventListener("change", syncToggle);
+if (toggle) toggle.hidden = false;
+syncToggle();

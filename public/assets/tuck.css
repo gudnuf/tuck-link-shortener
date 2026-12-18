@@ -17,7 +17,7 @@
   --step-3: 1.728rem;
 
   /* Color. Contrast on --paper: ink 15.4:1, ink-muted 5.2:1, accent-ink 5.9:1,
-     accent 3.3:1 (focus ring and fills only), ink on accent 4.6:1. */
+     accent 3.3:1 (focus ring and fills only), on-accent on accent 4.6:1. */
   --paper: #f5f1e8;
   --paper-raised: #fffdf8;
   --ink: #1c1a17;
@@ -26,6 +26,7 @@
   --accent: #e8501a;
   --accent-ink: #a8350a;
   --accent-wash: #f4e7dc;
+  --on-accent: #1c1a17;
 
   /* Space: one ratio (~1.5). */
   --space-1: 0.25rem;
@@ -46,6 +47,51 @@
   --dur-fast: 140ms;
   --dur-base: 220ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Theme toggle icon: shows the theme it switches to (moon in light). */
+  --theme-icon-r: 8px;
+  --theme-icon-rays: none;
+  --theme-icon-mask: radial-gradient(circle at 70% 30%, transparent 0 28%, #000 29%);
+}
+
+/* Dark "Folded paper": charcoal sheet, warm light ink, the accent brightened.
+   Only colors and the toggle icon change, so components never branch on theme.
+   Contrast on --paper #1c1a17: ink 14.4:1, ink-muted 6.7:1 (6.1:1 on raised),
+   accent 6.1:1 (focus ring), accent-ink 8.3:1, on-accent on accent 6.1:1.
+   The block is repeated because the media query cannot share a selector with
+   the class: .theme-dark is an explicit choice, the query covers "no choice". */
+:root.theme-dark {
+  color-scheme: dark;
+  --paper: #1c1a17;
+  --paper-raised: #25221e;
+  --ink: #efe9de;
+  --ink-muted: #a89f92;
+  --rule: #3b3732;
+  --accent: #ff6b2c;
+  --accent-ink: #ff9a6b;
+  --accent-wash: #2e221b;
+  --on-accent: #1c1a17;
+  --theme-icon-r: 4.5px;
+  --theme-icon-rays: repeating-conic-gradient(from -6deg, currentColor 0 12deg, transparent 12deg 45deg);
+  --theme-icon-mask: radial-gradient(circle closest-side, #000 0 45%, transparent 46% 64%, #000 65% 100%, transparent 100%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.theme-light) {
+    color-scheme: dark;
+    --paper: #1c1a17;
+    --paper-raised: #25221e;
+    --ink: #efe9de;
+    --ink-muted: #a89f92;
+    --rule: #3b3732;
+    --accent: #ff6b2c;
+    --accent-ink: #ff9a6b;
+    --accent-wash: #2e221b;
+    --on-accent: #1c1a17;
+    --theme-icon-r: 4.5px;
+    --theme-icon-rays: repeating-conic-gradient(from -6deg, currentColor 0 12deg, transparent 12deg 45deg);
+    --theme-icon-mask: radial-gradient(circle closest-side, #000 0 45%, transparent 46% 64%, #000 65% 100%, transparent 100%);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -60,6 +106,11 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+/* Components set display, which would otherwise beat the hidden attribute. */
+[hidden] {
+  display: none !important;
 }
 
 html {
@@ -77,6 +128,10 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   caret-color: var(--accent);
+  /* A theme switch fades colors only; nothing moves. Inherited text follows. */
+  transition:
+    background-color var(--dur-base) var(--ease-out),
+    color var(--dur-base) var(--ease-out);
 }
 
 ::selection {
@@ -133,7 +188,44 @@ a {
 }
 
 .site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
   padding-block: var(--space-4) var(--space-3);
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-inline-end: calc(-1 * var(--space-2));
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.theme-toggle:hover {
+  border-color: var(--ink-muted);
+}
+
+/* One circle drawn two ways from theme tokens: a masked crescent, or a small
+   disc inside a ring of conic rays. */
+.theme-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: currentColor;
+  background: var(--theme-icon-rays);
+  mask: var(--theme-icon-mask);
+}
+
+.theme-icon circle {
+  r: var(--theme-icon-r);
 }
 
 .brand {
@@ -372,7 +464,7 @@ a {
   padding-inline: var(--space-5);
   border-color: var(--accent);
   background: var(--accent);
-  color: var(--ink);
+  color: var(--on-accent);
   font-size: var(--step-0);
   letter-spacing: -0.005em;
 }
