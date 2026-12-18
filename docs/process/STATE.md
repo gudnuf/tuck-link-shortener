@@ -94,3 +94,4 @@ Lead's plan for it:
 - CLS: theme toggle is unhidden by JS → reserve its slot so the header never shifts.
 - Head: add meta description, theme-color (both schemes), keep CSS external (small), scripts defer.
 - Spawn a perf-audit agent once lanes B/C report: run pinned Lighthouse (mobile + desktop, both themes) against a local server, targets Perf ≥95, A11y 100, BP 100, SEO ≥90, CLS 0; report fixes routed to lanes (C: CSS/animation, B: head meta). Consider adding a repeatable `npm run test:perf` (Lane D).
+- 15:32 · d244c56 toggle aria-pressed only (sun/moon swap kept). Perf work DISPATCHED: lane-c = first-paint CSS entrance (mark fold draw-in + settle ≤300ms), cross-document view transitions, CLS-free toggle slot, confirm no webfonts, trim tuck.css; lane-b = head meta (description, theme-color ×2, color-scheme). Lighthouse audit agent still to spawn after both report.
