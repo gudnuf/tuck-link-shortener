@@ -124,10 +124,8 @@ addEventListener("pageshow", (e) => e.persisted && refresh());
 const root = document.documentElement, toggle = $("#theme-toggle");
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const isDark = () => root.classList.contains("theme-dark") || (!root.classList.contains("theme-light") && systemDark.matches);
-const syncToggle = () => {
-  toggle?.setAttribute("aria-pressed", String(isDark()));
-  toggle?.setAttribute("aria-label", `Switch to ${isDark() ? "light" : "dark"} theme`);
-};
+// The label stays "Dark theme"; aria-pressed alone carries the state.
+const syncToggle = () => toggle?.setAttribute("aria-pressed", String(isDark()));
 toggle?.addEventListener("click", () => {
   const next = isDark() ? "light" : "dark";
   root.classList.remove("theme-light", "theme-dark");
