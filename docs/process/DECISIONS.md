@@ -40,3 +40,4 @@ Format: time · decision · why · who decided · alternatives rejected.
 - 15:1x · TypeScript pinned 7.1.2 (native compiler). · Current stable; typechecks clean. · Lane 0, accepted
 - 15:06 · Docs drafted now on a separate branch (docs/phase-1 → PR into phase-1/web) in a git worktree, with explicit "pending" markers; second pass after Phase 1 completes. · Human asked for docs early; a worktree keeps the docs writer out of the lanes' shared working tree. · human (early docs) / lead (worktree, PR base)
 - 15:06 · Human cue: start Phase 2 when Phase 1 is done, in parallel with the final docs pass. Phase 2 time tracked separately, never counted toward the one-hour claim. · human
+- 15:1x · AGENTS.md D1 gotcha corrected: SDK 1.9.7's binding wrapper already returns Python values, so `.to_py()` on `.all().results` breaks. · Lane B found the plan/probe note was stale (probe used `hasattr(row,"to_py")`, which hid it). Another AI_NOTES candidate. · Lane B finding, lead fixed doc
