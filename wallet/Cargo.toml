@@ -1,0 +1,16 @@
+[package]
+name = "wallet"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Exact pins: settlement behavior was verified against this CDK source.
+[dependencies]
+axum = "=0.8.9"
+cdk = { version = "=0.18.8", default-features = false, features = ["wallet"] }
+cdk-sqlite = { version = "=0.18.8", default-features = false, features = ["wallet"] }
+tokio = { version = "=1.54.2", features = ["macros", "rt-multi-thread", "net"] }
+
+[dev-dependencies]
+bip39 = { version = "=2.2.2", features = ["rand"] }
+tempfile = "=3.27.0"

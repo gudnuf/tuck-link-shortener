@@ -22,3 +22,10 @@ pylock.toml
 # nix build output
 result
 result-*
+# Phase 2 wallet: build output and wallet state (databases hold bearer proofs)
+wallet/target/
+wallet/state/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.mnemonic
