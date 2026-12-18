@@ -19,3 +19,6 @@ state/
 pylock.toml
 .venv-workers/
 .ruff_cache/
+# nix build output
+result
+result-*
