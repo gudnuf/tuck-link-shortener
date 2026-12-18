@@ -1,8 +1,8 @@
 """Fetch handler: explicit dispatch, HTTP only.
 
-Static files under /assets/ and /favicon.svg are served by Wrangler assets
-before this code runs. Everything else is dispatched here: known routes
-first, then a single-segment short code, otherwise 404 with no DB query.
+Wrangler serves /assets/* and /favicon.svg before this code runs. Known routes
+match first, then a single-segment short code; anything else is a 404 with no
+database query.
 """
 
 from __future__ import annotations
@@ -16,107 +16,106 @@ import links
 import views
 from links import CODE_RE, RESERVED, Rejected
 
-HTML = "text/html; charset=utf-8"
+ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD")}
 
-# Allowed methods per route; any other method gets 405 with this list.
-ALLOW_HOME = ("GET", "HEAD")
-ALLOW_LINKS = ("GET", "POST")
-ALLOW_CODE = ("GET", "HEAD")
-
-# The list changes on every click and the same URL answers htmx and browsers
-# differently, so neither a cache nor bfcache may reuse a response.
-FRESH = {"cache-control": "no-store", "vary": "HX-Request"}
+# Counts change on every click, one URL answers htmx and plain browsers
+# differently, and pages follow the theme cookie, so nothing may be reused.
+NO_STORE = {"cache-control": "no-store", "vary": "HX-Request"}
+RETARGET = {"hx-retarget": "#create-form", "hx-reswap": "outerHTML"}
 
 
-def html(body: str, status: int = 200, headers: dict[str, str] | None = None,
+def html(body: str, status: int = 200, extra: dict[str, str] | None = None,
          *, head: bool = False) -> Response:
-    headers = {"content-type": HTML, **(headers or {})}
+    headers = {"content-type": "text/html; charset=utf-8", **NO_STORE, **(extra or {})}
     return Response("" if head else body, status=status, headers=headers)
 
 
-def redirect(url: str, status: int, extra: dict[str, str] | None = None) -> Response:
-    headers = {"location": url, **(extra or {})}
-    return Response("", status=status, headers=headers)
+def redirect(url: str, status: int) -> Response:
+    return Response("", status=status, headers={"location": url, **NO_STORE})
 
 
-def not_allowed(allow: tuple[str, ...]) -> Response:
-    return Response(
-        "Method not allowed\n",
-        status=405,
-        headers={"content-type": "text/plain", "allow": ", ".join(allow)},
-    )
+def plain(body: str, status: int, extra: dict[str, str] | None = None) -> Response:
+    headers = {"content-type": "text/plain; charset=utf-8", **(extra or {})}
+    return Response(body, status=status, headers=headers)
 
 
 def code_from_path(path: str) -> str | None:
     """Return the lowercased code for a single-segment path, else None."""
     segment = path[1:].lower().removesuffix("/")
-    if CODE_RE.match(segment) and segment not in RESERVED:
-        return segment
-    return None
+    return segment if CODE_RE.match(segment) and segment not in RESERVED else None
 
 
 def cross_site(request: Any, origin: str) -> bool:
     sent = request.headers.get("origin")
-    fetch_site = request.headers.get("sec-fetch-site")
-    return (sent is not None and sent != origin) or fetch_site == "cross-site"
+    return (sent is not None and sent != origin) or (
+        request.headers.get("sec-fetch-site") == "cross-site"
+    )
 
 
-async def create(request: Any, db: Any, origin: str, is_htmx: bool) -> Response:
-    form = parse_qs(await request.text(), keep_blank_values=True)
-    raw_url = form.get("url", [""])[0]
-    raw_alias = form.get("alias", [""])[0]
+async def create(request: Any, db: Any, origin: str, cookie: str | None,
+                 is_htmx: bool) -> Response:
+    fields = parse_qs(await request.text(), keep_blank_values=True)
+    raw_url = fields.get("url", [""])[0]
+    raw_alias = fields.get("alias", [""])[0]
     try:
         url = links.normalize_url(raw_url, own_origin=origin)
         code = await links.create(db, url, links.parse_alias(raw_alias))
     except Rejected as error:
-        form_html = views.form(origin, raw_url, raw_alias, error)
-        if is_htmx:
-            # The form, not #links, is what failed; swap it without a transition.
-            return html(form_html, error.status,
-                        {"hx-retarget": "#create-form", "hx-reswap": "outerHTML"})
-        rows = await links.all_links(db)
-        return html(views.home(origin, rows, form_html=form_html), error.status)
+        refusal = error
+    except Exception:
+        # A D1 failure: re-render the form so the input survives a retry.
+        refusal = Rejected(links.SAVE_FAILED, 503)
+    else:
+        if not is_htmx:
+            return redirect(f"/?created={code}", 303)
+        fragment = views.created_fragment(origin, await links.all_links(db), code)
+        return html(fragment, 201)
+
+    form = views.form(origin, raw_url, raw_alias, refusal)
     if is_htmx:
-        rows = await links.all_links(db)
-        return html(views.created_fragment(origin, rows, code), 201, FRESH)
-    return redirect(f"/?created={code}", 303)
+        # The form failed, not the list: swap it in place, without a transition.
+        return html(form, refusal.status, RETARGET)
+    # After a D1 failure the list may be unreadable too, so show the form alone.
+    rows = None if refusal.status == 503 else await links.all_links(db)
+    return html(views.home(origin, rows, cookie, form_html=form), refusal.status)
+
+
+async def route(request: Any, db: Any) -> Response:
+    method = request.method.upper()
+    parts = urlsplit(request.url)
+    origin = f"{parts.scheme}://{parts.netloc}"
+    cookie = request.headers.get("cookie")
+    is_htmx = request.headers.get("hx-request") == "true"
+    code = code_from_path(parts.path)
+    key = parts.path if parts.path in ALLOW else "code" if code else None
+
+    if key and method not in ALLOW[key]:
+        return plain("Method not allowed\n", 405, {"allow": ", ".join(ALLOW[key])})
+    if key == "/":
+        created = parse_qs(parts.query).get("created", [None])[0]
+        page = views.home(origin, await links.all_links(db), cookie, created)
+        return html(page, head=method == "HEAD")
+    if key == "/links" and method == "GET":
+        if not is_htmx:
+            return redirect("/", 303)
+        return html(views.links_section(origin, await links.all_links(db)))
+    if key == "/links":
+        if cross_site(request, origin):
+            return plain("Cross-site request refused\n", 403)
+        return await create(request, db, origin, cookie, is_htmx)
+    if code:
+        # Only a GET counts; HEAD looks the code up without changing it.
+        url = await links.destination(db, code, count=method == "GET")
+        if url is not None:
+            return redirect(url, 302)
+    return html(views.page(views.NOT_FOUND, cookie), 404, head=method == "HEAD")
 
 
 class Default(WorkerEntrypoint):
     async def fetch(self, request: Any) -> Response:
-        method = request.method.upper()
-        parts = urlsplit(request.url)
-        origin = f"{parts.scheme}://{parts.netloc}"
-        path = parts.path
-        db = self.env.DB
-        is_htmx = request.headers.get("hx-request") == "true"
-
-        if path == "/":
-            if method not in ALLOW_HOME:
-                return not_allowed(ALLOW_HOME)
-            created = parse_qs(parts.query).get("created", [None])[0]
-            rows = await links.all_links(db)
-            return html(views.home(origin, rows, created), head=method == "HEAD")
-
-        if path == "/links":
-            if method not in ALLOW_LINKS:
-                return not_allowed(ALLOW_LINKS)
-            if method == "GET":
-                if not is_htmx:
-                    return redirect("/", 303, FRESH)
-                return html(views.links_section(origin, await links.all_links(db)),
-                            200, FRESH)
-            if cross_site(request, origin):
-                return Response("Cross-site request refused\n", status=403)
-            return await create(request, db, origin, is_htmx)
-
-        code = code_from_path(path)
-        if code is not None:
-            if method not in ALLOW_CODE:
-                return not_allowed(ALLOW_CODE)
-            # HEAD only looks; only a GET counts as a click.
-            url = await links.destination(db, code, count=method == "GET")
-            if url is not None:
-                return redirect(url, 302, {"cache-control": "no-store"})
-
-        return html(views.not_found(), 404, head=method == "HEAD")
+        try:
+            return await route(request, self.env.DB)
+        except Exception:
+            # A D1 error answers 503: no traceback, and no 302 for a failed count.
+            return plain("Tuck could not reach its database. Try again.\n", 503,
+                         {"cache-control": "no-store"})

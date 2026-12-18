@@ -17,6 +17,11 @@ PAGE = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" \
+content="Tuck turns long URLs into short links and counts every click.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f1e8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1a17" media="(prefers-color-scheme: dark)">
 <title>Tuck</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/tuck.css">
@@ -28,7 +33,7 @@ PAGE = """<!doctype html>
 <a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false">\
 <use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
 <button id="theme-toggle" class="theme-toggle" type="button" hidden \
-aria-pressed="false" aria-label="Switch to dark theme"><svg class="theme-icon" \
+aria-pressed="{pressed}" aria-label="Dark theme"><svg class="theme-icon" \
 aria-hidden="true" focusable="false" viewBox="0 0 24 24">\
 <circle cx="12" cy="12" r="5"></circle></svg></button>
 </header>
@@ -36,8 +41,8 @@ aria-hidden="true" focusable="false" viewBox="0 0 24 24">\
 </html>
 """
 
-FORM = """<form id="create-form" class="create" action="/links" method="post"{state}{oob}
-hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true"
+FORM = """<form id="create-form" class="create" action="/links" method="post"
+{state}{oob}hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true"
 hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
 <div class="field">
 <label class="field-label" for="url">Long URL</label>
@@ -121,7 +126,8 @@ def page(main: Markup, cookie: str | None) -> Markup:
     # Only the two allowlisted values reach the markup, never the raw cookie.
     found = re.search(r"(?:^|;)\s*theme=(light|dark)\s*(?:;|$)", cookie or "")
     theme = Markup(f' class="theme-{found[1]}"' if found else "")
-    return h(PAGE, theme=theme, main=main)
+    pressed = "true" if found and found[1] == "dark" else "false"
+    return h(PAGE, theme=theme, pressed=pressed, main=main)
 
 
 def form(origin: str, url: str = "", alias: str = "",
@@ -129,8 +135,8 @@ def form(origin: str, url: str = "", alias: str = "",
     field = error.field if error else None
     return h(
         FORM,
-        state=Markup(' data-state="error"' if error else ""),
-        oob=Markup(' hx-swap-oob="true"' if oob else ""),
+        state=Markup('data-state="error" ' if error else ""),
+        oob=Markup('hx-swap-oob="true" ' if oob else ""),
         url=url,
         url_invalid=INVALID if field == "url" else "",
         # A preserved alias stays visible instead of folded away.
@@ -161,13 +167,13 @@ def links_section(origin: str, links: list[dict[str, Any]],
     )
 
 
-def home(origin: str, links: list[dict[str, Any]], cookie: str | None,
+def home(origin: str, links: list[dict[str, Any]] | None, cookie: str | None,
          created: str | None = None, form_html: Markup | None = None) -> Markup:
     main = h(
         '<main class="workspace">\n{form}{links}</main>\n<div id="announce" '
         'class="visually-hidden" role="status" aria-live="polite"></div>\n',
         form=form_html or form(origin),
-        links=links_section(origin, links, created),
+        links="" if links is None else links_section(origin, links, created),
     )
     return page(main, cookie)
 

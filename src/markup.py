@@ -1,11 +1,9 @@
 """Escape-by-default HTML building.
 
-Every value interpolated with `h` is escaped unless it is already `Markup`.
-Attribute values must always be double-quoted in the template; quotes are
-escaped too, so a value can never leave its attribute.
-
-This module is not named `html`: `src/` is on the Worker's import path, so
-that name would shadow the standard library's `html` module.
+Every value passed to `h` is escaped unless it is already `Markup`. Templates
+double-quote every attribute, and quotes are escaped too, so a value can never
+leave its attribute. Not named `html.py`: `src/` is on the import path, so that
+name would shadow the standard library.
 """
 
 from __future__ import annotations
@@ -24,26 +22,15 @@ class Markup(str):
 
 
 def escape(value: object) -> Markup:
-    """Return `value` as safe HTML. `Markup` passes through unchanged."""
     if isinstance(value, Markup):
         return value
     return Markup(str(value).translate(_ESCAPES))
 
 
-def h(template: str, *args: object, **kwargs: object) -> Markup:
-    """Format `template` (trusted, written in source) with escaped values.
-
-    >>> h('<a href="{}">{}</a>', "/x?a=1&b=2", "<b>")
-    '<a href="/x?a=1&amp;b=2">&lt;b&gt;</a>'
-    """
-    return Markup(
-        template.format(
-            *(escape(a) for a in args),
-            **{k: escape(v) for k, v in kwargs.items()},
-        )
-    )
+def h(template: str, **values: object) -> Markup:
+    """Fill `template`, which is trusted source text, with escaped values."""
+    return Markup(template.format(**{k: escape(v) for k, v in values.items()}))
 
 
-def join(parts: Iterable[object], sep: str = "") -> Markup:
-    """Concatenate fragments; any part that is not `Markup` is escaped."""
-    return Markup(sep.join(escape(p) for p in parts))
+def join(parts: Iterable[object]) -> Markup:
+    return Markup("".join(escape(p) for p in parts))

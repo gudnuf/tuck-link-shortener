@@ -42,7 +42,7 @@ HOST = re.compile(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*")
 class Rejected(ValueError):
     """A refusal shown in the form: `str(self)` is the message."""
 
-    def __init__(self, message: str, *, status: int = 422, field: str = "url"):
+    def __init__(self, message: str, status: int = 422, *, field: str = "url"):
         super().__init__(message)
         self.status = status
         self.field = field
@@ -123,8 +123,13 @@ def parse_alias(raw: str) -> str | None:
     if not CODE_RE.match(alias):
         raise Rejected(ALIAS_RULE, field="alias")
     if alias in RESERVED:
-        raise Rejected("That alias is reserved. Try another.", status=409, field="alias")
+        raise Rejected("That alias is reserved. Try another.", 409, field="alias")
     return alias
+
+
+def new_code() -> str:
+    # Drawn per call: randomness at import time is frozen in the snapshot.
+    return "".join(secrets.choice(ALPHABET) for _ in range(CODE_LENGTH))
 
 
 # ON CONFLICT DO NOTHING turns a taken code into "no row returned", so a
@@ -147,14 +152,13 @@ async def create(db: Any, url: str, alias: str | None) -> str:
     """Insert a link and return its code, or raise `Rejected` (409 or 503)."""
     if alias is not None:
         if await _first(db, INSERT, alias, url, 1) is None:
-            raise Rejected("That alias is taken. Try another.", status=409, field="alias")
+            raise Rejected("That alias is taken. Try another.", 409, field="alias")
         return alias
     for _ in range(ATTEMPTS):
-        # Drawn per call: randomness at import time is frozen in the snapshot.
-        code = "".join(secrets.choice(ALPHABET) for _ in range(CODE_LENGTH))
+        code = new_code()
         if code not in RESERVED and await _first(db, INSERT, code, url, 0):
             return code
-    raise Rejected(SAVE_FAILED, status=503)
+    raise Rejected(SAVE_FAILED, 503)
 
 
 async def destination(db: Any, code: str, *, count: bool) -> str | None:
