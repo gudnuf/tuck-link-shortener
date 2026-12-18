@@ -58,14 +58,25 @@ npm run check:contract              # CSS/TS names must exist in contract.html
 - `CODE_RE` and `RESERVED` live only in `src/links.py`; import them, never restate them.
 - All HTML goes through `src/markup.py` (`h(...)` escapes every value); attributes are always double-quoted.
 - Every SQL value is bound. `clicks` changes only in `UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url`.
-- No JSON routes. `src/` stays under ~400 lines, `client/app.ts` under ~80. Comments explain why.
+- No JSON routes. `src/` stays under ~550 lines (about 185 of them are markup in views.py), `client/app.ts` under ~80. Comments explain why.
 - No dead code: `tsc` (`noUnusedLocals`/`noUnusedParameters`) and `ruff` must be clean.
 - Tests are written before code; expected values are literals, never produced by the code under test.
 - Do not put local absolute paths, secrets or transcripts in committed files.
 
+## Writing standards
+
+Applies to README.md, AI_NOTES.md, PLAN.md, this file, comments, commits and PRs. Claude Code agents: load the local `tuck-writing` skill, then run `stop-slop` as an editing pass.
+
+- Every result names its command and short SHA; anything unmeasured is marked `_(pending: what)_`. Never invent results or timings.
+- Say it once: PLAN.md is the plan, README.md is setup/decisions/verification/limits, AI_NOTES.md is AI use. Link instead of repeating.
+- Specific over vague; lead with the point. No throat-clearing, meta-commentary, em dashes, emoji or marketing tone.
+- Comments and docstrings explain why, only where the code can't. Commits: imperative subject, body says what and why, no co-author trailers.
+- PR descriptions: "Already verified", "Needs your judgment" (yes/no questions), one decision.
+- No local paths, job ids, secrets, transcripts or private brief text in committed files.
+
 ## Gotchas
 
-- Never pass Python `None` to `.bind()`: it becomes JS `undefined`, not SQL NULL. D1 rows come back as JS proxies; call `.to_py()`.
+- Never pass Python `None` to `.bind()`: it becomes JS `undefined`, not SQL NULL. With workers-runtime-sdk 1.9.7 the `self.env.DB` wrapper already returns Python values (`.all().results` is a list, `.first()` a dict or `None`); do not call `.to_py()` on them.
 - Keep `[assets]` `not_found_handling` at its default so short codes reach the Worker.
 - Use htmx 2.x docs only (htmx.org, not four.htmx.org).
 - No randomness at import time (Worker snapshots freeze it); call `secrets.choice` inside functions.
