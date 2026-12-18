@@ -1,8 +1,10 @@
 // Client enhancement for Tuck. The server renders every state; this file tunes
 // htmx and adds the pending control, copy, the success hand-off and refresh.
-interface Rule { code: string; swap: boolean; error?: boolean }
+// One entry of htmx.config.responseHandling: which status codes swap, and
+// whether htmx treats them as errors.
+interface ResponseRule { code: string; swap: boolean; error?: boolean }
 declare const htmx: {
-  config: { responseHandling: Rule[]; timeout: number };
+  config: { responseHandling: ResponseRule[]; timeout: number };
 };
 type HxEvent = CustomEvent<{ elt: HTMLElement; target: HTMLElement; xhr?: XMLHttpRequest }>;
 
@@ -18,7 +20,7 @@ htmx.config.responseHandling = [
 ];
 // htmx has no timeout by default, so a hung request would leave "Shortening…"
 // up forever. There is no retry: a POST that succeeded slowly would duplicate.
-htmx.config.timeout = 10000;
+htmx.config.timeout = 10_000;
 
 const $ = (sel: string, root: ParentNode = document) => root.querySelector<HTMLElement>(sel);
 const on = (type: string, fn: (d: HxEvent["detail"]) => void) =>
@@ -71,14 +73,11 @@ const tickCounts = () => {
 };
 tickCounts();
 
-// Success hand-off (201 = create): focus the new row's Copy so copying is one
-// key. The announcement arrives out of band in the same response (views.py).
+// The create hand-off is declarative: the new row's Copy carries autofocus,
+// which htmx focuses after the swap, and "Short link created" arrives out of
+// band. Only the count tick is left to do here.
 on("htmx:afterSettle", (d) => {
-  if (d.target.id !== "links") return;
-  tickCounts();
-  const copy = d.xhr?.status === 201 ? $('#links .link[data-state="just-created"] .copy') : null;
-  copy?.focus({ preventScroll: true });
-  copy?.scrollIntoView({ block: "nearest" });
+  if (d.target.id === "links") tickCounts();
 });
 
 // Without a secure context (a phone on a LAN address) the clipboard API
@@ -99,26 +98,57 @@ document.addEventListener("click", async (e) => {
   }
 });
 
-// Refresh counts when the user returns, e.g. from a tab opened with Open. Only
-// the count text changes, so focus, selection and scroll stay put even when
-// focus is still on that Open link. New rows from other tabs wait for a reload.
-const refresh = async () => {
-  if (document.visibilityState !== "visible" || $("#create-form")?.dataset.state === "pending") return;
+// One update for the Refresh button, the 15 s poll and returning to the tab.
+// Counts change in place and rows the page lacks go on top, so focus, scroll
+// and selection stay put (Open keeps focus while its tab is away). Returns the
+// number of new rows, or null when the request failed.
+let updating = false;
+const update = async (): Promise<number | null> => {
+  // A create is about to swap the list itself; an update already running will do.
+  if (updating || $("#create-form")?.dataset.state === "pending") return 0;
+  updating = true;
   try {
     const res = await fetch("/links", { headers: { "HX-Request": "true" } });
-    if (!res.ok) return;
-    const fresh = new DOMParser().parseFromString(await res.text(), "text/html");
-    fresh.querySelectorAll<HTMLElement>(".link").forEach((row) => {
+    if (!res.ok) return null;
+    const fresh = $("#links", new DOMParser().parseFromString(await res.text(), "text/html"));
+    const list = $("#links"), body = list && $("tbody", list);
+    if (!fresh || !list) return null;
+    const rows = [...fresh.querySelectorAll<HTMLElement>(".link")];
+    if (!body) {
+      // The empty state has no table to add to, so the first rows replace it.
+      const refocus = document.activeElement?.id === "refresh";
+      if (rows.length) list.replaceWith(fresh);
+      if (refocus) $("#refresh")?.focus();
+      tickCounts();
+      return rows.length;
+    }
+    const added = rows.filter((row) => {
       const cell = $(`#${row.id} [data-count]`), value = $("[data-count]", row)?.textContent;
       if (cell && value != null && cell.textContent !== value) cell.textContent = value;
+      return !document.getElementById(row.id);
     });
+    body.prepend(...added);
     tickCounts();
+    return added.length;
   } catch {
-    // Offline on return: the counts shown are still true as of the last load.
+    return null; // Offline: the counts shown are still true as of the last update.
+  } finally {
+    updating = false;
   }
 };
-document.addEventListener("visibilitychange", refresh);
-addEventListener("pageshow", (e) => e.persisted && refresh());
+const updateIfVisible = () => { if (document.visibilityState === "visible") void update(); };
+setInterval(updateIfVisible, 15_000);
+document.addEventListener("visibilitychange", updateIfVisible);
+addEventListener("pageshow", (e) => e.persisted && updateIfVisible());
+// Refresh is a GET form so it reloads without JS; with JS it updates in place.
+// Only a press is announced: poll ticks stay quiet.
+document.addEventListener("click", async (e) => {
+  if (!(e.target as Element).closest("#refresh")) return;
+  e.preventDefault();
+  const added = await update();
+  if (added === null) announce("Could not refresh. Check your connection and try again.");
+  else announce(added ? `${added} new link${added === 1 ? "" : "s"}` : "List updated");
+});
 
 // Theme. No class means "follow the system"; a click makes an explicit choice
 // that the cookie carries, so the server can set the class before first paint.

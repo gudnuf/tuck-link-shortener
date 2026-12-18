@@ -82,7 +82,7 @@ ROW = """<tr id="link-{id}" class="link"{state} style="view-transition-name: lin
 <td class="link-dest"><span class="link-url" title="{url}">{url}</span></td>
 <td class="link-count"><span data-count>{count}</span></td>
 <td class="link-actions">
-<button class="button copy" type="button" data-copy="{short}">Copy</button>
+<button class="button copy" type="button" data-copy="{short}"{autofocus}>Copy</button>
 <a class="button open" href="{short}" target="_blank" rel="noopener">Open</a>
 </td>
 </tr>
@@ -102,6 +102,14 @@ TABLE = """<table class="links-table">
 </table>
 """
 
+# Without JS the Refresh form reloads the page; app.ts updates in place instead.
+LINKS_HEAD = Markup(
+    '<div class="links-head">\n'
+    '<h2 id="links-title" class="links-title">Your links</h2>\n'
+    '<form action="/" method="get"><button id="refresh" class="button" '
+    'type="submit">Refresh</button></form>\n</div>\n'
+)
+
 EMPTY = Markup(
     '<p class="empty">No links yet. Paste a long URL above to tuck it into a '
     "short one.</p>\n"
@@ -116,9 +124,12 @@ Check the address, or make a new one.</p>
 """)
 
 INVALID = Markup(' aria-invalid="true" aria-describedby="form-error"')
+# autofocus hands focus to the new row's Copy: htmx focuses it after the swap,
+# and the browser does on the no-JS ?created= page.
 JUST_CREATED = (
     Markup(' data-state="just-created"'),
     Markup(' <span class="badge">Just created</span>'),
+    Markup(" autofocus"),
 )
 
 
@@ -149,10 +160,10 @@ def form(origin: str, url: str = "", alias: str = "",
 
 
 def row(origin: str, link: dict[str, Any], created: str | None) -> Markup:
-    state, badge = JUST_CREATED if link["code"] == created else ("", "")
+    state, badge, autofocus = JUST_CREATED if link["code"] == created else ("", "", "")
     short = f"{origin}/{link['code']}"
     return h(ROW, id=int(link["id"]), state=state, short=short, badge=badge,
-             url=link["url"], count=int(link["clicks"]))
+             autofocus=autofocus, url=link["url"], count=int(link["clicks"]))
 
 
 def links_section(origin: str, links: list[dict[str, Any]],
@@ -161,7 +172,8 @@ def links_section(origin: str, links: list[dict[str, Any]],
     return h(
         '<section id="links" class="links" data-state="{state}" '
         'aria-labelledby="links-title">\n'
-        '<h2 id="links-title" class="links-title">Your links</h2>\n{body}</section>\n',
+        '{head}{body}</section>\n',
+        head=LINKS_HEAD,
         state="list" if links else "empty",
         body=h(TABLE, rows=rows) if links else EMPTY,
     )

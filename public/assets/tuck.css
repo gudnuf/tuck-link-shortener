@@ -510,8 +510,16 @@ a {
   margin-top: var(--space-6);
 }
 
-.links-title {
+/* Heading and Refresh share a row; the row is always as tall as the button. */
+.links-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
   margin-bottom: var(--space-3);
+}
+
+.links-title {
   font-size: var(--step-1);
   font-weight: 650;
   letter-spacing: -0.01em;
