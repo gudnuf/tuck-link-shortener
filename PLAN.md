@@ -14,7 +14,7 @@ Tuck turns a long URL into a short link, redirects visitors, counts each redirec
 | Runtime | Python Worker via `pywrangler`, local D1 binding `DB` | The challenge prefers Python. A probe ran the critical D1 path end to end (§11). |
 | Rendering | Standard-library Python functions plus a tiny `html` helper that escapes by default | No template engine or Python dependency. Every interpolation is escaped and every attribute is quoted. |
 | Interactivity | htmx 2.0.11, vendored and served locally | Progressive enhancement of the same routes. No CDN and no SPA. |
-| Client code | One `public/app.js` with `// @ts-check` and JSDoc, checked by pinned `typescript` (`npm run typecheck`) | Type checking without a bundler or build output that can drift. **Open to challenge:** the challenge prefers TypeScript (Q1). |
+| Client code | Real TypeScript in `client/app.ts`, strict `tsc --noEmit` (`npm run typecheck`), bundled by pinned esbuild to `public/assets/app.js` (`npm run build`) | Decided at Gate 1. esbuild over Vite: one build command, no second dev server competing with Wrangler. The build output is git-ignored and produced by the bootstrap, so it cannot drift. |
 | JSON API / codegen | None in Phase 1 | The browser consumes only HTML, so Phase 1 has no structured cross-language boundary. Schema codegen starts with Phase 2's Python↔Rust wallet contract. |
 | Extra feature | Optional custom alias (`/demo-day`) | Helps links that are spoken aloud or shown on slides. Built only after core checks pass. |
 | Launch | Nix flake (app + devShell) and `./dev`, sharing one `scripts/bootstrap` | One code path, pinned toolchain, same behavior with and without Nix. |
@@ -62,12 +62,13 @@ The direction was set with Impeccable.
 flake.nix  flake.lock  dev            # launch (Lane A)
 scripts/bootstrap                    # the one shared bootstrap
 wrangler.toml  pyproject.toml  uv.lock  package.json  package-lock.json  tsconfig.json
+client/app.ts     # TypeScript source → public/assets/app.js (esbuild, git-ignored)
 migrations/0001_links.sql
 src/entry.py      # fetch handler, explicit dispatch, HTTP only
 src/links.py      # normalize_url, code/alias rules, SQL
 src/views.py      # pages and fragments
 src/html.py       # escape-by-default helper
-public/assets/    # htmx.min.js (2.0.11), app.js, tuck.css, mark.svg
+public/assets/    # htmx.min.js (2.0.11), app.js (built), tuck.css, mark.svg
 public/favicon.svg
 tests/integration/  tests/e2e/  tests/fixtures/destination/   # second-origin page on :8788
 playwright.config.ts  README.md  AI_NOTES.md
@@ -156,7 +157,7 @@ Every 422 inserts no row and preserves the input.
 | `nix run .` and `nix run /abs/path/to/checkout` (from another directory) | Both are tested before publication. |
 | `./dev` | Non-Nix path. Prerequisites: `uv` and Node 22. It runs the same `scripts/bootstrap`. |
 
-- **One bootstrap.** Both entry points run `scripts/bootstrap`: `uv sync --locked` → `npm ci` (pinned Wrangler, TypeScript and Playwright test library; **no browser downloads**) → `pywrangler d1 migrations apply DB --local --persist-to "$STATE"` (idempotent) → `pywrangler dev --persist-to "$STATE" --port "${TUCK_PORT:-8787}"`.
+- **One bootstrap.** Both entry points run `scripts/bootstrap`: `uv sync --locked` → `npm ci` (pinned Wrangler, TypeScript, esbuild and Playwright test library; **no browser downloads**) → `npm run build` (esbuild, under a second) → `pywrangler d1 migrations apply DB --local --persist-to "$STATE"` (idempotent) → `pywrangler dev --persist-to "$STATE" --port "${TUCK_PORT:-8787}"`.
 - **Pinned toolchain.** `uv.lock` and `package-lock.json` are committed. The Nix app provides its own `uv`, `node` and Python from `flake.lock`, independent of the devShell and of anything installed globally. Wrangler arrives through pywrangler and is still pinned in `package.json`.
 - **Writable source cache (Nix).** The store source is copied to a temporary directory, made writable with `chmod -R u+rwX`, then atomically renamed to `${XDG_CACHE_HOME:-~/.cache}/tuck/src-<source-hash>`. An interrupted copy is never mistaken for a complete one. A lockfile-hash stamp skips `uv sync` and `npm ci` when nothing changed.
 - **State.** Data lives at `${XDG_STATE_HOME:-~/.local/state}/tuck`, outside both the source cache and the store. `TUCK_STATE` overrides it and is normalized to an absolute path before any `cd`. Upgrading the source keeps the data.
@@ -173,7 +174,7 @@ The lead acts as a meta-agent. It owns PLAN.md, reviews every diff, integrates, 
 | **0 · Contract freeze** (short; the lead reviews it) | `wrangler.toml`, `pyproject.toml`/`uv.lock`, `package.json` with **all** npm scripts as stubs, `tsconfig.json`, migration 0001, `src/entry.py` route stubs, vendored htmx, `tuck.css` token names, the UI contract in §4 | Right after the Gate 1 merge | M0: the frozen interfaces |
 | **A · Launch** | `flake.nix`, `flake.lock`, `dev`, `scripts/bootstrap`, `.gitignore` | After M0 | M1 |
 | **B · Core** (sole owner of server, SQL and markup) | `src/**`, `migrations/**` | After M0 | M2–M5, then M7 (alias) |
-| **C · Design** | `public/assets/tuck.css`, `app.js`, `mark.svg`, `public/favicon.svg` | After M0 | M6. Markup changes go to Lane B as requests. |
+| **C · Design** | `public/assets/tuck.css`, `client/app.ts`, `mark.svg`, `public/favicon.svg` | After M0 | M6. Markup changes go to Lane B as requests. |
 | **D · Verification** | `tests/**`, `playwright.config.ts` | After M0. Installs browsers early (outside the launch path). | Destination fixture and smoke suite by M3. E2E specs run once M5 labels are stable. |
 
 **Protect order.** This is the sequence for getting checks green, not a list of cuts: create → redirect and count → list → persistence across restart → validation and 404 → alias. Polish lanes run in parallel but never block these.
@@ -328,7 +329,7 @@ Every reviewer saw the same synthetic candidate plan, with no source, no challen
 
 | Reviewer | Top findings | What changed |
 |---|---|---|
-| Claude (lead) | Recording flow needs a second-origin destination; must-haves map to routes and checks; client JS and codegen weight | Added the destination fixture on `:8788`. Alias waits until core checks pass. `@ts-check` JS replaces esbuild. Codegen is deferred to Phase 2. Rendering is escape-by-default. |
+| Claude (lead) | Recording flow needs a second-origin destination; must-haves map to routes and checks; client JS and codegen weight | Added the destination fixture on `:8788`. Alias waits until core checks pass. Client code is real TypeScript with esbuild (human decision at Gate 1). Codegen is deferred to Phase 2. Rendering is escape-by-default. |
 | Codex (gpt-6.3-astra, medium, read-only) | Unpinned toolchain; read-only store copy; URL inputs that crash or cannot be redirected; htmx error target; refresh race; dispatch and 405; smoke isolation | Lockfiles with `--locked`/`npm ci`; temp → chmod → atomic cache; `normalize_url` and the failing-input table; `HX-Retarget`/`HX-Reswap`; `hx-sync` plus generation guard; explicit dispatch, 405 and negative asset tests; harness-owned isolated state. The D1 interop concern was already settled by the probe. |
 | Neon (advisor-mp, Gemini 4 Neon; private free MaxPlayer job) | Crash between swap and D1 commit; contradiction between "claim once" and "same on retry"; single-swap change vs NUT-13 restore; Phase 1 overloaded | Orders persisted before the swap plus NUT-09 recovery; idempotent change claim until spent or TTL; receive-then-send default behind a P0 gate. Risks added: container disk, reservation abuse, change encryption key. |
 | Fable (fable-mp, Claude Fable 5.2; private free MaxPlayer job) | Success hand-off unspecified; `/links` dual representation; validation on parsed rather than raw input; no Phase 2 state machine; namespace gaps | Absolute URL, focus and live region, `?created=`; `GET /links` 303 with `Vary`; ordered `normalize_url`; the state machine table; reserved Phase 2 names, case-insensitive lookup, `status` column; count-only refresh; prefetch skip; input attributes. |
@@ -369,7 +370,7 @@ Every reviewer saw the same synthetic candidate plan, with no source, no challen
 
 ## 13. Questions for the human at Gate 1
 
-1. **Client language.** Is `// @ts-check` JS checked by `tsc` acceptable, or do you want real `.ts` compiled by a pinned esbuild (one build step, output committed)?
+1. ~~**Client language.**~~ **Resolved at Gate 1:** real TypeScript, built by pinned esbuild in the bootstrap (output git-ignored).
 2. **Non-ASCII URLs.** Encode them (IDNA host, percent-encoded path) as planned, or reject them with a clear message (smaller and stricter)?
 3. **Aliases.** Is a 3-character minimum, lowercase only with case-insensitive lookup, right for links read aloud?
 4. **Visual direction.** "Folded paper", with a single tangerine/vermilion accent on warm paper. Approve, or name the direction you prefer.
