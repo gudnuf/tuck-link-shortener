@@ -166,6 +166,61 @@ test.describe("QR code full size", () => {
     await expect(opener).toBeFocused();
   });
 
+  test("Esc after a pointer open shows the ring; a pointer close after Enter does not", async ({ page }, info) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const { short } = await ticket(page, info);
+    const opener = link(page, short);
+    const ring = async () => {
+      await twoFrames(page);
+      return opener.evaluate((el) => getComputedStyle(el).outlineStyle);
+    };
+    await opener.click();
+    await expect(dialog(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toBeHidden();
+    await expect(opener).toBeFocused();
+    expect(await ring()).toBe("solid");
+
+    await page.keyboard.press("Enter");
+    await expect(dialog(page)).toBeVisible();
+    await dialog(page).getByRole("button", { name: "Close" }).click();
+    await expect(dialog(page)).toBeHidden();
+    await expect(opener).toBeFocused();
+    expect(await ring()).toBe("none");
+  });
+
+  test("a modified click opens the SVG in a new tab, not the modal", async ({ page, context }, info) => {
+    const { code, short } = await ticket(page, info);
+    const [tab] = await Promise.all([
+      context.waitForEvent("page"),
+      link(page, short).click({ modifiers: ["ControlOrMeta"] }),
+    ]);
+    await expect(tab).toHaveURL(new RegExp(`/links/${code}/qr\\.svg$`));
+    await expect(dialog(page)).toBeHidden();
+  });
+
+  test.describe("on a short landscape screen", () => {
+    test.use({ viewport: { width: 640, height: 280 } });
+
+    test("a long caption scrolls inside the modal, which fits, and Close is reachable", async ({ page }, info) => {
+      const { short } = await ticket(page, info);
+      await link(page, short).click();
+      await expect(dialog(page)).toBeVisible();
+      // A deploy on a long host wraps the caption onto several lines.
+      await dialog(page).locator(".qr-caption").evaluate((el) => {
+        el.textContent = `${"a-long-host-label.".repeat(8)}example.com/code`;
+      });
+      const box = (await dialog(page).boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(280);
+      const close = dialog(page).getByRole("button", { name: "Close" });
+      await close.scrollIntoViewIfNeeded();
+      await expect(close).toBeInViewport({ ratio: 0.9 });
+      await close.click();
+      await expect(dialog(page)).toBeHidden();
+    });
+  });
+
   test("the keyboard opens it with Enter, and a click outside closes it", async ({ page }, info) => {
     const { short } = await ticket(page, info);
     const opener = link(page, short);

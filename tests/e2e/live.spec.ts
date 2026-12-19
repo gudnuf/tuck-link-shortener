@@ -104,6 +104,37 @@ test("a count bumped elsewhere updates in place; focus and scroll stay put", asy
   expect(await page.evaluate(() => scrollY)).toBe(scroll);
 });
 
+for (const hold of ["focus", "selection"] as const) {
+  test(`a row pushed past the five newest stays while it holds the ${hold}, then leaves`, async ({ page, browser }, info) => {
+    await page.clock.install();
+    for (let i = 0; i < 5; i++) await saved(page, info);
+    await page.goto(`${tuck.origin}/`);
+    await expect(rows(page)).toHaveCount(5);
+    const oldest = rows(page).last();
+    const id = (await oldest.getAttribute("id"))!;
+    const short = oldest.locator("[data-short-url]");
+    if (hold === "focus") await oldest.getByRole("button", { name: /^Copy / }).focus();
+    else await short.evaluate((el) => getSelection()!.selectAllChildren(el));
+    const text = (await short.textContent())!;
+
+    const other = await elsewhere(browser, info);
+    await other.create(uniqueUrl(info));
+    await other.close();
+    await page.clock.fastForward(TICK);
+    await expect(rows(page)).toHaveCount(6);
+    await expect(page.locator(`#${id}`)).toHaveCount(1);
+    if (hold === "focus") await expect(oldest.getByRole("button", { name: /^Copy / })).toBeFocused();
+    else expect(await page.evaluate(() => getSelection()!.toString())).toBe(text);
+
+    // Let go, the next update drops it.
+    if (hold === "focus") await field(page).focus();
+    else await page.evaluate(() => getSelection()!.removeAllRanges());
+    await page.clock.fastForward(TICK);
+    await expect(page.locator(`#${id}`)).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(5);
+  });
+}
+
 test("a list request that never answers does not stop the poll", async ({ page, browser }, info) => {
   test.setTimeout(90_000);
   await page.clock.install();

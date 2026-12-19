@@ -1008,7 +1008,9 @@ html:not([data-can-copy-image]) #copy-image {
   justify-items: center;
   gap: 0.75rem;
   max-width: none;
-  max-height: none;
+  /* A short landscape phone with a long host: Close stays in reach. */
+  max-height: 100dvh;
+  overflow: auto;
   margin: auto;
   padding: 1rem;
   border: 0;

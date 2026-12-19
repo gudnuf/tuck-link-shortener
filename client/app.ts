@@ -182,10 +182,24 @@ for (const time of document.querySelectorAll("time")) {
   time.textContent = new Date(time.dateTime).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 }
 // Links goes back when a list (the home page or all links) was the previous
-// page, so the browser keeps its scroll; otherwise it is a plain link to /.
+// page in this tab, so the browser keeps its scroll; otherwise it is a plain
+// link to /. The referrer alone is not enough: a ticket opened in a new tab
+// keeps the list as referrer but has nothing to go back to. A new tab starts
+// with empty session storage, so the mark says this tab showed a list.
+// Storage can be blocked, which throws; then Links is a plain link.
+const listMark = (set = false) => {
+  try {
+    if (set) sessionStorage.setItem("tuck-list", "");
+    return sessionStorage.getItem("tuck-list") !== null;
+  } catch {
+    return false;
+  }
+};
+if ($("#links")) listMark(true);
 $("#back")?.addEventListener("click", (e) => {
   const from = document.referrer ? new URL(document.referrer) : null;
   if (from?.origin !== location.origin || !["/", "/links"].includes(from.pathname)) return;
+  if (history.length < 2 || !listMark()) return;
   e.preventDefault();
   history.back();
 });
@@ -220,22 +234,29 @@ if (save) {
 // instead. showModal keeps focus inside and closes on Esc; closing returns
 // focus to the link. WebKit does not focus a clicked link, so close focuses
 // it. A click on the backdrop targets the dialog itself, as does one on its
-// padding, so the point decides.
+// padding, so the point decides. A modified click (new tab, new window,
+// download) is the browser's, as without JS.
 const qr = document.querySelector<HTMLDialogElement>("#qr-dialog");
 const qrLink = $(".qr-link");
 let pointer = false;
 if (qr && qrLink) {
   qrLink.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    // A pointer click has a detail (the click count); Enter on the link has none.
-    pointer = e.detail > 0;
     qr.showModal();
   });
-  // After Enter the dialog returns focus to the link with a ring. After a
-  // pointer click it returns it without one: some engines (WebKit on Linux)
-  // ring it anyway, so data-quiet-focus hides that ring until focus moves on.
+  // The last input before close says how the modal was dismissed: a pointer
+  // (Close clicked, a click outside) or a key (Esc, Enter or Space on Close).
+  qr.addEventListener("pointerdown", () => (pointer = true));
+  qr.addEventListener("keydown", () => (pointer = false));
+  // After a key, focus returns to the link with a ring. After a pointer it
+  // returns without one: some engines (WebKit on Linux) ring it anyway, so
+  // data-quiet-focus hides that ring until focus moves on.
   qr.addEventListener("close", () => {
-    if (!pointer) return;
+    if (!pointer) {
+      qrLink.focus({ focusVisible: true });
+      return;
+    }
     qrLink.setAttribute("data-quiet-focus", "");
     qrLink.addEventListener("blur", () => qrLink.removeAttribute("data-quiet-focus"), { once: true });
     qrLink.focus({ focusVisible: false });
@@ -301,10 +322,13 @@ const update = async (auto = false): Promise<number | null | undefined> => {
         prev = have ?? row;
       }
       // On the home page a new link pushes the oldest past the five shown. A
-      // row holding focus stays until a later update, so focus is not lost.
+      // row holding focus or the selection stays until a later update, so
+      // neither is lost.
       const keep = new Set(rows.map((row) => row.id));
+      const sel = getSelection();
+      const held = [document.activeElement, sel?.anchorNode, sel?.focusNode];
       for (const old of body.querySelectorAll<HTMLElement>(".link"))
-        if (!keep.has(old.id) && !old.contains(document.activeElement)) old.remove();
+        if (!keep.has(old.id) && !held.some((node) => node && old.contains(node))) old.remove();
     }
     list.dataset.state = fresh.dataset.state;
     return added;
