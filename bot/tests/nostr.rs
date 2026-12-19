@@ -1,7 +1,8 @@
 //! The bot against a real local relay (nostr-rs-relay, one per test, temp
-//! database, free port). Identities are generated per run. The free-link
-//! test also needs a running Worker: `npm run test:nostr` starts one and sets
-//! TUCK_BOT_TEST_WORKER.
+//! database, free port). Identities are generated per run. Two tests also
+//! need the paid stack that `npm run test:nostr` starts (a paid-mode Worker,
+//! the wallet service on Testnut and a funded payer). Without its variables
+//! they print why and pass, so a bare `cargo test --workspace` stays green.
 
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
@@ -14,7 +15,7 @@ use bot::checkout::{Checkout, OrderRequest};
 use bot::config::Relays;
 use bot::identity::nostr_keys;
 use bot::store::Store;
-use bot::worker::Worker;
+use bot::worker::{Worker, WorkerCheckout};
 use nostr_sdk::prelude::*;
 use tempfile::TempDir;
 use tokio::sync::oneshot;
@@ -115,21 +116,27 @@ impl Checkout for Stub {
     }
 }
 
-struct Running {
-    bot: Arc<Bot<Stub>>,
+struct Running<C: Checkout + 'static = Stub> {
+    bot: Arc<Bot<C>>,
     stop: oneshot::Sender<()>,
     task: JoinHandle<()>,
 }
 
-impl Running {
+impl Running<Stub> {
     async fn start(relays: &[&str], db: &Path, mnemonic: &str, worker: &str, stub: &Stub) -> Self {
+        Self::with(relays, db, mnemonic, worker, stub.clone()).await
+    }
+}
+
+impl<C: Checkout + 'static> Running<C> {
+    async fn with(relays: &[&str], db: &Path, mnemonic: &str, worker: &str, checkout: C) -> Self {
         let relays = Relays::parse(&relays.join(","), false).unwrap();
         let bot = Bot::connect(
             &relays,
             nostr_keys(mnemonic).unwrap(),
             Store::open(db.to_str().unwrap()).unwrap(),
             Worker::new(&Url::parse(worker).unwrap()).unwrap(),
-            stub.clone(),
+            checkout,
         )
         .await
         .unwrap();
@@ -204,10 +211,28 @@ async fn wait_for_reply(client: &Client, bot: PublicKey, to: EventId) -> Event {
 
 const NO_WORKER: &str = "http://127.0.0.1:9";
 
+/// The variables `npm run test:nostr` sets, or `None` (with a message) so
+/// the test can return early instead of failing outside the harness.
+fn harness(names: &[&str], test: &str) -> Option<Vec<String>> {
+    let values: Option<Vec<String>> = names.iter().map(|n| std::env::var(n).ok()).collect();
+    if values.is_none() {
+        eprintln!(
+            "skipped {test}: needs {} from `nix develop -c npm run test:nostr`",
+            names.join(", ")
+        );
+    }
+    values
+}
+
 #[tokio::test]
 async fn free_link_reply_redirects_and_counts() {
-    let worker = std::env::var("TUCK_BOT_TEST_WORKER")
-        .expect("TUCK_BOT_TEST_WORKER is not set: run `npm run test:nostr`");
+    let Some(env) = harness(
+        &["TUCK_BOT_TEST_WORKER"],
+        "free_link_reply_redirects_and_counts",
+    ) else {
+        return;
+    };
+    let worker = env[0].clone();
     let relay = start_relay();
     let state = tempfile::tempdir().unwrap();
     let stub = Stub::new();
@@ -483,4 +508,101 @@ async fn bad_signature_is_ignored() {
 async fn non_localhost_relay_is_refused() {
     let err = Relays::parse("wss://relay.damus.io", false).unwrap_err();
     assert!(err.to_string().contains("TUCK_BOT_ALLOW_PUBLIC_RELAYS"));
+}
+
+/// The capability travels only in the gift wrap, and it works: the payer
+/// helper pays it with real Testnut sats and the alias goes live.
+#[tokio::test]
+async fn paid_alias_dm_checkout_pays_and_redirects() {
+    let names = [
+        "TUCK_BOT_TEST_WORKER",
+        "TUCK_BOT_TEST_SECRET",
+        "TUCK_BOT_TEST_PAYER",
+        "TUCK_BOT_TEST_PAYER_STATE",
+    ];
+    let Some(env) = harness(&names, "paid_alias_dm_checkout_pays_and_redirects") else {
+        return;
+    };
+    let [worker, secret, payer, payer_state] = <[String; 4]>::try_from(env).unwrap();
+    let relay = start_relay();
+    let state = tempfile::tempdir().unwrap();
+    let checkout = WorkerCheckout::new(&Url::parse(&worker).unwrap(), secret).unwrap();
+    let bot = Running::with(
+        &[&relay.url],
+        &state.path().join("b.sqlite"),
+        &disposable_mnemonic(),
+        &worker,
+        checkout,
+    )
+    .await;
+    let bot_pk = bot.bot.public_key();
+    let alice = Keys::generate();
+    let user = client(&[&relay.url]).await;
+
+    let alias = format!("dm-{}", &random_hex()[..8]);
+    let dest = format!("https://example.com/dm-{}", random_hex());
+    let ask = mention(&alice, bot_pk, &format!("shorten {dest} {alias}"));
+    user.send_event(&ask).await.unwrap();
+    let reply = wait_for_reply(&user, bot_pk, ask.id).await;
+    assert!(
+        reply.content.contains("Check your DMs"),
+        "{}",
+        reply.content
+    );
+
+    let wraps = fetch(
+        &user,
+        Filter::new()
+            .kind(Kind::GiftWrap)
+            .pubkey(alice.public_key()),
+    )
+    .await;
+    assert_eq!(wraps.len(), 1);
+    let opened = UnwrappedGift::from_gift_wrap(&alice, &wraps[0]).unwrap();
+    assert_eq!(opened.sender, bot_pk);
+    let prefix = format!("{worker}/checkout/");
+    let url = opened
+        .rumor
+        .content
+        .split_whitespace()
+        .find(|w| w.starts_with(&prefix))
+        .expect("checkout URL in the DM")
+        .to_string();
+    for event in fetch(&user, Filter::new()).await {
+        assert!(
+            !event.as_json().contains(&url),
+            "leaked in kind {}",
+            event.kind
+        );
+    }
+
+    let http = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    assert_eq!(
+        http.get(format!("{worker}/{alias}"))
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .as_u16(),
+        404,
+        "reserved until paid"
+    );
+    // The helper prints amounts and states only, never the token.
+    let paid = Command::new(&payer)
+        .args([payer_state.as_str(), "pay", url.as_str(), "11"])
+        .output()
+        .unwrap();
+    let out = String::from_utf8_lossy(&paid.stdout);
+    assert!(out.contains(r#""state":"active""#), "payer: {out}");
+
+    let short = format!("{worker}/{alias}");
+    let res = http.get(&short).send().await.unwrap();
+    assert_eq!(res.status().as_u16(), 302);
+    assert_eq!(res.headers()["location"].to_str().unwrap(), dest);
+    assert_eq!(clicks(&http, &worker, &short).await, 1);
+    eprintln!("paid alias over NIP-17: DM checkout paid with 11 sat, {short} redirects");
+    bot.stop().await;
 }

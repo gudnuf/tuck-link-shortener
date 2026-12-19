@@ -1,10 +1,12 @@
-// `npm run test:nostr`: gates bot/ on fmt and clippy, starts a real local
-// Tuck with a temp state directory, then runs `cargo test -p bot` against it.
+// `npm run test:nostr`: gates bot/ on fmt and clippy, starts the paid stack
+// (paid-mode Tuck, the wallet service on live Testnut, a funded disposable
+// payer; see paid-stack.mjs), then runs `cargo test -p bot` against it.
 // The Rust tests start their own nostr-rs-relay per test. Needs the dev shell:
 //   nix develop -c npm run test:nostr
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { ROOT, removeState, startTuck, tempState } from "./tuck.mjs";
+import { buildRust, startPaidStack } from "./paid-stack.mjs";
+import { ROOT } from "./tuck.mjs";
 
 const manifest = join(ROOT, "bot", "Cargo.toml");
 
@@ -25,19 +27,28 @@ for (const args of [
   if (status !== 0) process.exit(status);
 }
 
-const stateDir = tempState("tuck-nostr");
+buildRust();
+const stack = await startPaidStack({ label: "tuck-nostr" });
 let status = 1;
 try {
-  const tuck = await startTuck({ stateDir });
-  try {
-    status = run(["test", "--manifest-path", manifest, "-p", "bot"], {
-      ...process.env,
-      TUCK_BOT_TEST_WORKER: tuck.origin,
-    });
-  } finally {
-    await tuck.stop();
+  stack.payer("fund", 32);
+  const before = await stack.balance();
+  status = run(["test", "--manifest-path", manifest, "-p", "bot"], {
+    ...process.env,
+    TUCK_BOT_TEST_WORKER: stack.tuck.origin,
+    TUCK_BOT_TEST_SECRET: stack.botSecret,
+    TUCK_BOT_TEST_PAYER: join(ROOT, "target", "debug", "examples", "payer"),
+    TUCK_BOT_TEST_PAYER_STATE: stack.payerDir,
+  });
+  // The DM checkout settled once, read from the wallet's own state.
+  const now = await stack.balance();
+  const delta = now.merchant_sat - before.merchant_sat;
+  console.log(`wallet: merchant +${delta} sat over the bot tests`);
+  if (status === 0 && delta !== 10) {
+    console.error(`expected merchant +10, got +${delta}`);
+    status = 1;
   }
 } finally {
-  removeState(stateDir);
+  await stack.stop();
 }
 process.exit(status);

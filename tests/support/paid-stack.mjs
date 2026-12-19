@@ -103,6 +103,7 @@ export async function startPaidStack({ label = "tuck-paid" } = {}) {
   return {
     tuck,
     botSecret,
+    payerDir: join(dir, "payer"),
     wallet: () => wallet,
     // Restarts the wallet on the same port, state and seed.
     async restartWallet(crashAt) {
