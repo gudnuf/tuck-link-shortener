@@ -62,6 +62,7 @@ Spec, routes and validation table: [PLAN.md](PLAN.md).
 - Open redirect by design: any http(s) destination; no allowlist, reputation check, rate limit or auth, including the review-only preview deploy.
 - No pagination on `/links`; deployed, every visitor sees every destination. That page loads and refreshes the whole list every 15 s, so it grows heavy with many links; the next step is showing the newest 50 with a Show more button.
 - Without JS, a fast double submit can create two rows.
+- The lists refresh every 15 s with no control to pause it, a gap against WCAG 2.2.2 (Pause, Stop, Hide); Refresh updates a list on demand.
 - Share, Copy link, the save menu (Copy image, Print) and the QR modal need JavaScript; without it the QR code opens the full-size SVG.
 - IDN hosts show as punycode, to defeat look-alikes.
 - Checks that a URL is well formed, not that its site exists: `https://lasjdfljas.com` is accepted. A DNS lookup on create was weighed and left out: it adds latency and an outside dependency, and refuses domains that are registered later or only resolve on an intranet.
