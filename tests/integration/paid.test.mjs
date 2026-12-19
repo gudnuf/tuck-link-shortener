@@ -40,9 +40,11 @@ function requester() {
   const n = ++requesters;
   return { cookie: `tuck_requester=${String(n).padStart(22, "r")}`, "cf-connecting-ip": `198.51.100.${n}` };
 }
-// The site's security headers, with checkout's stricter Referrer-Policy.
+// The site's security headers, with checkout's stricter Referrer-Policy:
+// same-origin sends no Referer to any other origin and keeps a real Origin on
+// the page's own no-JS POST (no-referrer would send Origin: null).
 const CHECKOUT_HEADERS = {
-  "referrer-policy": "no-referrer", "cache-control": "no-store", "x-robots-tag": "noindex",
+  "referrer-policy": "same-origin", "cache-control": "no-store", "x-robots-tag": "noindex",
   "x-content-type-options": "nosniff",
 };
 
@@ -155,8 +157,7 @@ describe("reservation", () => {
     assert.equal(elsewhere.status, 303);
   });
 
-  test("a Pay POST with Origin: null passes only when Sec-Fetch-Site says same-origin", async () => {
-    // no-referrer makes Chromium send Origin: null on the page's own no-JS POST.
+  test("a Pay POST with Origin: null is refused whatever Sec-Fetch-Site says", async () => {
     const path = await reserve("null-origin");
     const post = (headers) => c.request(path, {
       method: "POST",
@@ -166,14 +167,12 @@ describe("reservation", () => {
     assert.equal((await post({ "sec-fetch-site": "cross-site" })).status, 403);
     assert.equal((await post({ "sec-fetch-site": "same-site" })).status, 403);
     assert.equal((await post({})).status, 403);
-    const same = await post({ "sec-fetch-site": "same-origin" });
-    assert.equal(same.status, 422);
-    assert.equal(stateOf(same), "reserved");
+    assert.equal((await post({ "sec-fetch-site": "same-origin" })).status, 403);
   });
 
-  test("checkout responses are no-referrer, no-store, noindex and first-party only", async () => {
+  test("checkout responses are same-origin referrer, no-store, noindex and first-party only", async () => {
     const created = await c.post({ url: DEST, alias: "hdr-alias" }, requester());
-    assert.equal(created.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(created.headers.get("referrer-policy"), "same-origin");
     const path = created.headers.get("location");
     const page = await c.request(path);
     const refused = await pay(path, "not a token");
@@ -192,7 +191,7 @@ describe("reservation", () => {
     }
     for (const res of [page, refused, paid, unpaidChange, change]) {
       // Anything the page loads or posts to; plain <a> links (the footer's
-      // GitHub link) load nothing and send no Referer under no-referrer.
+      // GitHub link) load nothing and send no Referer to another origin.
       const urls = [...res.body.matchAll(/<(?!a\b)\w+\b[^>]*?\b(?:src|href|action)="([^"]*)"/g)]
         .map((m) => m[1]);
       assert.ok(urls.length > 0);

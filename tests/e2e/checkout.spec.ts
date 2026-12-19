@@ -67,7 +67,8 @@ test.describe("paid checkout", () => {
       // Open is followed for real, so the destination is the local fixture.
       const destination = uniqueUrl(info, DEST_ORIGIN);
       const short = `${tuck.origin}/${alias}`;
-      // Nothing but Tuck is loaded, and no request names the checkout as its referrer.
+      // Nothing but Tuck is loaded, and no request to another origin names the
+      // checkout as its referrer (Tuck's own requests may: same-origin policy).
       const requests: { url: string; referer?: string }[] = [];
       context.on("request", (r) => requests.push({ url: r.url(), referer: r.headers().referer }));
       await page.addInitScript(() => {
@@ -136,16 +137,21 @@ test.describe("paid checkout", () => {
       expect(requests.length).toBeGreaterThan(10);
       for (const r of requests) {
         expect(r.url.startsWith(tuck.origin) || r.url === destination || r.url.startsWith(`${DEST_ORIGIN}/`), `first-party ${r.url}`).toBe(true);
-        expect(r.referer ?? "", `referer of ${r.url}`).not.toContain("/checkout/");
+        if (!r.url.startsWith(`${tuck.origin}/`)) expect(r.referer ?? "", `referer of ${r.url}`).not.toContain("/checkout/");
       }
       expect(requests.some((r) => r.url === short), "Open went through the short link").toBe(true);
+      expect(requests.some((r) => r.url === destination), "the redirect reached the destination").toBe(true);
     });
 
     test(`${theme}: change is claimed from the paid page; the claim's other answers`, async ({ page, browserName }, info) => {
       test.setTimeout(120_000);
       await reserve(page, theme, `change-${theme}-${info.project.name}`, uniqueUrl(info));
       const checkout = page.url();
-      await page.goto(`${checkout}/change`);
+      // The token page sends a Referer only to Tuck, and loads nothing else.
+      const requests: { url: string; referer?: string }[] = [];
+      page.on("request", (r) => requests.push({ url: r.url(), referer: r.headers().referer }));
+      const changePage = await page.goto(`${checkout}/change`);
+      expect(changePage!.headers()["referrer-policy"]).toBe("same-origin");
       await expect(heading(page)).toHaveText("No change yet.");
       await axe(page, `change before payment (409), ${theme}`);
       await page.getByRole("link", { name: "Back to checkout" }).click();
@@ -190,6 +196,7 @@ test.describe("paid checkout", () => {
       }
       await page.getByRole("link", { name: "Try again" }).click();
       await expect(heading(page)).toHaveText("Your change is 5 sat.");
+      for (const r of requests) expect(r.url.startsWith(`${tuck.origin}/`), `first-party ${r.url}`).toBe(true);
     });
 
     test(`${theme}: an open checkout blocks a second alias; an expired one starts again`, async ({ page }, info) => {
@@ -267,10 +274,14 @@ test.describe("paid checkout", () => {
 
     test("the Pay form posts without JS and lands on the paid page", async ({ page }, info) => {
       await reserve(page, "light", `nojs-${info.project.name}`, uniqueUrl(info));
+      // Under same-origin the form POST carries Tuck's own Origin, which the
+      // unchanged cross-site check accepts; no-referrer would send null.
       const posted = page.waitForResponse((r) => /\/checkout\//.test(r.url()) && r.request().method() === "POST");
       await token(page).fill("cashuAexact");
       await pay(page).click();
-      expect((await posted).status()).toBe(200);
+      const response = await posted;
+      expect(response.request().headers()["origin"]).toBe(tuck.origin);
+      expect(response.status()).toBe(200);
       await expect(heading(page)).toHaveText("Paid. Your alias is live.");
     });
   });
