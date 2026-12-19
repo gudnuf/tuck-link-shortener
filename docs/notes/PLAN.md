@@ -31,7 +31,7 @@ Browsers submit a textarea's newlines as CRLF, so CRLF becomes LF before the len
 
 ## Storage
 ```sql
--- migrations/0002_notes.sql
+-- migrations/0004_notes.sql
 CREATE TABLE notes (
   id           INTEGER PRIMARY KEY,
   code         TEXT NOT NULL UNIQUE,
@@ -51,6 +51,7 @@ WHEN EXISTS (SELECT 1 FROM notes WHERE code = NEW.code) BEGIN SELECT RAISE(IGNOR
 CREATE TRIGGER notes_code_free BEFORE INSERT ON notes
 WHEN EXISTS (SELECT 1 FROM links WHERE code = NEW.code) BEGIN SELECT RAISE(IGNORE); END;
 ```
+- The migration is 0004 because Phase 2 owns 0002 and 0003 on `dev`. Once it reaches `dev` it is applied to the remote tuck-dev D1 and is never edited or renumbered.
 - Notes get their own table, so the redirect statement and `links.py`'s insert stay byte for byte. D1 runs one statement at a time, so a trigger's check and its insert cannot interleave with another insert.
 - Salt and hash are hex text: binding Python `bytes` through the D1 wrapper is untested, and hex compares with `hmac.compare_digest` as is.
 - **Views.** `views` changes only in `UPDATE notes SET views = views + 1, failures = 0 WHERE code = ? AND locked_until <= unixepoch() RETURNING body`, run after the password matched. AGENTS.md's single-writer rule covers it, and a source test greps for it as it does for `clicks`.
@@ -100,5 +101,5 @@ Backend results were first recorded on `a4cbd62`; the results below are on `d01a
 - Standard-library Python plus one runtime dependency, markdown-it-py (pinned in `pyproject.toml`).
 - `views` changes only in `UPDATE notes SET views = views + 1, failures = 0 WHERE code = ? AND locked_until <= unixepoch() RETURNING body`, run after the password matched. `tests/integration/source-rules.test.mjs` checks it as it does `clicks`.
 - `hashlib.pbkdf2_hmac` does not exist under Pyodide. Passwords use WebCrypto PBKDF2 (`from js import crypto`, `pyodide.ffi.to_js`); `tests/unit/harness.py` stands it in with CPython's hashlib.
-- Links and notes share one code namespace through the triggers in `migrations/0002_notes.sql`: a code the other table holds makes the insert return no row. A new coded table needs the same triggers.
+- Links and notes share one code namespace through the triggers in `migrations/0004_notes.sql`: a code the other table holds makes the insert return no row. A new coded table needs the same triggers.
 - The note body is read and written only in `src/notes.py` (`create`, `unlock`), so encryption at rest would change that one module.

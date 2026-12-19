@@ -215,7 +215,7 @@ async def insert_coded(db: D1Database, insert: str, alias: str | None,
     """Run `insert` with (code, *values); return (id, code).
 
     Links and notes share this: a code either table holds returns no row
-    (UNIQUE or the triggers in 0002), so it is retried or refused (409, 503).
+    (UNIQUE or the triggers in 0004_notes.sql), so it is retried or refused (409, 503).
     """
     if alias is not None:
         if (saved := await _first(db, insert, alias, *values)) is None:
