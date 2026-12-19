@@ -240,11 +240,12 @@ async fn crash_after_mint_accepts_recovers_identical_change_via_nut09() {
         .unwrap()
         .clone()
         .expect("change computed");
+    // The obligation was recorded with the swap, before the mint answered.
     assert_eq!(
         merchant(&svc).await,
         Balance {
             merchant_sat: 0,
-            owed_sat: 0
+            owed_sat: 5
         }
     );
     drop(svc);
@@ -350,40 +351,119 @@ async fn outage_mid_swap_is_pending_then_reconciles_to_failed_unspent() {
     println!("outage mid-swap: pending, pending, then failed; payer took back {back} of 16");
 }
 
+/// Loses the proof store, keeps the order ledger, and restores from the seed
+/// into a fresh CDK database.
+async fn restore_fresh(
+    dir: &std::path::Path,
+    state: &std::path::Path,
+    seed: [u8; 64],
+) -> Arc<Service> {
+    let fresh = dir.join("restored");
+    std::fs::create_dir_all(&fresh).unwrap();
+    std::fs::copy(state.join("orders.sqlite"), fresh.join("orders.sqlite")).unwrap();
+    open(config(&fresh, &testnut()), seed).await
+}
+
 #[tokio::test(flavor = "multi_thread")]
-async fn seed_restore_excludes_owed_change_from_merchant_funds() {
+async fn seed_restore_holds_owed_change_so_spendable_equals_net() {
     let dir = tempfile::tempdir().expect("tempdir");
     let payer = payer(dir.path()).await;
     fund(&payer, 32).await;
     let seed = random_seed();
     let state = dir.path().join("m");
+    let order = order_id();
     let svc = open(config(&state, &testnut()), seed).await;
-    let (_, body) = settle(&router(&svc), &order_id(), &pay(&payer, 16).await, PRICE).await;
+    let (_, body) = settle(&router(&svc), &order, &pay(&payer, 16).await, PRICE).await;
     assert_eq!(settled(&body), (16, 1, 5));
     drop(svc);
 
-    // Lose the proof store, keep the order ledger, restore from the seed.
-    let restored_dir = dir.path().join("restored");
-    std::fs::create_dir_all(&restored_dir).unwrap();
-    std::fs::copy(
-        state.join("orders.sqlite"),
-        restored_dir.join("orders.sqlite"),
-    )
-    .unwrap();
-    let svc = open(config(&restored_dir, &testnut()), seed).await;
-    let (found, after) = svc.restore_from_seed().await.expect("restore");
-    assert_eq!(found, 15, "restore finds the kept 10 and the owed 5");
+    let svc = restore_fresh(dir.path(), &state, seed).await;
+    let r = svc.restore_from_seed().await.expect("restore");
+    assert_eq!(r.found_sat, 15, "restore finds the kept 10 and the owed 5");
+    assert_eq!(r.held_sat, 5, "the ledger's change Ys are held again");
+    let net = Balance {
+        merchant_sat: 10,
+        owed_sat: 5,
+    };
+    assert_eq!(r.balance, net);
+    assert_eq!(balance(svc.wallet()).await, 10, "spendable equals the net");
+    assert!(
+        svc.wallet()
+            .prepare_send(cdk::Amount::from(11), cdk::wallet::SendOptions::default())
+            .await
+            .is_err(),
+        "held change cannot be spent"
+    );
+    // Holding again, or restoring again, changes nothing.
+    assert_eq!(svc.hold_obligations().await.expect("hold"), 0);
+    let again = svc.restore_from_seed().await.expect("second restore");
+    assert_eq!((again.held_sat, again.balance), (0, net));
+    assert_eq!(balance(svc.wallet()).await, 10);
+
+    // The payer redeems the change; the claim closes the obligation and
+    // drops the held proofs.
+    let app = router(&svc);
+    let (_, claim) = get(&app, &format!("/v1/orders/{order}/change")).await;
+    assert_eq!(claim["state"], "available");
+    payer
+        .receive(claim["token"].as_str().unwrap(), ReceiveOptions::default())
+        .await
+        .expect("payer redeems change");
+    let (_, claim) = get(&app, &format!("/v1/orders/{order}/change")).await;
+    assert_eq!(claim["state"], "spent");
     assert_eq!(
-        after,
+        merchant(&svc).await,
+        Balance {
+            merchant_sat: 10,
+            owed_sat: 0
+        }
+    );
+    assert!(svc.wallet().get_reserved_proofs().await.unwrap().is_empty());
+    assert_eq!(balance(svc.wallet()).await, 10);
+    println!("restore: found 15, held 5, spendable 10; idempotent; hold dropped after redeem");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn seed_restore_mid_swap_holds_change_from_the_pre_swap_record() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let payer = payer(dir.path()).await;
+    fund(&payer, 32).await;
+    let seed = random_seed();
+    let state = dir.path().join("m");
+    let order = order_id();
+    let token = pay(&payer, 16).await;
+    let mut cfg = config(&state, &testnut());
+    cfg.crash_at = Some(CrashPoint::AfterMintAccept);
+    let svc = open(cfg, seed).await;
+    assert!(svc.settle(&input(&order, &token)).await.is_err());
+    let lost = svc
+        .crash_change_hash
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("change computed");
+    drop(svc);
+
+    // The mint signed, the ledger still says swapping, and the proof store
+    // is lost. The change Ys written with the swap record are enough to hold.
+    let svc = restore_fresh(dir.path(), &state, seed).await;
+    let r = svc.restore_from_seed().await.expect("restore");
+    assert_eq!((r.found_sat, r.held_sat), (15, 5));
+    assert_eq!(balance(svc.wallet()).await, 10, "spendable equals the net");
+
+    // Reconciling then settles it with the same change token.
+    let app = router(&svc);
+    let (_, body) = get(&app, &format!("/v1/orders/{order}")).await;
+    assert_eq!(settled(&body), (16, 1, 5));
+    let (_, claim) = get(&app, &format!("/v1/orders/{order}/change")).await;
+    assert_eq!(sha256_hex(claim["token"].as_str().unwrap()), lost);
+    assert_eq!(
+        merchant(&svc).await,
         Balance {
             merchant_sat: 10,
             owed_sat: 5
         }
     );
-    assert_eq!(
-        balance(svc.wallet()).await,
-        10,
-        "owed change left the proof store"
-    );
-    println!("restore: found 15, merchant 10, owed 5");
+    assert_eq!(balance(svc.wallet()).await, 10);
+    println!("restore mid-swap: found 15, held 5, spendable 10; reconciled with the same change");
 }

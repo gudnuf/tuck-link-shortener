@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use cdk::amount::SplitTarget;
-use cdk::dhke::construct_proofs;
+use cdk::dhke::{construct_proofs, hash_to_curve};
 use cdk::mint_url::MintUrl;
 use cdk::nuts::{
     BlindSignature, CheckStateRequest, CurrencyUnit, Id, PreMintSecrets, Proof, Proofs,
@@ -33,7 +33,8 @@ use wallet_contract::{
 
 use crate::redact::Redacted;
 use crate::store::{Change, ChangeStatus, Failure, OrderRecord, Plan, RecordState, Store};
-use crate::{check_token, keyset_infos, GuardError, TESTNUT_URL};
+use crate::{check_token, hold_owed_ys, keyset_infos, GuardError, TESTNUT_URL};
+use uuid::Uuid;
 
 /// The mint said nothing definite yet; the Worker should ask again.
 const RETRY_AFTER_S: u64 = 30;
@@ -100,10 +101,28 @@ impl From<rusqlite::Error> for ServiceError {
     }
 }
 
+/// The result of [`Service::restore_from_seed`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Restore {
+    /// Unspent value the NUT-09 scan found, owed change included.
+    pub found_sat: u64,
+    /// Owed change reserved again by this call.
+    pub held_sat: u64,
+    pub balance: Balance,
+}
+
+/// The CDK reservation key for an order's held change.
+pub fn order_uuid(order_id: &str) -> Uuid {
+    let digest = sha256::Hash::hash(order_id.as_bytes()).to_byte_array();
+    Uuid::from_bytes(digest[..16].try_into().expect("16 bytes"))
+}
+
 /// What the merchant holds, net of change it owes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Balance {
     pub merchant_sat: u64,
+    /// Unclaimed change, including change of a swap whose outcome is not
+    /// known yet: if the mint signed it, it is owed.
     pub owed_sat: u64,
 }
 
@@ -414,10 +433,23 @@ impl Service {
             swap_started_at: now(),
         };
         let premints = self.premints(keyset, &plan, price, change, &fees_and_amounts)?;
-        if !self
-            .store
-            .begin_swap(&input.order_id, hash, price, gross, fee, change, &plan)?
-        {
+        // The change Ys are known before the mint answers, so the obligation
+        // is on disk even if the process dies after the mint signs.
+        let change_ys = premints.secrets()[merchant_count as usize..]
+            .iter()
+            .map(|s| hash_to_curve(s.as_bytes()).map(|y| y.to_hex()))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(internal)?;
+        if !self.store.begin_swap(
+            &input.order_id,
+            hash,
+            price,
+            gross,
+            fee,
+            change,
+            &plan,
+            &change_ys,
+        )? {
             return Err(internal("swap record already exists"));
         }
         self.crash(CrashPoint::AfterPersist)?;
@@ -589,11 +621,22 @@ impl Service {
             .map_err(internal)?;
 
         let settled_at = now();
+        let change_ys = ys_hex(&change.ys().map_err(internal)?);
+        let planned = record
+            .change
+            .as_ref()
+            .map(|c| c.ys.clone())
+            .unwrap_or_default();
+        if change_ys != planned {
+            return Err(internal(
+                "signed change differs from the recorded obligation",
+            ));
+        }
         let change_record = match change_token {
             Some(token) => Change {
                 status: ChangeStatus::Available,
                 token: Some(token),
-                ys: ys_hex(&change.ys().map_err(internal)?),
+                ys: change_ys,
                 expires_at: Some(settled_at + self.cfg.change_ttl.as_secs() as i64),
             },
             None => Change {
@@ -750,6 +793,12 @@ impl Service {
                 {
                     if r.states.len() == n && r.states.iter().all(|s| s.state == State::Spent) {
                         self.store.close_change(order_id, ChangeStatus::Spent)?;
+                        // Drop a restore hold on the redeemed proofs, if any.
+                        self.wallet
+                            .localstore
+                            .update_proofs(vec![], r.states.iter().map(|s| s.y).collect())
+                            .await
+                            .map_err(internal)?;
                         tracing::info!(order_id, "change spent; token purged");
                     }
                 }
@@ -769,6 +818,7 @@ impl Service {
                 ChangeStatus::None => ChangeState::None,
                 ChangeStatus::Spent => ChangeState::Spent,
                 ChangeStatus::Expired => ChangeState::Expired,
+                ChangeStatus::Owed => return Err(internal("settled order with owed change")),
             },
             change_sat: Sat(record.change_sat.unwrap_or(0) as i64),
             token: change
@@ -829,23 +879,28 @@ impl Service {
         })
     }
 
-    /// NUT-09 restore of the whole wallet from the seed. Restore finds the
-    /// unclaimed change too (FEASIBILITY.md), so it is removed from the proof
-    /// store again: it belongs to the payers until spent or expired.
-    pub async fn restore_from_seed(&self) -> Result<(u64, Balance), ServiceError> {
+    /// NUT-09 restore of the whole wallet from the seed, then the holds.
+    /// Restore finds unclaimed change too, since it comes from the seed
+    /// (FEASIBILITY.md). Every open obligation in the ledger, settled or still
+    /// mid-swap, is reserved again under its order with `hold_owed_ys`, so it
+    /// is neither counted nor spent.
+    pub async fn restore_from_seed(&self) -> Result<Restore, ServiceError> {
         let restored = self.wallet.restore().await.map_err(internal)?;
-        let owed = self
-            .store
-            .open_obligations()?
-            .into_iter()
-            .flat_map(|o| o.ys)
-            .collect::<Vec<_>>();
-        let owed = parse_ys(&owed)?;
-        self.wallet
-            .localstore
-            .update_proofs(vec![], owed)
-            .await
-            .map_err(internal)?;
-        Ok((restored.unspent.to_u64(), self.balance().await?))
+        Ok(Restore {
+            found_sat: restored.unspent.to_u64(),
+            held_sat: self.hold_obligations().await?,
+            balance: self.balance().await?,
+        })
+    }
+
+    /// Reapplies the hold for every open obligation. Idempotent.
+    pub async fn hold_obligations(&self) -> Result<u64, ServiceError> {
+        let mut held = 0;
+        for o in self.store.open_obligations()? {
+            held += hold_owed_ys(&self.wallet, order_uuid(&o.order_id), &parse_ys(&o.ys)?)
+                .await
+                .map_err(internal)?;
+        }
+        Ok(held)
     }
 }

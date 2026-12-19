@@ -33,6 +33,9 @@ impl RecordState {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChangeStatus {
+    /// Recorded with the swap, before the mint answers: if the swap lands,
+    /// these outputs are owed to the payer.
+    Owed,
     Available,
     None,
     Spent,
@@ -42,6 +45,7 @@ pub enum ChangeStatus {
 impl ChangeStatus {
     fn as_str(self) -> &'static str {
         match self {
+            Self::Owed => "owed",
             Self::Available => "available",
             Self::None => "none",
             Self::Spent => "spent",
@@ -51,6 +55,7 @@ impl ChangeStatus {
 
     fn parse(s: &str) -> Option<Self> {
         match s {
+            "owed" => Some(Self::Owed),
             "available" => Some(Self::Available),
             "none" => Some(Self::None),
             "spent" => Some(Self::Spent),
@@ -109,6 +114,7 @@ pub struct OrderRecord {
 #[derive(Debug, Clone)]
 pub struct Obligation {
     pub order_id: String,
+    pub status: ChangeStatus,
     pub change_sat: u64,
     pub ys: Vec<String>,
 }
@@ -136,7 +142,7 @@ CREATE TABLE IF NOT EXISTS orders (
   failure_code TEXT,
   failure_message TEXT,
   retry_after_s INTEGER,
-  change_state TEXT CHECK (change_state IN ('available', 'none', 'spent', 'expired')),
+  change_state TEXT CHECK (change_state IN ('owed', 'available', 'none', 'spent', 'expired')),
   change_token TEXT,
   change_ys TEXT,
   change_expires_at INTEGER
@@ -253,7 +259,8 @@ impl Store {
                retry_after_s = excluded.retry_after_s,
                received_sat = NULL, fee_sat = NULL, change_sat = NULL, keyset_id = NULL,
                counter_start = NULL, merchant_count = NULL, change_count = NULL,
-               input_ys = NULL, swap_started_at = NULL
+               input_ys = NULL, swap_started_at = NULL, change_state = NULL,
+               change_ys = NULL
              WHERE orders.state = 'failed'",
             params![
                 order_id,
@@ -267,7 +274,10 @@ impl Store {
         Ok(n == 1)
     }
 
-    /// Persists the planned outputs. Called before the swap request is sent.
+    /// Persists the planned outputs and the change obligation (the change
+    /// outputs' Ys, known from the seed) before the swap request is sent.
+    /// Both live in one row written by one statement, so SQLite commits them
+    /// together or not at all.
     #[allow(clippy::too_many_arguments)]
     pub fn begin_swap(
         &self,
@@ -278,12 +288,15 @@ impl Store {
         fee_sat: u64,
         change_sat: u64,
         plan: &Plan,
+        change_ys: &[String],
     ) -> rusqlite::Result<bool> {
+        let owed = (!change_ys.is_empty()).then_some(ChangeStatus::Owed.as_str());
         let n = self.conn().execute(
             "INSERT INTO orders (order_id, token_hash, state, price_sat, received_sat, fee_sat,
                                  change_sat, keyset_id, counter_start, merchant_count,
-                                 change_count, input_ys, swap_started_at)
-             VALUES (?1, ?2, 'swapping', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+                                 change_count, input_ys, swap_started_at, change_state,
+                                 change_ys)
+             VALUES (?1, ?2, 'swapping', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
              ON CONFLICT (order_id) DO UPDATE SET
                token_hash = excluded.token_hash, state = 'swapping',
                price_sat = excluded.price_sat, received_sat = excluded.received_sat,
@@ -291,6 +304,7 @@ impl Store {
                keyset_id = excluded.keyset_id, counter_start = excluded.counter_start,
                merchant_count = excluded.merchant_count, change_count = excluded.change_count,
                input_ys = excluded.input_ys, swap_started_at = excluded.swap_started_at,
+               change_state = excluded.change_state, change_ys = excluded.change_ys,
                failure_code = NULL, failure_message = NULL, retry_after_s = NULL
              WHERE orders.state = 'failed'",
             params![
@@ -305,7 +319,9 @@ impl Store {
                 plan.merchant_count,
                 plan.change_count,
                 join(&plan.input_ys),
-                plan.swap_started_at
+                plan.swap_started_at,
+                owed,
+                join(change_ys)
             ],
         )?;
         Ok(n == 1)
@@ -336,7 +352,7 @@ impl Store {
     pub fn finish_failed(&self, order_id: &str, failure: &Failure) -> rusqlite::Result<bool> {
         let n = self.conn().execute(
             "UPDATE orders SET state = 'failed', failure_code = ?2, failure_message = ?3,
-                               retry_after_s = ?4
+                               retry_after_s = ?4, change_state = NULL, change_ys = NULL
              WHERE order_id = ?1 AND state = 'swapping'",
             params![
                 order_id,
@@ -348,7 +364,7 @@ impl Store {
         Ok(n == 1)
     }
 
-    /// Closes an open obligation and purges its token.
+    /// Closes an available obligation and purges its token.
     pub fn close_change(&self, order_id: &str, status: ChangeStatus) -> rusqlite::Result<bool> {
         let n = self.conn().execute(
             "UPDATE orders SET change_state = ?2, change_token = NULL
@@ -361,14 +377,15 @@ impl Store {
     pub fn open_obligations(&self) -> rusqlite::Result<Vec<Obligation>> {
         let conn = self.conn();
         let mut stmt = conn.prepare(
-            "SELECT order_id, change_sat, change_ys FROM orders
-             WHERE state = 'settled' AND change_state = 'available'",
+            "SELECT order_id, change_state, change_sat, change_ys FROM orders
+             WHERE change_state IN ('owed', 'available')",
         )?;
         let rows = stmt.query_map([], |row| {
             Ok(Obligation {
                 order_id: row.get(0)?,
-                change_sat: row.get::<_, i64>(1)? as u64,
-                ys: split(row.get(2)?),
+                status: ChangeStatus::parse(&row.get::<_, String>(1)?).expect("CHECK constraint"),
+                change_sat: row.get::<_, i64>(2)? as u64,
+                ys: split(row.get(3)?),
             })
         })?;
         rows.collect()

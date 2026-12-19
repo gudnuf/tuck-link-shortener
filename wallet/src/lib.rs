@@ -11,7 +11,9 @@ use std::str::FromStr;
 
 use cdk::amount::SplitTarget;
 use cdk::mint_url::MintUrl;
-use cdk::nuts::{CurrencyUnit, KeySetInfo, Proofs, State, Token};
+use cdk::nuts::{
+    CheckStateRequest, CurrencyUnit, KeySetInfo, Proofs, ProofsMethods, PublicKey, State, Token,
+};
 use cdk::wallet::{ReceiveOptions, SendKind, SendOptions, Wallet};
 use cdk::Amount;
 use uuid::Uuid;
@@ -133,23 +135,50 @@ pub async fn hold_owed_change(
     order_id: Uuid,
     change: &Proofs,
 ) -> Result<u64, cdk::Error> {
-    let spent: HashSet<_> = wallet
-        .check_proofs_spent(change.clone())
+    hold_owed_ys(wallet, order_id, &change.ys()?).await
+}
+
+/// [`hold_owed_change`] by NUT-07 `Y` only, for an order ledger that keeps
+/// the Ys (known from the seed before the swap) rather than the proofs.
+///
+/// Idempotent: proofs already reserved stay reserved and are not counted
+/// again. Change the mint reports spent is dropped from the store, since the
+/// payer has redeemed it.
+pub async fn hold_owed_ys(
+    wallet: &Wallet,
+    order_id: Uuid,
+    ys: &[PublicKey],
+) -> Result<u64, cdk::Error> {
+    if ys.is_empty() {
+        return Ok(0);
+    }
+    let states = wallet
+        .mint_connector()
+        .post_check_state(CheckStateRequest { ys: ys.to_vec() })
         .await?
-        .into_iter()
+        .states;
+    let spent: HashSet<_> = states
+        .iter()
         .filter(|s| s.state == State::Spent)
         .map(|s| s.y)
         .collect();
-    let mut ys = Vec::new();
+    let stored = wallet.localstore.get_proofs_by_ys(ys.to_vec()).await?;
+    let mut hold = Vec::new();
     let mut held = 0;
-    for proof in change {
-        let y = proof.y()?;
-        if !spent.contains(&y) {
-            ys.push(y);
-            held += proof.amount.to_u64();
+    for p in stored.iter().filter(|p| p.state == State::Unspent) {
+        if !spent.contains(&p.y) {
+            hold.push(p.y);
+            held += p.proof.amount.to_u64();
         }
     }
-    wallet.localstore.reserve_proofs(ys, &order_id).await?;
+    let gone: Vec<_> = stored
+        .iter()
+        .filter(|p| spent.contains(&p.y))
+        .map(|p| p.y)
+        .collect();
+    wallet.localstore.update_proofs(vec![], gone).await?;
+    // All-or-nothing in CDK: every Y passed must be stored and unspent.
+    wallet.localstore.reserve_proofs(hold, &order_id).await?;
     Ok(held)
 }
 

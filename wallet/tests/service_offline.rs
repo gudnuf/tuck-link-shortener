@@ -191,7 +191,7 @@ fn debug_output_redacts_tokens_and_secrets() {
         swap_started_at: 0,
     };
     assert!(store
-        .begin_swap(&input.order_id, "h", PRICE, 16, 1, 5, &plan)
+        .begin_swap(&input.order_id, "h", PRICE, 16, 1, 5, &plan, &[])
         .unwrap());
     let change = Change {
         status: ChangeStatus::Available,

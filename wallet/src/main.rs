@@ -3,7 +3,7 @@
 //!
 //! Environment:
 //! - `TUCK_WALLET_SECRET`: shared bearer secret, at least 32 characters.
-//! - `TUCK_WALLET_MNEMONIC`: BIP39 seed words (test-only identity).
+//! - `TUCK_WALLET_TEST_MNEMONIC`: BIP39 seed words (test-only identity).
 //! - `TUCK_WALLET_STATE`: state directory (default `wallet/state`).
 //! - `TUCK_WALLET_ADDR`: listen address (default `127.0.0.1:8790`).
 
@@ -31,8 +31,8 @@ async fn run() -> Result<(), String> {
         return Err("TUCK_WALLET_SECRET must be at least 32 characters".into());
     }
     // The error names the variable only; the words never reach a log.
-    let seed = Mnemonic::parse(env("TUCK_WALLET_MNEMONIC")?.expose().trim())
-        .map_err(|_| "TUCK_WALLET_MNEMONIC is not a valid BIP39 mnemonic".to_string())?
+    let seed = Mnemonic::parse(env("TUCK_WALLET_TEST_MNEMONIC")?.expose().trim())
+        .map_err(|_| "TUCK_WALLET_TEST_MNEMONIC is not a valid BIP39 mnemonic".to_string())?
         .to_seed("");
     let addr: SocketAddr = std::env::var("TUCK_WALLET_ADDR")
         .unwrap_or_else(|_| "127.0.0.1:8790".into())
