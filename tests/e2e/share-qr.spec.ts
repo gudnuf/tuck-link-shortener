@@ -365,6 +365,33 @@ test.describe("Save image", () => {
     expect(await page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
   });
 
+  test.describe("in a 360px window", () => {
+    test.use({ viewport: { width: 360, height: 800 } });
+
+    test("the split button fits inside the stub, beside the code", async ({ page }, info) => {
+      await ticket(page, info);
+      const more = page.getByRole("button", { name: "Copy image or print" });
+      test.skip(!(await more.isVisible()), "the menu shows for a fine pointer only");
+      const box = (sel: string) => page.locator(sel).evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, width: r.width };
+      });
+      const stub = await page.locator(".ticket-qr").evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const s = getComputedStyle(el);
+        return { left: r.left + parseFloat(s.paddingLeft), right: r.right - parseFloat(s.paddingRight) };
+      });
+      const code = await box("#qr-code");
+      const save = await box("#save-image");
+      const menu = await box(".save-more");
+      expect(save.left, "Save image starts after the code").toBeGreaterThanOrEqual(code.right);
+      expect(menu.right, "the menu half ends inside the stub").toBeLessThanOrEqual(stub.right + 0.5);
+      expect(menu.width).toBeGreaterThanOrEqual(40);
+      expect(code.left).toBeGreaterThanOrEqual(stub.left - 0.5);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    });
+  });
+
   test("print shows only the QR code and the short link, black on white", async ({ page }, info) => {
     const { short } = await ticket(page, info);
     await page.emulateMedia({ media: "print", colorScheme: "dark" });

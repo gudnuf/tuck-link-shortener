@@ -874,10 +874,13 @@ html:not([data-can-copy-image]) #copy-image {
 }
 
 /* The stub: the code and Save image, under the details on a phone, beside
-   them on a wide screen. Its height on a phone is the card's --stub. */
+   them on a wide screen. Its height on a phone is the card's --stub. Save
+   takes the width it needs and the code up to 8rem of the rest, so a narrow
+   window with a mouse, where Save is a split button, shrinks the code. */
 .ticket-qr {
   display: grid;
-  grid-template-columns: 8rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 8rem) auto;
+  justify-content: space-between;
   align-items: center;
   gap: 1rem;
   position: relative;
