@@ -1,0 +1,14 @@
+# Cashu-shaped test strings that carry no proof. Each decodes to a mint URL
+# and at most a truncated keyset entry: no secret, no signature, nothing a
+# mint would accept. They are the contract fixtures' and tests' sample tokens.
+version: 2
+secret:
+  ignored_matches:
+    - name: fixture token, CBOR {m testnut, u sat, t [truncated keyset id]}
+      match: cashuBo2FteCJodHRwczovL3Rlc3RudXQuY2FzaHUuc3BhY2VhdWNzYXRhdIGiYWlIAJofKTJT
+    - name: fixture change token, the one above with ASCII "change" appended
+      match: cashuBo2FteCJodHRwczovL3Rlc3RudXQuY2FzaHUuc3BhY2VhdWNzYXRhdIGiYWlIAJofKTJTY2hhbmdl
+    - name: fixture V3 token, JSON {"token":[{"mint":testnut}]}
+      match: cashuAeyJ0b2tlbiI6W3sibWludCI6Imh0dHBzOi8vdGVzdG51dC5jYXNodS5zcGFjZSJ9XX0=
+    - name: test token, CBOR {m testnut} cut short
+      match: cashuBo2FteBtodHRwczovL3Rlc3RudXQuY2FzaHUuc3BhY2U
