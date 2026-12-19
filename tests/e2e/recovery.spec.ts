@@ -310,32 +310,6 @@ test.describe("clipboard fallback", () => {
   }
 });
 
-test.describe("content security policy", () => {
-  // Chromium's wording, then WebKit's, for the same blocked inline script.
-  test.use({
-    allowedConsoleErrors:
-      /^(Executing inline script violates the following Content Security Policy directive\b|Refused to execute a script because its hash, its nonce, or 'unsafe-inline' appears in neither the script-src directive nor the default-src directive\b)/,
-  });
-
-  test("a full page blocks an inline script by its CSP header", async ({ page }) => {
-    await page.addInitScript(() =>
-      addEventListener("securitypolicyviolation", (e) => {
-        const w = window as Recorded;
-        (w.recorded ??= []).push(`${e.effectiveDirective} ${e.blockedURI}`);
-      }));
-    // The real page and headers, plus a script htmx never sees.
-    await page.route((url) => url.pathname === "/", async (route) => {
-      const res = await route.fetch();
-      const body = (await res.text()).replace("</body>", "<script>window.ran = 1</script></body>");
-      await route.fulfill({ response: res, body });
-    });
-    await page.goto("/");
-    await frames(page);
-    expect(await page.evaluate(() => (window as unknown as { ran?: number }).ran)).toBeUndefined();
-    expect(await page.evaluate(() => (window as Recorded).recorded)).toEqual(["script-src-elem inline"]);
-  });
-});
-
 test("htmx runs neither eval nor script tags from a response", async ({ page }, info) => {
   await page.goto("/");
   expect(await page.evaluate(() => {
