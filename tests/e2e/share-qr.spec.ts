@@ -447,3 +447,21 @@ test.describe("JS disabled", () => {
     expect(await decodePng(page, Buffer.concat(png))).toBe(short);
   });
 });
+
+// The server's UTC time is longer than the script's local one; both keep
+// Code, Created and Clicks in one row on a phone.
+for (const javaScriptEnabled of [true, false]) {
+  test.describe(`${javaScriptEnabled ? "with" : "without"} JS at 360px`, () => {
+    test.use({ javaScriptEnabled, viewport: { width: 360, height: 800 } });
+
+    test("the ticket's code, created time and clicks share one row", async ({ page }, info) => {
+      await ticket(page, info);
+      if (!javaScriptEnabled) await expect(page.locator(".ticket-facts time")).toHaveText(/ UTC$/);
+      const tops = await page.locator(".ticket-facts dt").evaluateAll((dts) =>
+        dts.slice(1).map((dt) => `${dt.textContent} ${Math.round(dt.getBoundingClientRect().top)}`));
+      expect(tops.map((t) => t.split(" ")[0])).toEqual(["Code", "Created", "Clicks"]);
+      expect(new Set(tops.map((t) => t.split(" ")[1])).size, tops.join(", ")).toBe(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    });
+  });
+}
