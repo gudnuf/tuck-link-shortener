@@ -4,6 +4,7 @@ Run: npm run test:orders. Expected values are literals.
 """
 
 import asyncio
+import sqlite3
 import sys
 import unittest
 from pathlib import Path
@@ -391,6 +392,28 @@ class Transitions(Base):
                 self.assertFalse(await orders.activate(self.db, order_id))
                 self.assertEqual(self.state(order_id), state)
                 self.assertEqual(self.link("paid-one")["status"], "reserved")
+
+    def fail_on(self, event: str) -> None:
+        """Make every `event` on links abort, failing one statement of a batch."""
+        self.db.conn.execute(f"CREATE TRIGGER fail BEFORE {event} ON links "
+                             "BEGIN SELECT RAISE(ABORT, 'test'); END")  # fmt: skip
+
+    async def test_activate_batch_rolls_back_as_a_whole(self) -> None:
+        order_id, _ = await self.reserve()
+        self.force(order_id, "paid")
+        self.fail_on("UPDATE OF status")
+        with self.assertRaises(sqlite3.IntegrityError):
+            await orders.activate(self.db, order_id)
+        self.assertEqual(self.state(order_id), "paid")
+        self.assertEqual(self.link("paid-one")["status"], "reserved")
+
+    async def test_expiry_batch_rolls_back_as_a_whole(self) -> None:
+        order_id, _ = await self.reserve()
+        self.fail_on("DELETE")
+        with self.assertRaises(sqlite3.IntegrityError):
+            await orders.sweep(self.db, T0 + 600)
+        self.assertEqual(self.state(order_id), "reserved")
+        self.assertEqual(self.link("paid-one")["status"], "reserved")
 
     async def test_start_paying_only_from_reserved(self) -> None:
         for state in ("paying", "uncertain", "paid", "active", "expired"):

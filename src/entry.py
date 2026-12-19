@@ -33,8 +33,9 @@ def html(body: str, status: int = 200, extra: dict[str, str] | None = None,
     return Response("" if head else body, status=status, headers=headers)
 
 
-def redirect(url: str, status: int) -> Response:
-    return Response("", status=status, headers={"location": url, **NO_STORE})
+def redirect(url: str, status: int, extra: dict[str, str] | None = None) -> Response:
+    headers = {"location": url, **NO_STORE, **(extra or {})}
+    return Response("", status=status, headers=headers)
 
 
 def plain(body: str, status: int, extra: dict[str, str] | None = None) -> Response:
@@ -65,11 +66,13 @@ async def create(request: Any, db: Any, origin: str, cookie: str | None,
         alias = links.parse_alias(raw_alias)
         if alias and wallet:
             # Paid mode: an alias is only ever held here, never created free.
-            _, capability = await orders.reserve(
-                db, alias, url, checkout.requester(request), checkout.now())
+            who, set_cookie = checkout.requester(cookie, origin)
+            _, capability = await orders.reserve(db, alias, url, who, checkout.now())
+            path = checkout.PREFIX + capability
+            extra = {**checkout.HEADERS, **set_cookie}
             if is_htmx:
-                return html("", 200, {"hx-redirect": checkout.PREFIX + capability})
-            return redirect(checkout.PREFIX + capability, 303)
+                return html("", 200, {"hx-redirect": path, **extra})
+            return redirect(path, 303, extra)
         code = await links.create(db, url, alias)
     except Rejected as error:
         refusal = error
@@ -117,13 +120,14 @@ async def route(request: Any, db: Any,
         return await create(request, db, origin, cookie, is_htmx, wallet)
     capability = parts.path.removeprefix(checkout.PREFIX)
     if wallet and parts.path.startswith(checkout.PREFIX) and "/" not in capability:
+        private = {**NO_STORE, **checkout.HEADERS}
         if method not in ("GET", "POST"):
-            return plain("Method not allowed\n", 405, {"allow": "GET, POST"})
+            return plain("Method not allowed\n", 405, {"allow": "GET, POST", **private})
         if method == "POST" and cross_site(request, origin):
-            return plain("Cross-site request refused\n", 403)
+            return plain("Cross-site request refused\n", 403, private)
         body, status = await checkout.handle(request, db, wallet, origin, capability,
                                              cookie)  # fmt: skip
-        return html(body, status)
+        return html(body, status, checkout.HEADERS)
     if code:
         # Only a GET counts; HEAD looks the code up without changing it.
         url = await links.destination(db, code, count=method == "GET")
@@ -146,5 +150,6 @@ class Default(WorkerEntrypoint):
             return await route(request, self.env.DB, paid_wallet(self.env))
         except Exception:
             # A D1 error answers 503: no traceback, and no 302 for a failed count.
+            # The checkout headers too: this may answer a /checkout/<capability>.
             return plain("Tuck could not reach its database. Try again.\n", 503,
-                         {"cache-control": "no-store"})
+                         {"cache-control": "no-store", **checkout.HEADERS})

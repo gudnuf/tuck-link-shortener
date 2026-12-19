@@ -8,6 +8,8 @@ the UI contract: web checkout is designed in P3.
 
 from __future__ import annotations
 
+import re
+import secrets
 import time
 from typing import Any
 from urllib.parse import parse_qs
@@ -18,6 +20,10 @@ from links import Rejected
 from markup import Markup, h
 
 PREFIX = "/checkout/"
+# The capability is a bearer value in the path (never a query string): keep it
+# out of Referer headers, shared caches and search indexes. html() adds no-store.
+HEADERS = {"referrer-policy": "no-referrer", "x-robots-tag": "noindex"}
+REQUESTER = re.compile(r"(?:^|;)\s*tuck_requester=([A-Za-z0-9_-]{22})\s*(?:;|$)")
 
 PAGE = """<main>
 <h1>Pay for {short}</h1>
@@ -55,9 +61,18 @@ def now() -> int:
     return int(time.time())
 
 
-def requester(request: Any) -> str:
-    # Cloudflare sets this header at the edge; a request without it is local.
-    return request.headers.get("cf-connecting-ip") or "local"
+def requester(cookie: str | None, origin: str) -> tuple[str, dict[str, str]]:
+    """The web requester id from its cookie, or a new one and its Set-Cookie.
+
+    It keys "one open reservation" and the rate limit; D1 stores its hash.
+    A random id instead of the IP keeps addresses out of storage."""
+    found = REQUESTER.search(cookie or "")
+    if found:
+        return found[1], {}
+    value = secrets.token_urlsafe(16)
+    secure = "; Secure" if origin.startswith("https:") else ""
+    return value, {"set-cookie": f"tuck_requester={value}; Path=/; Max-Age=86400; "
+                                 f"HttpOnly; SameSite=Lax{secure}"}  # fmt: skip
 
 
 def page(origin: str, capability: str, order: dict[str, Any], state: str,

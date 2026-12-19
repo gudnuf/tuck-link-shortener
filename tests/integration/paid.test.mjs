@@ -29,10 +29,17 @@ after(async () => {
   await wallet?.stop();
 });
 
-// Each reservation comes from its own requester: one open order per requester.
+// A web requester is the random id in the tuck_requester cookie (22 base64url
+// characters). Each reservation here uses its own: one open order per requester.
+const requester = (n) => `tuck_requester=${String(n).padStart(22, "r")}`;
+const CHECKOUT_HEADERS = { "referrer-policy": "no-referrer", "cache-control": "no-store", "x-robots-tag": "noindex" };
+
+function assertCheckoutHeaders(res) {
+  for (const [name, value] of Object.entries(CHECKOUT_HEADERS)) assert.equal(res.headers.get(name), value, name);
+}
+
 async function reserve(alias, headers = {}) {
-  const ip = `198.51.100.${++requesters}`;
-  const res = await c.post({ url: DEST, alias }, { "cf-connecting-ip": ip, ...headers });
+  const res = await c.post({ url: DEST, alias }, { cookie: requester(++requesters), ...headers });
   assert.equal(res.status, 303, res.body.slice(0, 300));
   const path = res.headers.get("location");
   assert.match(path, /^\/checkout\/[A-Za-z0-9_-]{43}$/);
@@ -45,6 +52,14 @@ function pay(path, token) {
     headers: { "content-type": "application/x-www-form-urlencoded", origin: tuck.origin },
     body: new URLSearchParams({ token }).toString(),
   });
+}
+
+// Runs SQL against this Tuck's local D1 from outside the Worker; returns rows.
+function d1(sql) {
+  const run = spawnSync("uv", ["run", "pywrangler", "d1", "execute", "DB", "--local", "--json",
+    "--persist-to", tuck.stateDir, "--command", sql], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  return JSON.parse(run.stdout.slice(run.stdout.indexOf("[")))[0].results;
 }
 
 const stateOf = (res) => res.body.match(/Order state: <strong>(\w+)<\/strong>/)?.[1];
@@ -67,7 +82,7 @@ describe("reservation", () => {
     assert.equal((await c.request("/held-alias")).status, 404);
     assert.equal((await c.request("/held-alias", { method: "HEAD" })).status, 404);
     assert.equal(await c.row("held-alias"), undefined);
-    assert.equal((await c.post({ url: DEST, alias: "held-alias" }, { "cf-connecting-ip": "203.0.113.1" })).status, 409);
+    assert.equal((await c.post({ url: DEST, alias: "held-alias" }, { cookie: requester("other") })).status, 409);
   });
 
   test("random links stay free", async () => {
@@ -78,15 +93,49 @@ describe("reservation", () => {
 
   test("htmx gets HX-Redirect to the checkout", async () => {
     const res = await c.post({ url: DEST, alias: "htmx-alias" },
-      { "cf-connecting-ip": "203.0.113.2", "hx-request": "true" });
+      { cookie: requester("htmx"), "hx-request": "true" });
     assert.equal(res.status, 200);
     assert.match(res.headers.get("hx-redirect"), /^\/checkout\/[A-Za-z0-9_-]{43}$/);
   });
 
-  test("one open reservation per requester", async () => {
-    const headers = { "cf-connecting-ip": "203.0.113.3" };
-    assert.equal((await c.post({ url: DEST, alias: "one-open-a" }, headers)).status, 303);
-    assert.equal((await c.post({ url: DEST, alias: "one-open-b" }, headers)).status, 429);
+  test("one open reservation per requester, keyed by a cookie, not the IP", async () => {
+    const first = await c.post({ url: DEST, alias: "one-open-a" }, { "cf-connecting-ip": "203.0.113.3" });
+    assert.equal(first.status, 303);
+    const set = first.headers.get("set-cookie");
+    assert.match(set, /^tuck_requester=[A-Za-z0-9_-]{22}; Path=\/; Max-Age=86400; HttpOnly; SameSite=Lax$/);
+    const cookie = set.split(";")[0];
+    const again = await c.post({ url: DEST, alias: "one-open-b" }, { cookie, "cf-connecting-ip": "203.0.113.4" });
+    assert.equal(again.status, 429);
+    assert.equal(again.headers.get("set-cookie"), null);
+    const sameIp = await c.post({ url: DEST, alias: "one-open-c" }, { "cf-connecting-ip": "203.0.113.3" });
+    assert.equal(sameIp.status, 303);
+  });
+
+  test("checkout responses are no-referrer, no-store, noindex and first-party only", async () => {
+    const created = await c.post({ url: DEST, alias: "hdr-alias" }, { cookie: requester("hdr") });
+    assert.equal(created.headers.get("referrer-policy"), "no-referrer");
+    const path = created.headers.get("location");
+    const page = await c.request(path);
+    const refused = await pay(path, "not a token");
+    const paid = await pay(path, "cashuAexact");
+    const missing = await c.request(`/checkout/${"a".repeat(43)}`);
+    const wrongMethod = await c.request(path, { method: "PUT" });
+    for (const res of [page, refused, paid, missing, wrongMethod]) assertCheckoutHeaders(res);
+    for (const res of [page, refused, paid]) {
+      const urls = [...res.body.matchAll(/\b(?:src|href|action)="([^"]*)"/g)].map((m) => m[1]);
+      assert.ok(urls.length > 0);
+      for (const url of urls) assert.match(url, /^\/(?!\/)/, `first-party ${url}`);
+    }
+  });
+
+  test("the posted token is never echoed back", async () => {
+    const path = await reserve("echo-alias");
+    // [token, a fragment of it that must not appear in the page]
+    for (const [token, mark] of [["cashuAunder", "Aunder"], ["cashuA<i>not-echoed", "not-echoed"],
+      ["cashuAexact", "Aexact"]]) {
+      const res = await pay(path, token);
+      assert.ok(!res.body.includes(mark), token);
+    }
   });
 
   test("an unknown capability is a 404", async () => {
@@ -202,10 +251,7 @@ describe("expiry", () => {
     await payExpect(busy, "cashuApending", "uncertain");
     const busyId = lastOrderId();
     // Move both deadlines into the past instead of waiting 10 minutes.
-    const sql = "UPDATE orders SET expires_at = 0 WHERE alias IN ('exp-idle', 'exp-busy')";
-    const run = spawnSync("uv", ["run", "pywrangler", "d1", "execute", "DB", "--local",
-      "--persist-to", tuck.stateDir, "--command", sql], { cwd: ROOT, encoding: "utf8" });
-    assert.equal(run.status, 0, run.stderr);
+    d1("UPDATE orders SET expires_at = 0 WHERE alias IN ('exp-idle', 'exp-busy')");
 
     const expired = await c.request(idle);
     assert.equal(stateOf(expired), "expired");
@@ -217,5 +263,26 @@ describe("expiry", () => {
     wallet.settleLater(busyId);
     assert.equal(stateOf(await c.request(busy)), "active");
     assert.equal((await c.request("/exp-busy")).status, 302);
+  }, { timeout: 60_000 });
+});
+
+describe("D1 batch atomicity", () => {
+  test("a failing statement rolls back the whole paid -> active batch", async () => {
+    const path = await reserve("batch-fail");
+    // Make the second statement of the batch (the alias row flip) fail.
+    d1(`CREATE TRIGGER fail_publish BEFORE UPDATE OF status ON links
+        WHEN NEW.code = 'batch-fail' BEGIN SELECT RAISE(ABORT, 'test: publish fails'); END`);
+    try {
+      assert.equal((await pay(path, "cashuAexact")).status, 503);
+      // The settlement committed on its own; the batch's order update did not.
+      assert.deepEqual(d1("SELECT state FROM orders WHERE alias = 'batch-fail'"), [{ state: "paid" }]);
+      assert.deepEqual(d1("SELECT status FROM links WHERE code = 'batch-fail'"), [{ status: "reserved" }]);
+      assert.equal((await c.request("/batch-fail")).status, 404);
+    } finally {
+      d1("DROP TRIGGER IF EXISTS fail_publish");
+    }
+    assert.equal(stateOf(await c.request(path)), "active");
+    assert.equal((await c.request("/batch-fail")).status, 302);
+    assert.equal(wallet.settlements.get(lastOrderId()), 1);
   }, { timeout: 60_000 });
 });
