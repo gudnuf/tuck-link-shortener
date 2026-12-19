@@ -296,8 +296,12 @@ def form(origin: str, url: str = "", alias: str = "",
     )
 
 
-def short_text(short: str) -> Markup:
+def short_text(short: str, *, wrap: bool = False) -> Markup:
     scheme, _, rest = short.partition("://")
+    if wrap:
+        # A line may break after the host's slash, so the code stays whole.
+        host, _, code = rest.partition("/")
+        rest = h("{host}/<wbr>{code}", host=host, code=code)
     return h(SHORT_TEXT, scheme=scheme, rest=rest)
 
 
@@ -358,11 +362,12 @@ def ticket(origin: str, link: Ticket, cookie: str | None, created: bool) -> Mark
     at = datetime.fromisoformat(link["created_at"])
     when = f"{at.day} {at:%b %Y, %H:%M} UTC"
     focus, badge = CREATED if created else ("", "")
+    text = short_text(short, wrap=True)
     return page(h(
-        TICKET, created=focus, text=join([badge, short_text(short)]), short=short,
+        TICKET, created=focus, text=join([badge, text]), short=short,
         url=link["url"], code=link["code"], iso=link["created_at"], when=when,
         clicks=int(link["clicks"]), back=BACK_ICON, open=OPEN_ICON,
-        caption=short_text(short),
+        caption=text,
         copy=COPY_ICON, share=SHARE_ICON, save=SAVE_ICON, more=MORE_ICON,
         image=IMAGE_ICON, print=PRINT_ICON,
     ), cookie)
