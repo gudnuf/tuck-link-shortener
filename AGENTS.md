@@ -62,7 +62,7 @@ npm run check:contract              # CSS/TS names must exist in contract.html
 - All HTML goes through `src/markup.py` (`h(...)` escapes every value); attributes are always double-quoted.
 - Every SQL value is bound. `clicks` changes only in `UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url`.
 - htmx vs TypeScript: use htmx attributes where declarative behavior is simpler (requests, swaps, triggers, OOB updates). Use explicit, strictly typed TypeScript in `client/app.ts` where coordinating browser behavior reads more clearly in code (theme, focus, visibility, error handling). Don't hand-roll what an `hx-` attribute does, and don't stretch `hx-` attributes into logic.
-- No JSON routes. `src/` is about 650 lines (views.py is 258 of them) and `client/app.ts` about 145 logic lines; grow them only for behavior. Comments explain why.
+- No JSON routes. `src/` is about 685 lines (views.py is 268 of them) and `client/app.ts` about 160 logic lines; grow them only for behavior. Comments explain why.
 - No dead code: `tsc` (`noUnusedLocals`/`noUnusedParameters`) and `ruff` must be clean.
 - Tests are written before code; expected values are literals, never produced by the code under test.
 - Do not put local absolute paths, secrets or transcripts in committed files.
