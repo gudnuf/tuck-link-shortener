@@ -8,6 +8,9 @@ import { create, expect, field, rowFor, seed, shorten, tabKey, test, uniqueUrl }
 const ring = (target: Locator, pseudo: "::after" | null = null) =>
   target.evaluate((el, pseudo) =>
     `${el === document.activeElement ? "focused" : "unfocused"} ${getComputedStyle(el, pseudo).outlineStyle}`, pseudo);
+// Save image is a download link; the others are buttons.
+const control = (page: Page, name: string) =>
+  page.getByRole(name === "Save image" ? "link" : "button", { name, exact: true });
 const twoFrames = (page: Page) =>
   page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
@@ -34,7 +37,7 @@ test("clicking the ticket's buttons and a row's Copy shows no ring", async ({ pa
   const code = await seed(page, destination);
   await page.goto(`/links/${code}`);
   for (const name of ["Copy link", "Share", "Save image"]) {
-    const button = page.getByRole("button", { name, exact: true });
+    const button = control(page, name);
     await button.click();
     await twoFrames(page);
     expect(await ring(button), name).toMatch(/ none$/);
@@ -63,7 +66,7 @@ test("keyboard focus rings a row, its Copy and the ticket's controls", async ({ 
   await page.locator(".ticket-open").focus();
   for (const name of ["Copy link", "Share", "Save image"]) {
     await page.keyboard.press(tabKey(page));
-    const button = page.getByRole("button", { name, exact: true });
+    const button = control(page, name);
     await expect(button).toBeFocused();
     expect(await ring(button), name).toBe("focused solid");
   }

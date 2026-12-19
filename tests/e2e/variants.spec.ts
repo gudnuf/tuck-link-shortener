@@ -19,10 +19,11 @@ test.describe("JS disabled", () => {
     await expect(heading).toBeFocused();
     await expect(page.locator(".ticket-dest dd")).toHaveText(destination);
     await expect(page.locator(".ticket [data-count]")).toHaveText("0");
-    // Copy, Share and the QR code need JS; Open and the navigation do not.
+    // Copy and Share need JS; Open, the QR code and Save image do not.
     await expect(page.locator(".ticket .copy")).toBeHidden();
     await expect(page.locator(".ticket .share")).toBeHidden();
-    await expect(page.locator(".ticket-qr")).toBeHidden();
+    await expect(page.locator("#qr-code")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Save image" })).toBeVisible();
     await expect(page.locator(".ticket-open")).toBeVisible();
     await page.getByRole("link", { name: "Links" }).click();
     await expect(page).toHaveURL(/:\d+\/$/);

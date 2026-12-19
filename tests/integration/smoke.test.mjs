@@ -7,6 +7,8 @@ import { readFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { after, before, describe, test } from "node:test";
 import { client, escapeHtml, parseRows, seenContentTypes } from "../support/http.mjs";
+import jsQR from "jsqr";
+import { decodeGrayPng } from "../support/png.mjs";
 import { ROOT, removeState, startTuck } from "../support/tuck.mjs";
 
 const fixture = JSON.parse(readFileSync(`${ROOT}/tests/fixtures/validation.json`, "utf8"));
@@ -263,6 +265,44 @@ describe("self-loop on Tuck's own hostname", () => {
   });
 });
 
+describe("QR code", () => {
+  const IMMUTABLE = "public, max-age=31536000, immutable";
+
+  test("the PNG scans to the short URL, is cached for good and never counts", async () => {
+    const code = await c.create(DEST);
+    const res = await fetch(`${tuck.origin}/links/${code}/qr.png`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), "image/png");
+    assert.equal(res.headers.get("cache-control"), IMMUTABLE);
+    const { width, height, data } = decodeGrayPng(Buffer.from(await res.arrayBuffer()));
+    assert.equal(jsQR(data, width, height)?.data, `${tuck.origin}/${code}`);
+    assert.equal((await c.row(code)).count, 0);
+  });
+
+  test("the SVG is an image with no style and the same cache", async () => {
+    const code = await c.create(DEST);
+    const res = await c.request(`/links/${code}/qr.svg`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), "image/svg+xml");
+    assert.equal(res.headers.get("cache-control"), IMMUTABLE);
+    assert.match(res.body, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" viewBox="0 0 \d+ \d+">/);
+    assert.doesNotMatch(res.body, /style|script/);
+  });
+
+  test("the ticket shows the SVG and links Save image to the PNG, with no script", async () => {
+    const code = await c.create(DEST);
+    const { body } = await c.request(`/links/${code}`);
+    assert.ok(body.includes(`<img id="qr-code" class="qr-code" src="/links/${code}/qr.svg" alt="QR code for ${tuck.origin}/${code}">`));
+    assert.ok(body.includes(`<a id="save-image" class="button" href="/links/${code}/qr.png" download="tuck-${code}.png">`));
+  });
+
+  test("an unknown code has no QR code", async () => {
+    for (const path of ["/links/zz9zz9/qr.png", "/links/zz9zz9/qr.svg"]) {
+      assert.equal((await c.request(path)).status, 404, path);
+    }
+  });
+});
+
 describe("routes and 404", () => {
   test("unknown code is a designed 404 with a home link", async () => {
     const res = await c.request("/nope42");
@@ -294,6 +334,7 @@ describe("routes and 404", () => {
       ["/links", "DELETE", ["GET", "POST"]],
       ["/demo-day", "POST", ["GET", "HEAD"]],
       ["/links/demo-day", "POST", ["GET", "HEAD"]],
+      ["/links/demo-day/qr.png", "POST", ["GET", "HEAD"]],
     ];
     for (const [path, method, allow] of cases) {
       const res = await c.request(path, { method });

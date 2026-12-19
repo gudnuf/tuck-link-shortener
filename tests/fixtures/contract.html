@@ -102,15 +102,17 @@
                                  client/app.ts sets when navigator.share exists
                                  and canShare accepts the data. .share-label is
                                  visually hidden on a phone.
-    #qr-code [data-qr]           .ticket-qr shows the code only under
-                                 html[data-can-qr] (client/app.ts draws it from
-                                 data-qr, black on white in both themes, with a
-                                 quiet zone), so never without JS.
-    #save-image                  PNG of the code: the share sheet with a file
-                                 on a touch screen that can share one, else a
-                                 download of tuck-<code>.png.
+    #qr-code                     an <img> of /links/<code>/qr.svg, which the
+                                 server draws black on white with a quiet
+                                 zone, so it shows without JS in both themes.
+    #save-image                  a link to /links/<code>/qr.png with
+                                 download="tuck-<code>.png", so it works
+                                 without JS. On a touch screen that can share
+                                 a file, client/app.ts hands the PNG to the
+                                 share sheet instead.
     .save-more #save-menu        a native popover, shown only with a fine
-                                 pointer: #copy-image (only under
+                                 pointer and under html[data-can-print], which
+                                 client/app.ts sets: #copy-image (only under
                                  html[data-can-copy-image], set when the
                                  browser can write a PNG to the clipboard) and
                                  #print (print CSS keeps the short link and the
@@ -158,7 +160,7 @@
 <!-- Theme classes go on <html>; listed here so check:contract sees both. -->
 <template data-contract="theme"><div class="theme-light theme-dark"></div></template>
 <!-- Capability flags also go on <html>, set by client/app.ts. -->
-<template data-contract="capabilities"><div data-can-share data-can-qr data-can-copy-image></div></template>
+<template data-contract="capabilities"><div data-can-share data-can-print data-can-copy-image></div></template>
 <template data-contract="long-code"><table><tr class="link" data-long-code></tr></table></template>
 
 <!-- ============================================================ empty -->
@@ -409,9 +411,9 @@
       </div>
     </div>
     <div class="ticket-qr">
-      <svg id="qr-code" class="qr-code" role="img" aria-label="QR code for http://localhost:8787/launch" data-qr="http://localhost:8787/launch"></svg>
+      <img id="qr-code" class="qr-code" src="/links/launch/qr.svg" alt="QR code for http://localhost:8787/launch">
       <div class="save">
-        <button id="save-image" class="button" type="button"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 2v8 M4.5 6.5L8 10l3.5-3.5 M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Save image</button>
+        <a id="save-image" class="button" href="/links/launch/qr.png" download="tuck-launch.png"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 2v8 M4.5 6.5L8 10l3.5-3.5 M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Save image</a>
         <button class="button save-more" type="button" popovertarget="save-menu" aria-label="Copy image or print" title="Copy image or print"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <div id="save-menu" class="save-menu" popover>
           <button id="copy-image" class="button" type="button"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M2.5 3.5h11v9h-11z M2.5 10.5l3.5-3.5 3 3 2-2 2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Copy image</button>

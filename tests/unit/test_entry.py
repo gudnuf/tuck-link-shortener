@@ -52,6 +52,64 @@ class Handoff(unittest.TestCase):
         self.assertEqual(db.ran, ["insert"])
 
 
+IMMUTABLE = "public, max-age=31536000, immutable"
+
+
+class QRCodes(unittest.TestCase):
+    """The QR code for a code never changes, so it is cached for a year."""
+
+    def stored(self):
+        db = FakeDB()
+        db.rows.append({"id": 1, "code": "abc234", "url": "https://example.com/x", "clicks": 7,
+                        "created_at": "2026-12-19T10:42:13.000Z"})
+        return db
+
+    def test_the_svg_is_black_on_white_and_scales(self):
+        db = self.stored()
+        res = get(db, "/links/abc234/qr.svg")
+        self.assertEqual(res.status, 200)
+        self.assertEqual(res.headers["content-type"], "image/svg+xml")
+        self.assertEqual(res.headers["cache-control"], IMMUTABLE)
+        self.assertEqual(res.headers["x-content-type-options"], "nosniff")
+        self.assertEqual(db.ran, ["ticket"])
+        self.assertEqual(db.rows[0]["clicks"], 7)
+        # Version 2 (25 modules) plus a 4-module quiet zone on each side; a
+        # viewBox and no fixed size, so an <img> scales it.
+        self.assertTrue(res.body.startswith(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 33 33">'), res.body[:120])
+        self.assertIn('<path fill="#fff" d="M0 0h33v33h-33z"/>', res.body)
+        self.assertIn('stroke="#000"', res.body)
+        self.assertNotIn("style", res.body)
+
+    def test_the_png_is_16_pixels_a_module(self):
+        res = get(self.stored(), "/links/ABC234/qr.png")
+        self.assertEqual(res.status, 200)
+        self.assertEqual(res.headers["content-type"], "image/png")
+        self.assertEqual(res.headers["cache-control"], IMMUTABLE)
+        self.assertEqual(res.body[:8], b"\x89PNG\r\n\x1a\n")
+        # IHDR: width and height, 33 modules of 16 px.
+        self.assertEqual(res.body[16:24], (528).to_bytes(4, "big") * 2)
+
+    def test_an_unknown_code_or_format_is_the_404_page(self):
+        for path in ["/links/nope42/qr.svg", "/links/nope42/qr.png"]:
+            res = get(self.stored(), path)
+            self.assertEqual(res.status, 404, path)
+            self.assertIn("Nothing is tucked here", res.body, path)
+        for path in ["/links/abc234/qr.gif", "/links/abc234/qr", "/links/abc234/x/qr.png",
+                     "/abc234/qr.png", "/links/links/qr.png"]:
+            db = self.stored()
+            self.assertEqual(get(db, path).status, 404, path)
+            self.assertEqual(db.ran, [], path)
+
+    def test_head_answers_without_a_body(self):
+        res = asyncio.run(entry.route(Request("HEAD", f"{ORIGIN}/links/abc234/qr.png"), self.stored()))
+        self.assertEqual((res.status, res.body, res.headers["content-type"]), (200, "", "image/png"))
+
+    def test_other_methods_are_405(self):
+        res = asyncio.run(entry.route(Request("POST", f"{ORIGIN}/links/abc234/qr.svg"), self.stored()))
+        self.assertEqual((res.status, res.headers["allow"]), (405, "GET, HEAD"))
+
+
 class Tickets(unittest.TestCase):
     def stored(self, url="https://example.com/x?q=1#f"):
         db = FakeDB()
@@ -77,7 +135,11 @@ class Tickets(unittest.TestCase):
         self.assertIn("<dt>Clicks</dt><dd data-count>7</dd>", res.body)
         self.assertIn('data-copy="https://tuck.test/abc234"', res.body)
         self.assertIn('data-share="https://tuck.test/abc234"', res.body)
-        self.assertIn('data-qr="https://tuck.test/abc234"', res.body)
+        self.assertIn('<img id="qr-code" class="qr-code" src="/links/abc234/qr.svg" '
+                      'alt="QR code for https://tuck.test/abc234">', res.body)
+        self.assertIn('<a id="save-image" class="button" href="/links/abc234/qr.png" '
+                      'download="tuck-abc234.png">', res.body)
+        self.assertNotIn("data-qr", res.body)
 
     def test_only_a_ticket_after_a_create_has_the_badge_and_focuses_its_heading(self):
         created = get(self.stored(), "/links/abc234?created=1").body

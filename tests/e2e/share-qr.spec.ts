@@ -1,5 +1,5 @@
-// The ticket's sharing controls: Share, the QR code, Save image and its menu,
-// and what shows without them. Rows carry Copy only.
+// The ticket's sharing controls: Share, the server's QR code, Save image and
+// its menu, and what works without JS. Rows carry Copy only.
 import type { Locator, Page } from "@playwright/test";
 import jsQR from "jsqr";
 import { expect, rowFor, seed, test, uniqueUrl } from "./fixtures";
@@ -126,7 +126,7 @@ test.describe("Save image", () => {
     const { code, short } = await ticket(page, info);
     const [download] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("button", { name: "Save image" }).click(),
+      page.getByRole("link", { name: "Save image" }).click(),
     ]);
     expect(download.suggestedFilename()).toBe(`tuck-${code}.png`);
     const png = await (await download.createReadStream()).toArray();
@@ -140,7 +140,7 @@ test.describe("Save image", () => {
       await stubShare(page, "ok", true);
       const { code } = await ticket(page, info);
       test.skip(!(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)), "this browser reports a fine pointer");
-      await page.getByRole("button", { name: "Save image" }).click();
+      await page.getByRole("link", { name: "Save image" }).click();
       await expect.poll(() => shareCalls(page)).toEqual([{ files: [`tuck-${code}.png image/png true`] }]);
     });
   });
@@ -206,9 +206,19 @@ test("a row is one link to its ticket, with Copy as its only button", async ({ p
 test.describe("JS disabled", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("the ticket hides Copy, Share, the QR code and Save image", async ({ page }, info) => {
-    const { short } = await ticket(page, info);
+  test("the ticket shows the QR code and Save image downloads it; Copy, Share and the menu hide", async ({ page }, info) => {
+    const { code, short } = await ticket(page, info);
     await expect(page.locator(".ticket-open")).toHaveAttribute("href", short);
-    for (const hidden of [".copy", ".share", ".ticket-qr", "#save-image"]) await expect(page.locator(hidden), hidden).toBeHidden();
+    const qr = page.getByRole("img", { name: `QR code for ${short}`, exact: true });
+    await expect(qr).toBeVisible();
+    expect(await qr.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    for (const hidden of [".copy", ".share", ".save-more"]) await expect(page.locator(hidden), hidden).toBeHidden();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("link", { name: "Save image" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe(`tuck-${code}.png`);
+    const png = await (await download.createReadStream()).toArray();
+    expect(await decodePng(page, Buffer.concat(png))).toBe(short);
   });
 });
