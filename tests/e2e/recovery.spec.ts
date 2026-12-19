@@ -2,7 +2,7 @@
 // the list read failed, list updates that arrive out of order or race a
 // create, pages without a list, the clipboard fallback, and quiet motion.
 import type { Page, Route } from "@playwright/test";
-import { create, expect, field, formError, openAlias, rowFor, shorten, test, uniqueUrl } from "./fixtures";
+import { create, expect, field, formError, rowFor, shorten, test, uniqueUrl } from "./fixtures";
 
 const SAVE_ERROR = "Tuck could not save that link. Try again.";
 const frames = (page: Page) =>
@@ -167,12 +167,16 @@ test.describe("list updates", () => {
     await page.goto("/");
     const count = rowFor(page, destination).locator("[data-count]");
     await expect(count).toHaveText("0");
+    // Nothing may still be running from the page load.
     await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
     await page.request.get(`/${code}`, { maxRedirects: 0 });
     await page.locator("#refresh").click();
     await expect(count).toHaveText("1");
+    // The pressed Refresh arrow turns; nothing else may move.
     const running = await page.evaluate(() =>
-      document.getAnimations().map((a) => `${(a.effect as KeyframeEffect).target?.nodeName} ${(a as CSSAnimation).animationName ?? "script"}`),
+      document.getAnimations()
+        .filter((a) => !(a.effect as KeyframeEffect).target?.closest("#refresh"))
+        .map((a) => `${(a.effect as KeyframeEffect).target?.nodeName} ${(a as CSSAnimation).animationName ?? "script"}`),
     );
     expect(running).toEqual([]);
   });
@@ -261,37 +265,12 @@ test.describe("motion with no reduced-motion preference", () => {
     await frames(page);
     expect(await page.evaluate(() => (window as Recorded).recorded)).toEqual([]);
   });
-
-  test("an error form with a preserved alias appears without the disclosure animation", async ({ page }, info) => {
-    await page.goto("/");
-    await field(page).fill(uniqueUrl(info));
-    // Opening it by hand animates; that motion ends before the submit.
-    await (await openAlias(page)).fill("x");
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
-    await page.evaluate(() => {
-      const w = window as Recorded;
-      w.recorded = [];
-      document.addEventListener("animationstart", (e) => w.recorded!.push(e.animationName));
-    });
-    await shorten(page).click();
-    await expect(page.locator("#create-form")).toHaveAttribute("data-state", "error");
-    await expect(page.locator("#alias")).toHaveValue("x");
-    await frames(page);
-    expect(await page.evaluate(() => (window as Recorded).recorded)).toEqual([]);
-  });
 });
-
-// Product bug, WebKit only: announce() sets data-state="error" a frame before the
-// text, and WebKit never re-matches #announce[data-state="error"]:not(:empty)
-// when the text lands, so the toast stays 1px and unseen. Lift after the fix.
-const toastBugInWebkit = (browserName: string) =>
-  test.fixme(browserName === "webkit", "offline toast never becomes visible in WebKit (stale :not(:empty))");
 
 test.describe("offline toast", () => {
   for (const motion of ["reduce", "no-preference"] as const) {
     // PLAN.md §3: failures never animate, with or without reduced motion.
-    test(`with ${motion} motion the toast shows and hides after 6 s without animating`, async ({ page, context, browserName }) => {
-      toastBugInWebkit(browserName);
+    test(`with ${motion} motion the toast shows and hides after 6 s without animating`, async ({ page, context }) => {
       await page.emulateMedia({ reducedMotion: motion });
       await page.clock.install();
       await page.goto("/");

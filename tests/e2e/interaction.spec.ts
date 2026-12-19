@@ -1,6 +1,6 @@
 // PLAN.md §3 visual goals and §8 E2E: layout, keyboard, double submit, pending
 // control, failed request recovery, the alias prefix.
-import { aliasDetails, create, expect, field, formError, openAlias, rowFor, serverRowsFor, shorten, tabKey, test, uniqueUrl } from "./fixtures";
+import { aliasField, create, expect, field, formError, rowFor, serverRowsFor, shorten, tabKey, test, uniqueUrl } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -112,15 +112,17 @@ test.describe("failed request", () => {
   });
 });
 
-test("clicking the server prefix in the alias field focuses the empty alias, caret right after the prefix", async ({ page, baseURL }) => {
+test("clicking the server prefix or the pencil in the preview line focuses the empty alias, caret right after the prefix", async ({ page, baseURL }) => {
   // Human report: the prefix looked clickable but did nothing.
   // A native label click focuses the input; with text already typed the
   // browser puts the caret at the end, which is standard and left alone.
-  const alias = await openAlias(page);
-  await field(page).focus();
-  const host = new URL(baseURL!).host.replaceAll(".", "\\.");
-  const prefix = aliasDetails(page).getByText(new RegExp(`^(https?://)?${host}/$`));
-  await prefix.click();
-  expect(await page.evaluate(() => document.activeElement?.id)).toBe("alias");
-  expect(await alias.evaluate((el) => (el as HTMLInputElement).selectionStart)).toBe(0);
+  await page.goto("/");
+  const alias = aliasField(page);
+  const line = page.locator("label", { has: alias });
+  for (const target of [line.getByText(`${new URL(baseURL!).host}/`, { exact: true }), line.locator("svg")]) {
+    await field(page).focus();
+    await target.click();
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe("alias");
+    expect(await alias.evaluate((el) => (el as HTMLInputElement).selectionStart)).toBe(0);
+  }
 });
