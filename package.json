@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "uv run ruff check src",
     "dev": "./dev",
+    "dev:paid": "scripts/paid-dev",
     "test:integration": "node --test 'tests/integration/*.test.mjs'",
     "test:orders": "PYTHONDONTWRITEBYTECODE=1 uv run --locked python -m unittest tests/unit/test_orders.py",
     "test:e2e": "playwright test",
