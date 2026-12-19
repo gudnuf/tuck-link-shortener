@@ -19,6 +19,8 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    # README: native Windows fails in pywrangler's Pyodide venv; WSL2 is the path.
+    continue-on-error: ${{ matrix.known_failure == true }}
     strategy:
       fail-fast: false
       matrix:
@@ -26,7 +28,7 @@ jobs:
           - { name: "macOS, uv + Node from Homebrew", os: macos-latest, path: brew }
           - { name: "macOS, Nix (Determinate)", os: macos-latest, path: nix }
           - { name: "Ubuntu, uv installer + nvm", os: ubuntu-latest, path: nvm }
-          - { name: "Windows, Git Bash", os: windows-latest, path: gitbash }
+          - { name: "Windows, Git Bash", os: windows-latest, path: gitbash, known_failure: true }
     defaults:
       run:
         shell: bash
@@ -85,7 +87,7 @@ jobs:
       - name: Test it
         run: |
           if [ "${{ matrix.path }}" = nix ]; then
-            nix develop -c bash -c 'uv sync --locked && npm ci && npm run build && npm run test:integration'
+            nix develop -c bash -c 'uv sync --locked && npm ci && npm run test:integration'
           else
             npm run test:integration
           fi
@@ -125,7 +127,8 @@ jobs:
             sleep 1
           done
           echo "cold start: $(( $(date +%s) - start )) s"
-          curl -s -o /dev/null -w 'create %{http_code}\n' --data 'url=https://example.com/setup&alias=setup' "$base/links"
-          curl -s -o /dev/null -w 'follow %{http_code} %{redirect_url}\n' "$base/setup"
+          [ "$(curl -s -o /dev/null -w '%{http_code}' --data 'url=https://example.com/setup&alias=setup' "$base/links")" = 303 ]
+          [ "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$base/setup")" = "302 https://example.com/setup" ]
+          echo "created and followed /setup"
           kill -TERM -- "-$pid" || true; wait "$pid" || true
           npm run test:integration
