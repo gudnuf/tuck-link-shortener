@@ -134,7 +134,7 @@ test.describe("Refresh icon", () => {
   });
 
   for (const motion of ["no-preference", "reduce"] as const) {
-    test(`with ${motion} motion a press ${motion === "reduce" ? "does not spin" : "spins"} the icon while it fetches`, async ({ page }) => {
+    test(`with ${motion} motion a press ${motion === "reduce" ? "does not turn" : "turns"} the arrow once`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: motion });
       await page.goto("/");
       await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
@@ -147,16 +147,10 @@ test.describe("Refresh icon", () => {
       const refresh = page.locator("#refresh");
       await refresh.click();
       const spinning = () => refresh.locator("svg").evaluate((el) => el.getAnimations().length);
-      if (motion === "reduce") {
-        expect(await spinning()).toBe(0);
-      } else {
-        await expect(refresh).toHaveAttribute("data-state", "pending");
-        expect(await spinning()).toBe(1);
-      }
+      expect(await spinning()).toBe(motion === "reduce" ? 0 : 1);
       release();
       // Other tests share this server, so the update may bring their rows.
       await expect(page.locator("#announce")).toHaveText(/^(List updated|\d+ new links?)$/);
-      await expect(refresh).not.toHaveAttribute("data-state", /.*/);
       await expect.poll(spinning).toBe(0);
     });
   }

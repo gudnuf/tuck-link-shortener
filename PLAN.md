@@ -42,11 +42,11 @@ The direction was set with Impeccable. It replaced the first direction, "Folded 
 | Color | Ground, ink, muted ink, rule, cobalt action, red error, defined once per theme with `light-dark()`. Errors use text and an icon, never color alone. |
 | Shape | One rounded composer line holds the label, the URL field and Shorten. Pills and hairlines replace bordered boxes. |
 | Focus | A visible ring on every control, at least 3:1 against the ground. Text fields show it as a flat 2px edge on their own border; in error that edge is 3px in the error red, the only indicator. |
-| Motion | Row transitions on create and the Refresh arrow's turn. The first paint is still, so a capture at load shows the finished page. All of it is off under reduced motion. |
+| Motion | Row transitions on create and one turn of the Refresh arrow per press. The first paint is still, so a capture at load shows the finished page. All of it is off under reduced motion. |
 
 - **Layout.** A one-line headline sits above the composer. Under it a "Your link" line previews the short link: the origin prefix, then the alias as an inline field with a dashed rule and a pencil (placeholder "random"). The line is always shown. The hint and the form error share one slot of fixed height under it, so a message never moves the list. Refresh is an icon in the list heading. The list is one grid at every width: the short link as the display line (itself the link that opens it, in a new tab), the destination under it, the count, and an icon Copy.
 - **About and footer.** A native `popover` "About" card, which is a bottom sheet at 360px. A footer link goes to the source on GitHub.
-- **Signature motion.** After a create succeeds, the new row settles into the top of the list (`hx-swap="outerHTML transition:true"` on `#links`). Count refreshes, redirects and failures never animate. A pressed Refresh turns its arrow, 500 ms a turn, until the update is in. There are no cross-document view transitions, because they broke no-JS form posts.
+- **Signature motion.** After a create succeeds, the new row settles into the top of the list (`hx-swap="outerHTML transition:true"` on `#links`). Count refreshes, redirects and failures never animate. A pressed Refresh turns its arrow once (500 ms). There are no cross-document view transitions, because they broke no-JS form posts.
 
 **Checkable visual goals**
 - [ ] All text meets WCAG AA contrast, and the focus ring is at least 3:1. Check: the Impeccable audit plus an axe scan in E2E.

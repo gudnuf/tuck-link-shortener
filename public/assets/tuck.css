@@ -870,17 +870,3 @@ a {
     transform: translateY(-0.5rem);
   }
 }
-
-/* Refresh: the arrow turns while a pressed update is out. app.ts ends the
-   state at the end of a turn, so it never stops halfway. */
-@media (prefers-reduced-motion: no-preference) {
-  #refresh[data-state="pending"] .icon {
-    animation: turn 500ms var(--ease-out) infinite;
-  }
-}
-
-@keyframes turn {
-  to {
-    rotate: 1turn;
-  }
-}

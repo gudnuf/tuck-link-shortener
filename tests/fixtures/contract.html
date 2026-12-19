@@ -25,9 +25,6 @@
                                  toast; absent for every other announcement)
     #create-form[data-state]     pending | error   (absent when idle; pending is
                                  set by client/app.ts with aria-busy="true")
-    #refresh[data-state]         pending           (set by client/app.ts from a
-                                 press until its icon finishes the turn it is
-                                 on; absent otherwise)
     button.copy[data-state]      copied            (set by client/app.ts, which
                                  swaps the icon for a check for 1.6 s)
     main[data-state]             404               (not-found page only)
@@ -80,7 +77,8 @@
     .links-head #refresh         heading row of #links and its Refresh control,
                                  an icon link to / (named by aria-label, with a
                                  title tooltip) so it reloads without JS.
-                                 client/app.ts intercepts it and updates
+                                 client/app.ts intercepts it, turns the arrow
+                                 once (not under reduced motion) and updates
                                  the list in place (counts, plus new rows at
                                  the top); the same update runs every 15 s
                                  while the tab is visible.

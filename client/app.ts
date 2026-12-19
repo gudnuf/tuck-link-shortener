@@ -195,17 +195,14 @@ if ($("#links")) {
   addEventListener("pageshow", (e) => e.persisted && updateIfVisible());
   // Refresh is a link to / so it reloads without JS; with JS it updates in
   // place. Only a press that fetched is announced: poll ticks stay quiet.
-  // The icon turns while the update is out and stops at the end of a turn, so
-  // a fast answer still shows one whole turn. With reduced motion it never
-  // starts, so the state goes as soon as the answer is in.
+  // The arrow turns once to show the press registered, unless motion is reduced.
   document.addEventListener("click", async (e) => {
     const refresh = (e.target as Element).closest<HTMLElement>("#refresh");
     if (!refresh) return;
     e.preventDefault();
-    refresh.dataset.state = "pending";
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      $(".icon", refresh)?.animate({ rotate: ["0turn", "1turn"] }, { duration: 500, easing: "ease-out" });
     const added = await update();
-    const arrow = $(".icon", refresh), stop = () => delete refresh.dataset.state;
-    if (arrow?.getAnimations().length) arrow.addEventListener("animationiteration", stop, { once: true }); else stop();
     if (added === null) announce("Could not refresh. Check your connection and try again.", true);
     else if (added !== undefined) announce(added ? `${added} new link${added === 1 ? "" : "s"}` : "List updated");
   });
