@@ -49,6 +49,7 @@ The human stepped away and asked for Phase 1 to be finished for their review and
 ## Open
 
 - Design pass to merge, then a second simplification pass and `npm run test:mutations` in CI.
+- WebKit (desktop Safari and an iPhone-sized project) added to the E2E suite and CI; Safari product bugs are fixed after the design merge.
 - Then README results at the final SHA, CI green, the deck, the preview redeploy and Gate 2 (PR #2 ready, demo script, app on :8787).
-- Phase 2: forward-merge the latest Phase 1, the typing pass, the four-reviewer cycle and Gate 3 evidence. For the human: is the 10-sat price net or gross; is custodial change acceptable.
-- For the human: Cloudflare Access or a rate limit on the preview; WebKit/Safari never run; the rustls ring deprecation; maxplayer 0.8.6-rc2.
+- Phase 2: forward-merge the latest Phase 1, the typing pass, the four-reviewer cycle and Gate 3 evidence. Custodial change is accepted (human); the 10-sat price stays net of the mint fee unless the human says otherwise.
+- Settled by the human at 23:1x: the preview stays open for the interview and comes down after; this file stays in the repo.
