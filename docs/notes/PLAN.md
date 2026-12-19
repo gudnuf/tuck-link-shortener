@@ -3,13 +3,13 @@
 A separate track from the Phase 1 submission: this branch (`feature/notes`) is never merged into `phase-1/polish` or `main`, and stays mergeable by merging `main` in. The root [PLAN.md](../../PLAN.md) and [AGENTS.md](../../AGENTS.md) describe the submission and are not changed here; the rules below add to them on this branch.
 
 
-A note is a markdown text behind a password, shared through a short link. It takes its code from the same generator and namespace as links, with the same optional alias rules, and sits in the same newest-first list. The list never shows a note's content: only its short link, the word "Note" and its view count. The backend lands first; the editor, the note page styling and the list row follow after the design lane merges.
+A note is a markdown text behind a password, shared through a short link. It takes its code from the same generator and namespace as links, with the same optional alias rules, and sits in the same newest-first list. The list never shows a note's content: only its short link, the word "Note" and its view count.
 
 ## Routes
 | Method | Path | Result | Notes |
 |---|---|---|---|
-| GET, HEAD | `/notes` | 200, the create form (markdown body, password, optional alias) | Placement and styling are settled in the UI step |
-| POST | `/notes` | Success: 303 to `/?created=<code>`. Error: 422 (invalid) or 409 (alias taken or reserved) or 503 (no free code, D1 failed) re-renders the form with the body and alias kept and the password field empty. | htmx responses are specified in the UI step |
+| GET, HEAD | `/notes` | 200, the editor: markdown body with a live preview, password, optional alias | The header's "New note" links here from every page |
+| POST | `/notes` | Success: 303 to `/?created=<code>`. Error: 422 (invalid) or 409 (alias taken or reserved) or 503 (no free code, D1 failed) re-renders the form with the body and alias kept and the password field empty. | With `HX-Request`: 201 with `#note-created` (the short link, Copy focused, Open) and "Note saved" in `#announce` out of band; errors send the form with `HX-Retarget: #note-form` |
 | POST | `/notes/preview` | 200 with the rendered HTML fragment; 422 with the size message. Stores nothing. | For the editor's live preview |
 | GET, HEAD | `/:code` (a note) | 200, the password form, `Cache-Control: no-store`. HEAD has an empty body. Neither counts. | A link code still answers 302 first, unchanged |
 | POST | `/:code` (a note) | Right password: 200 with the rendered note, `no-store`, one view counted. Wrong: 403 with the form and "That password is wrong. N tries left before a 60-second wait." Locked: 429 with `Retry-After` and "Too many wrong passwords. Try again in N seconds." | A link or unknown code: 405 `Allow: GET, HEAD`, as before |
@@ -55,7 +55,7 @@ WHEN EXISTS (SELECT 1 FROM links WHERE code = NEW.code) BEGIN SELECT RAISE(IGNOR
 - Salt and hash are hex text: binding Python `bytes` through the D1 wrapper is untested, and hex compares with `hmac.compare_digest` as is.
 - **Views.** `views` changes only in `UPDATE notes SET views = views + 1, failures = 0 WHERE code = ? AND locked_until <= unixepoch() RETURNING body`, run after the password matched. AGENTS.md's single-writer rule covers it, and a source test greps for it as it does for `clicks`.
 - **Lockout.** A wrong password runs one bound statement: `failures + 1`, and on the fifth it sets `locked_until = unixepoch() + 60` and resets `failures` to 0. It and the view update both require `locked_until <= unixepoch()`. While locked, a POST is refused before any hashing. A burst of parallel guesses that all passed the first check still meets the lock in the statement that would reveal success, so a burst learns at most 5 answers.
-- **The list.** In the UI step `LIST` becomes a `UNION ALL` of both tables ordered by `created_at DESC`, with a kind column; note rows show the short link, "Note" and `views`. Until then a note is created and reachable but not listed _(pending: UI step)_.
+- **The list.** `LIST` is a `UNION ALL` of both tables ordered by `created_at DESC, id DESC`, with a `kind` column. A note row is `#note-<id>` with `data-kind="note"`: its short link, "Note" in place of a destination, and `views` labelled "Views". `?created=<code>` marks a note row as it does a link row.
 
 ## Hashing
 PBKDF2-HMAC-SHA256, 100,000 iterations, a 16-byte salt from `secrets.token_bytes`, 32-byte output, compared with `hmac.compare_digest`.
@@ -82,8 +82,11 @@ markdown-it-py (pinned) on the server, `commonmark` preset with `html` off, the 
 - The lockout is per note, not per visitor, so anyone can hold a note locked by guessing every minute. There is no IP or account to key on in local mode.
 - The note page is `no-store` and carries the same CSP; no script runs on it beyond Tuck's own.
 
-## Markup names for the contract (added in the UI step, through the lead)
-`#note-form`, `#body`, `#password`, `#note-error`, `#unlock-form`, `#note`, `.note-body`, `#note-preview`; existing `.button`, `.button-primary`, `.form-error`, `.field`, `.field-label`, `.visually-hidden` and `ERROR_ICON` are reused.
+## UI
+- The editor's textarea posts to `/notes/preview` on `input changed delay:300ms` with `hx-sync="this:replace"`, so only the latest render lands. `hx-params="body"` keeps the password out of preview requests. A re-rendered form shows the server's preview of the kept body, so the preview also works without JS.
+- The note form reuses the links form's parts: the composer line, `#form-error`, the alias disclosure and the pending label. tuck.css matches `.create` for both, and app.ts swaps any 503 that names a target in `HX-Retarget`.
+- The password page is a plain form POST, the same with and without JS; 403 and 429 render the page again with `#form-error`.
+- New contract names (in `tests/fixtures/contract.html`, state "notes"): `.note-link`, `#note-form`, `.note-form`, `.note-editor`, `.editor-label`, `#body`, `#password`, `#note-preview`, `.note-body`, `#note-created`, `.note-created`, `.note-created-title`, `.note-created-link`, `#unlock-form`, `#note`, `#note-<id>`, `data-kind`.
 
 ## Checks
 - [x] Unit (CPython, real SQLite with the migrations): create, alias, shared namespace in both directions, unlock, wrong password, lockout and expiry, view counting, markdown safety rows, size limits, preview, cross-site refusal. `python -m unittest discover -s tests/unit` on `a4cbd62`: 60 passed (28 of them notes).
