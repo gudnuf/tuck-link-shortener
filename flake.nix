@@ -14,8 +14,9 @@
       # Host Python for uv. pywrangler picks the Worker's Python (3.14) from
       # the compatibility date and downloads the matching Pyodide build itself.
       tools = pkgs: [ pkgs.uv pkgs.nodejs_22 pkgs.python314 ];
-      # The Phase 2 wallet (wallet/) is Rust; only the dev shell needs it.
-      rust = pkgs: [ pkgs.cargo pkgs.rustc pkgs.clippy pkgs.rustfmt ];
+      # The Phase 2 wallet (wallet/) and bot (bot/) are Rust; only the dev shell
+      # needs them. The bot tests start nostr-rs-relay (strfry is Linux-only).
+      rust = pkgs: [ pkgs.cargo pkgs.rustc pkgs.clippy pkgs.rustfmt pkgs.nostr-rs-relay ];
     in
     {
       apps = forAll (pkgs:
