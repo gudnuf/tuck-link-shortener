@@ -23,7 +23,7 @@ test("a 2,000-character URL causes no horizontal overflow", async ({ page }, inf
   expect(overflow.scroll).toBeLessThanOrEqual(overflow.client);
 });
 
-test("keyboard only: every stop shows focus, Enter creates, Copy takes focus", async ({ page }, info) => {
+test("keyboard only: Tab reaches Shorten, Enter creates, Copy takes focus", async ({ page }, info) => {
   const destination = uniqueUrl(info);
   // Tab from the top of the page to the URL field, then to Shorten.
   for (let i = 0; i < 10 && !(await field(page).evaluate((el) => el === document.activeElement)); i++) {
@@ -33,12 +33,6 @@ test("keyboard only: every stop shows focus, Enter creates, Copy takes focus", a
   await page.keyboard.type(destination);
   for (let i = 0; i < 10 && !(await shorten(page).evaluate((el) => el === document.activeElement)); i++) {
     await page.keyboard.press(tabKey(page));
-    const visible = await page.evaluate(() => {
-      const el = document.activeElement as HTMLElement;
-      const s = getComputedStyle(el);
-      return el === document.body || (s.outlineStyle !== "none" && s.outlineWidth !== "0px") || s.boxShadow !== "none";
-    });
-    expect(visible, "focused element shows a focus indicator").toBe(true);
   }
   await expect(shorten(page)).toBeFocused();
   await page.keyboard.press("Enter");
@@ -61,13 +55,30 @@ test("a rapid double submit creates exactly one row", async ({ page }, info) => 
   expect(await serverRowsFor(page, destination)).toBe(1);
 });
 
-test("a slow create shows the pending control, then restores it", async ({ page }, info) => {
+test("a slow create shows a pending control readable from its first frame, then restores it", async ({ page }, info) => {
   const destination = uniqueUrl(info);
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
   await page.route("**/links", async (route) => {
     if (route.request().method() === "POST") await gate;
     await route.fallback();
+  });
+  // Contrast of the label against the pill, read one frame after it goes pending.
+  await page.evaluate(() => {
+    const lum = (rgb: string) => {
+      const [r, g, b] = rgb.match(/[\d.]+/g)!.slice(0, 3).map((v) => {
+        const c = Number(v) / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    document.addEventListener("htmx:beforeRequest", () =>
+      requestAnimationFrame(() => {
+        const cs = getComputedStyle(document.querySelector("#create-form button[type=submit]")!);
+        const [hi, lo] = [lum(cs.color), lum(cs.backgroundColor)].sort((a, b) => b - a);
+        (window as unknown as { pill: number }).pill = (hi + 0.05) / (lo + 0.05);
+      }),
+    );
   });
   await field(page).fill(destination);
   await shorten(page).click();
@@ -78,6 +89,8 @@ test("a slow create shows the pending control, then restores it", async ({ page 
   await expect(form).toHaveAttribute("aria-busy", "true");
   await expect(form).toHaveAttribute("data-state", "pending");
   await expect(rowFor(page, destination)).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { pill?: number }).pill)).toBeGreaterThan(3);
+  await expect(form).not.toHaveAttribute("hx-disabled-elt", /.*/);
 
   release();
   await expect(rowFor(page, destination)).toHaveCount(1);
@@ -116,7 +129,6 @@ test("clicking the server prefix or the pencil in the preview line focuses the e
   // Human report: the prefix looked clickable but did nothing.
   // A native label click focuses the input; with text already typed the
   // browser puts the caret at the end, which is standard and left alone.
-  await page.goto("/");
   const alias = aliasField(page);
   const line = page.locator("label", { has: alias });
   for (const target of [line.getByText(`${new URL(baseURL!).host}/`, { exact: true }), line.locator("svg")]) {

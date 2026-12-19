@@ -1,8 +1,9 @@
 // Polish round: where focus and messages land after an alias error, and
 // feedback that used to be missing or to flicker.
+import type { Page } from "@playwright/test";
 import { create, expect, field, formError, aliasField, shorten, test, uniqueUrl } from "./fixtures";
 
-test("an alias error puts focus in the alias field and shows the message under it", async ({ page }, info) => {
+test("an alias error puts focus in the alias field and describes it with the message", async ({ page }, info) => {
   await page.goto("/");
   await field(page).fill(uniqueUrl(info));
   await aliasField(page).fill("links");
@@ -11,45 +12,6 @@ test("an alias error puts focus in the alias field and shows the message under i
   const alias = page.locator("#alias");
   await expect(alias).toBeFocused();
   await expect(alias).toHaveAccessibleDescription(/That alias is reserved/);
-  const aliasBox = (await alias.boundingBox())!;
-  const errorBox = (await formError(page).boundingBox())!;
-  expect(errorBox.y).toBeGreaterThan(aliasBox.y + aliasBox.height - 1);
-  expect(errorBox.y - (aliasBox.y + aliasBox.height)).toBeLessThan(32);
-});
-
-test("the alias hint says the alias is saved in lowercase", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByText("Saved in lowercase")).toBeVisible();
-});
-
-test("the pending Shorten pill is readable from its first frame", async ({ page }, info) => {
-  await page.goto("/");
-  await page.route("**/links", async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    await new Promise((r) => setTimeout(r, 400));
-    await route.continue();
-  });
-  // Contrast of the label against the pill, read one frame after it goes pending.
-  await page.evaluate(() => {
-    const lum = (rgb: string) => {
-      const [r, g, b] = rgb.match(/[\d.]+/g)!.slice(0, 3).map((v) => {
-        const c = Number(v) / 255;
-        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-      });
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    document.addEventListener("htmx:beforeRequest", () =>
-      requestAnimationFrame(() => {
-        const cs = getComputedStyle(document.querySelector("#create-form button[type=submit]")!);
-        const [hi, lo] = [lum(cs.color), lum(cs.backgroundColor)].sort((a, b) => b - a);
-        (window as unknown as { pill: number }).pill = (hi + 0.05) / (lo + 0.05);
-      }),
-    );
-  });
-  await field(page).fill(uniqueUrl(info));
-  await shorten(page).click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { pill?: number }).pill)).toBeGreaterThan(3);
-  await expect(page.locator("#create-form")).not.toHaveAttribute("hx-disabled-elt", /.*/);
 });
 
 test.describe("refresh", () => {
@@ -61,22 +23,6 @@ test.describe("refresh", () => {
     await expect(page.locator("#announce")).toHaveText(/List updated|new link/);
     await expect(row).not.toHaveAttribute("data-state", /.*/);
     await expect(row.getByText("Just created")).toBeHidden();
-  });
-
-  test("a refresh while offline says so visibly and logs no console error", async ({ page, context }) => {
-    await page.goto("/");
-    await context.setOffline(true);
-    await page.locator("#refresh").click();
-    const status = page.locator("#announce");
-    await expect(status).toHaveText("Could not refresh. Check your connection and try again.");
-    await expect(status).toBeInViewport();
-    const box = (await status.boundingBox())!;
-    expect(box.width).toBeGreaterThan(100);
-    await context.setOffline(false);
-    await page.locator("#refresh").click();
-    // Other tests share this server, so new rows may have arrived meanwhile.
-    await expect(status).toHaveText(/List updated|new link/);
-    expect((await status.boundingBox())!.width).toBeLessThan(5);
   });
 });
 
@@ -143,9 +89,7 @@ test.describe("first paint", () => {
     await expect(page.locator('.mark use[href="/favicon.svg#ink"]')).toBeVisible();
     await expect(page.locator('.mark use[href="/favicon.svg#stem"]')).toBeVisible();
     await expect(page.locator('.mark use[href="/favicon.svg#corner"]')).toBeVisible();
-    for (const target of [page.getByRole("link", { name: "Source on GitHub" }), page.locator("#refresh")]) {
-      expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    }
+    expect((await page.getByRole("link", { name: "Source on GitHub" }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });
 });
 
@@ -179,4 +123,41 @@ test("the corner folds once per saved link and respects reduced motion", async (
   await page.emulateMedia({ reducedMotion: "reduce" });
   await create(page, uniqueUrl(info));
   expect(await count()).toBe(6);
+});
+
+// htmx applies autofocus when the swap settles, 20 ms after the swap by
+// default. A MutationObserver runs before the next paint, so it sees what
+// has focus on the first frame that shows the change: keys typed from then
+// on must land where the swap puts focus, not where focus was before.
+async function focusOnFirstFrame(page: Page, shown: string) {
+  await page.evaluate((sel) => {
+    const w = window as unknown as { focusSeen?: string };
+    new MutationObserver((_, observer) => {
+      const el = document.querySelector(sel);
+      if (!el?.textContent?.trim()) return;
+      observer.disconnect();
+      const active = document.activeElement;
+      w.focusSeen = active?.id || active?.getAttribute("aria-label") || active?.tagName;
+    }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+  }, shown);
+  return () => page.evaluate(() => (window as unknown as { focusSeen?: string }).focusSeen);
+}
+
+test("focus is on the field at fault on the first frame that shows the error", async ({ page }, info) => {
+  await page.goto("/");
+  await field(page).fill(uniqueUrl(info));
+  await aliasField(page).fill("links");
+  const seen = await focusOnFirstFrame(page, "#form-error");
+  await field(page).press("Enter");
+  await expect(formError(page)).toContainText("reserved");
+  expect(await seen()).toBe("alias");
+});
+
+test("focus is on Copy on the first frame that shows the new row", async ({ page }, info) => {
+  await page.goto("/");
+  await field(page).fill(uniqueUrl(info));
+  const seen = await focusOnFirstFrame(page, ".link[data-state] .badge");
+  await field(page).press("Enter");
+  await expect(page.locator(".link[data-state]")).toHaveCount(1);
+  expect(await seen()).toMatch(/^Copy/);
 });

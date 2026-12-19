@@ -1,7 +1,9 @@
 """Code rules and the random-code retry loop, with the generator injected."""
 
 import asyncio
+import sqlite3
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from harness import FakeDB
@@ -92,6 +94,19 @@ class CodeFormat(unittest.TestCase):
     def test_a_trailing_newline_does_not_match(self):
         self.assertIsNotNone(links.CODE_RE.match("demo-day"))
         self.assertIsNone(links.CODE_RE.match("demo-day\n"))
+
+
+class Counter(unittest.TestCase):
+    """The real migration and statements on sqlite3, which D1 runs."""
+
+    def test_each_get_adds_one_and_head_adds_none(self):
+        db = sqlite3.connect(":memory:")
+        db.executescript((Path(__file__).parents[2] / "migrations/0001_links.sql").read_text())
+        db.execute(links.INSERT, ("demo", "https://example.com/x")).fetchall()
+        for _ in range(2):
+            self.assertEqual(db.execute(links.REDIRECT, ("demo",)).fetchall(), [("https://example.com/x",)])
+        self.assertEqual(db.execute(links.LOOKUP, ("demo",)).fetchall(), [("https://example.com/x",)])
+        self.assertEqual(db.execute("SELECT clicks FROM links").fetchall(), [(2,)])
 
 
 if __name__ == "__main__":

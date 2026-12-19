@@ -15,7 +15,7 @@ process.on("exit", () => rmSync(copy, { recursive: true, force: true }));
 // Without handlers a Ctrl-C kills node before "exit" runs. With them, node
 // survives until the interrupted test returns, then exits below.
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => {});
-for (const dir of ["src", "tests"]) cpSync(join(ROOT, dir), join(copy, dir), { recursive: true });
+for (const dir of ["src", "tests", "migrations"]) cpSync(join(ROOT, dir), join(copy, dir), { recursive: true });
 
 // "file.test.mjs: name" is a node test; anything else is a tests/unit id.
 function run(test) {

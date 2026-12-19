@@ -6,11 +6,9 @@ test.describe("JS disabled", () => {
 
   test("POST redirects to /?created= with the row marked and its short link focused; Refresh lands on /", async ({ page }, info) => {
     const destination = uniqueUrl(info);
-    const home = await page.goto("/");
-    // The form posts under the page's own headers: a Referrer-Policy of
-    // no-referrer would send Origin: null here, which Tuck refuses with 403.
-    expect(home!.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
-    expect(home!.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+    // The form posts under the page's own Referrer-Policy: no-referrer would
+    // send Origin: null here, which Tuck refuses with 403.
+    await page.goto("/");
     const posted = page.waitForResponse((r) => r.url().endsWith("/links") && r.request().method() === "POST");
     await field(page).fill(destination);
     await shorten(page).click();

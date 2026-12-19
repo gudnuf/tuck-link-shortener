@@ -26,7 +26,9 @@ ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD"
 # Counts change on every click, one URL answers htmx and plain browsers
 # differently, and pages follow the theme cookie, so nothing may be reused.
 NO_STORE = {"cache-control": "no-store", "vary": "HX-Request"}
-RETARGET = {"hx-retarget": "#create-form", "hx-reswap": "outerHTML"}
+# settle:0ms moves focus to the field at fault in the task that shows the
+# error (see views.FORM).
+RETARGET = {"hx-retarget": "#create-form", "hx-reswap": "outerHTML settle:0ms"}
 # Seconds from a POST's start to its 201. app.ts gives up after 10 s, and a
 # create that looks failed gets resent, so the list read after the insert
 # stops in time to send the saved row alone.

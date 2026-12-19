@@ -46,6 +46,19 @@ export function uniqueUrl(info: TestInfo, base = "https://example.com"): string 
 // item" is on; Option+Tab reaches every control, as Tab does elsewhere.
 export const tabKey = (page: Page) => (page.context().browser()?.browserType().name() === "webkit" ? "Alt+Tab" : "Tab");
 
+// Resolves when every finite animation has ended. A cancelled animation
+// rejects its `finished` promise (WebKit cancels the row's on a list update),
+// which is as settled as a finished one.
+export const settled = (page: Page) =>
+  page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => {})),
+    ),
+  );
+
 export const field = (page: Page) => page.getByLabel("Long URL");
 export const shorten = (page: Page) => page.getByRole("button", { name: /^(Shorten|Shortening…)$/ });
 export const formError = (page: Page) => page.locator("#form-error");
@@ -62,6 +75,9 @@ export async function create(page: Page, destination: string, alias?: string) {
   await shorten(page).click();
   const row = rowFor(page, destination);
   await expect(row).toHaveCount(1);
+  // The fresh form swaps in out of band and can land after the row; a fill
+  // before it lands is lost with the old form.
+  await expect(field(page)).toHaveValue("");
   return row;
 }
 
