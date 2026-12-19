@@ -27,7 +27,7 @@ const hasWebkit = (() => {
 // engine or the viewport. They run on chromium-desktop and on the project that
 // differs from it in both (webkit-mobile, or chromium-360 without WebKit).
 // Layout, motion, keyboard, share and QR specs run on every project.
-const anyBrowser = /\/(a11y|errors|failure|live|recovery|theme)\.spec\.ts$/;
+const anyBrowser = /\/(a11y|errors|failure|lists|live|recovery|theme)\.spec\.ts$/;
 const second = hasWebkit ? "webkit-mobile" : "chromium-360";
 const only = (name: string) => (name === "chromium-desktop" || name === second ? {} : { testIgnore: anyBrowser });
 

@@ -69,7 +69,8 @@ aria-hidden="true" focusable="false" viewBox="0 0 24 24">\
 </div>
 </header>
 {main}<footer class="site-footer"><a class="source-link" \
-href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></footer>
+href="https://github.com/gudnuf/tuck-link-shortener" aria-label="Source on GitHub" \
+title="Source on GitHub">{github}</a></footer>
 </body>
 </html>
 """
@@ -116,11 +117,28 @@ REFRESH_ICON = icon(24, "M21 4v6h-6 M19.4 15a8 8 0 1 1-1.74-8.66L21 10", 2)
 CHEVRON_ICON = icon(16, "M6 3.5l4.5 4.5L6 12.5", 1.5)
 BACK_ICON = icon(16, "M10 3.5L5.5 8l4.5 4.5", 1.5)
 MORE_ICON = icon(16, "M3.5 6l4.5 4.5L12.5 6", 1.5)
-PLUS_ICON = icon(16, "M8 3v10 M3 8h10", 1.5)
 OPEN_ICON = icon(16, "M5 11l6-6 M6 5h5v5", 1.5)
 SAVE_ICON = icon(16, "M8 2v8 M4.5 6.5L8 10l3.5-3.5 M2.5 13.5h11", 1.5)
 IMAGE_ICON = icon(16, "M2.5 3.5h11v9h-11z M2.5 10.5l3.5-3.5 3 3 2-2 2.5 2.5", 1.5)
 PRINT_ICON = icon(16, "M4.5 6V2.5h7V6 M4.5 11.5h-2V6h11v5.5h-2 M4.5 9.5h7v4h-7z", 1.5)
+# The GitHub mark (Octicons mark-github), filled rather than stroked.
+GITHUB_MARK = h(
+    '<svg class="github-mark" aria-hidden="true" focusable="false" viewBox="0 0 16 16">'
+    '<path fill="currentColor" d="{d}"/></svg>',
+    d=(
+        "M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 "
+        "7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 "
+        "0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 "
+        "0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 "
+        "0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 "
+        ".27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 "
+        "1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 "
+        "1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38"
+        ".01.53.34.19.73.9.82 "
+        "1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A8 "
+        "8 0 0 1 0 8c0-4.42 3.58-8 8-8Z"
+    ),
+)
 
 # tuck.css lays the table out as blocks and grids, which drops table semantics
 # in some browsers (Safari), so every element states its role.
@@ -156,14 +174,18 @@ TABLE = """<table class="links-table" role="table">
 </table>
 """
 
-# Without JS the Refresh link reloads the page; app.ts updates in place instead.
-LINKS_HEAD = h(
-    '<div class="links-head">\n'
-    '<h2 id="links-title" class="links-title">Links</h2>\n'
-    '<a id="refresh" class="button" href="/" aria-label="Refresh" '
-    'title="Refresh">{icon}</a>\n</div>\n',
-    icon=REFRESH_ICON,
-)
+# Without JS the Refresh link reloads its page; app.ts updates in place
+# instead, from that page's own list. The home page lists the newest five and
+# links to the page of every link.
+LINKS_HEAD = """<div class="links-head">
+{title}{all}<a id="refresh" class="button" href="{page}" aria-label="Refresh" \
+title="Refresh">{icon}</a>
+</div>
+"""
+RECENT_TITLE = Markup('<h2 id="links-title" class="links-title">Recent links</h2>\n')
+EVERY_TITLE = Markup('<h1 id="links-title" class="links-title">All links</h1>\n')
+ALL_LINKS = h('<a class="button all-links" href="/links">All links{icon}</a>\n',
+              icon=CHEVRON_ICON)
 
 UNAVAILABLE = Markup("""<div class="unavailable">
 <p>The full list could not load. Refresh to try again.</p>
@@ -190,7 +212,6 @@ Check the address, or make a new one.</p>
 TICKET = """<main class="ticket">
 <div class="ticket-nav">
 <a id="back" class="button" href="/">{back}Links</a>
-<a class="button" href="/">{plus}Shorten another</a>
 </div>
 <div class="ticket-card">
 <div class="ticket-main">
@@ -213,7 +234,10 @@ aria-label="Open {short} in a new tab" title="Open {short} in a new tab">{open}<
 </div>
 </div>
 <div class="ticket-qr">
-<img id="qr-code" class="qr-code" src="/links/{code}/qr.svg" alt="QR code for {short}">
+<a class="qr-link" href="/links/{code}/qr.svg" \
+aria-label="Show the QR code for {short} full size">\
+<img id="qr-code" class="qr-code" src="/links/{code}/qr.svg" \
+alt="QR code for {short}"></a>
 <div class="save">
 <a id="save-image" class="button" href="/links/{code}/qr.png" \
 download="tuck-{code}.png">{save}Save image</a>
@@ -227,6 +251,11 @@ aria-label="Copy image or print" title="Copy image or print">{more}</button>
 </div>
 </div>
 </main>
+<dialog id="qr-dialog" class="qr-dialog" aria-label="QR code for {short}">
+<img class="qr-large" src="/links/{code}/qr.svg" alt="QR code for {short}">
+<p class="qr-caption">{caption}</p>
+<form method="dialog"><button class="button qr-close">Close</button></form>
+</dialog>
 <div id="announce" class="visually-hidden" role="status" aria-live="polite"></div>
 """
 # After a create, the heading takes focus and reads the badge with the link.
@@ -242,7 +271,8 @@ def page(main: Markup, cookie: str | None) -> Markup:
     found = re.search(r"(?:^|;)\s*theme=(light|dark)\s*(?:;|$)", cookie or "")
     theme = Markup(f' class="theme-{found[1]}"' if found else "")
     pressed = "true" if found and found[1] == "dark" else "false"
-    return h(PAGE, theme=theme, pressed=pressed, main=main, noscript=NOSCRIPT)
+    return h(PAGE, theme=theme, pressed=pressed, main=main, noscript=NOSCRIPT,
+             github=GITHUB_MARK)
 
 
 def form(origin: str, url: str = "", alias: str = "",
@@ -279,13 +309,17 @@ def row(origin: str, link: LinkRow) -> Markup:
 
 
 def links_section(origin: str, links: list[LinkRow], *,
-                  unavailable: bool = False) -> Markup:
+                  unavailable: bool = False, every: bool = False) -> Markup:
+    """The home page's recent links, or with `every` the page of all links."""
     state = "unavailable" if unavailable else "list" if links else "empty"
+    head = h(LINKS_HEAD, title=EVERY_TITLE if every else RECENT_TITLE,
+             all="" if every else ALL_LINKS, page="/links" if every else "/",
+             icon=REFRESH_ICON)
     return h(
         '<section id="links" class="links" data-state="{state}" '
         'aria-labelledby="links-title">\n'
         '{head}{body}</section>\n',
-        head=LINKS_HEAD,
+        head=head,
         state=state,
         body=UNAVAILABLE if unavailable else h(
             TABLE, rows=join(row(origin, link) for link in links)) if links else EMPTY,
@@ -306,6 +340,14 @@ def home(origin: str, links: list[LinkRow] | None, cookie: str | None,
     return page(main, cookie)
 
 
+def all_links(origin: str, links: list[LinkRow] | None, cookie: str | None) -> Markup:
+    main = h('<main class="workspace">\n{links}</main>\n<div id="announce" '
+             'class="visually-hidden" role="status" aria-live="polite"></div>\n',
+             links=links_section(origin, links or [], unavailable=links is None,
+                                 every=True))
+    return page(main, cookie)
+
+
 def ticket(origin: str, link: Ticket, cookie: str | None, created: bool) -> Markup:
     short = f"{origin}/{link['code']}"
     # D1 stores UTC as 2026-12-19T10:42:13.000Z; app.ts shows it in local time.
@@ -315,7 +357,8 @@ def ticket(origin: str, link: Ticket, cookie: str | None, created: bool) -> Mark
     return page(h(
         TICKET, created=focus, text=join([badge, short_text(short)]), short=short,
         url=link["url"], code=link["code"], iso=link["created_at"], when=when,
-        clicks=int(link["clicks"]), back=BACK_ICON, plus=PLUS_ICON, open=OPEN_ICON,
+        clicks=int(link["clicks"]), back=BACK_ICON, open=OPEN_ICON,
+        caption=short_text(short),
         copy=COPY_ICON, share=SHARE_ICON, save=SAVE_ICON, more=MORE_ICON,
         image=IMAGE_ICON, print=PRINT_ICON,
     ), cookie)

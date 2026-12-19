@@ -77,7 +77,9 @@ class FakeDB:
             self.rows.append(row)
             return {"id": row["id"]}
         if kind == "list":
-            return [{k: r[k] for k in ("id", "code", "url", "clicks")} for r in reversed(self.rows)]
+            newest = [{k: r[k] for k in ("id", "code", "url", "clicks")} for r in reversed(self.rows)]
+            # A bound value is the LIMIT.
+            return newest[: args[0]] if args else newest
         found = [r for r in self.rows if r["code"] == args[0]]
         if kind == "ticket":
             return {k: found[0][k] for k in ("code", "url", "clicks", "created_at")} if found else None

@@ -80,11 +80,12 @@ export async function create(page: Page, destination: string, alias?: string) {
   await expect(ticketDest(page)).toHaveText(destination);
 }
 
-// Create through the form, then go back to the list with Links; resolves
+// Create through the form, then open the page of every link (the home page
+// shows only the five newest, which other workers' links push out); resolves
 // with the new row.
 export async function createRow(page: Page, destination: string, alias?: string) {
   await create(page, destination, alias);
-  await page.locator("#back").click();
+  await page.goto("/links");
   const row = rowFor(page, destination);
   await expect(row).toHaveCount(1);
   return row;

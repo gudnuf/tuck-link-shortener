@@ -26,7 +26,8 @@ curl -i -X POST --data-urlencode "url=https://example.com/a/long/path" --data-ur
 - `GET /<code>`: 302 to the destination, and it counts one click. Do not GET it to check a link: `HEAD /<code>` returns the same 302 and `Location` without counting.
 - `GET /links/<code>`: HTML page with the short link, destination and click count. Reading it never counts.
 - `GET /links/<code>/qr.svg` and `GET /links/<code>/qr.png`: the QR code for the short link.
-- `GET /`: HTML page with the create form and every link, newest first.
+- `GET /`: HTML page with the create form and the 5 newest links.
+- `GET /links`: HTML page listing every link, newest first.
 
 ## Limits
 

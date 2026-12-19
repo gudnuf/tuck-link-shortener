@@ -77,7 +77,14 @@ test.describe("first paint", () => {
     await expect(page.locator('.mark use[href="/favicon.svg#ink"]')).toBeVisible();
     await expect(page.locator('.mark use[href="/favicon.svg#stem"]')).toBeVisible();
     await expect(page.locator('.mark use[href="/favicon.svg#corner"]')).toBeVisible();
-    expect((await page.getByRole("link", { name: "Source on GitHub" }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // The footer is the GitHub mark alone, named for screen readers.
+    const source = page.getByRole("link", { name: "Source on GitHub", exact: true });
+    await expect(source).toHaveAttribute("href", "https://github.com/gudnuf/tuck-link-shortener");
+    await expect(source).toHaveText("");
+    await expect(source.locator("svg.github-mark")).toBeVisible();
+    const box = (await source.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.width).toBeGreaterThanOrEqual(44);
   });
 });
 

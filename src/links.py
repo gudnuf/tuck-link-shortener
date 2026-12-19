@@ -27,7 +27,7 @@ ATTEMPTS = 5
 MAX_URL = 2048
 PORTS = {"http": 80, "https": 443}
 
-ALIAS_RULE = "Use 3 to 32 letters, digits or hyphens."
+ALIAS_RULE = "Use 3–32 letters, digits or hyphens."
 SAVE_FAILED = "Something went wrong saving your link. Try again."
 
 # "localhost:3000/x" parses with scheme "localhost"; a dot before the colon or
@@ -148,7 +148,7 @@ def normalize_url(raw: str, *, own_origin: str) -> str:
     # literal is always well under both.
     if len(host) > 253 or max(map(len, host.split("."))) > 63:
         raise Rejected(
-            "Use a real domain name: 63 characters or fewer between dots, 253 in all."
+            "Use a domain name of up to 253 characters, 63 between dots."
         )
 
     # Tuck's own hostname loops on any scheme or port. A loopback host loops
@@ -192,19 +192,20 @@ def parse_alias(raw: str) -> str | None:
 
 def _alias_problem(alias: str) -> str:
     """Name what is wrong with an alias CODE_RE refused, so the rule that
-    follows reads as the fix."""
+    follows reads as the fix. At most two characters are named, so the
+    message fits the form's error slot at 360px."""
     bad = list(dict.fromkeys(
-        "a space" if c.isspace() else f"a “{c}”"
+        "a space" if c.isspace() else f"“{c}”"
         for c in alias if not (c.isascii() and (c.isalnum() or c == "-"))
     ))
     if bad:
-        listed = ", ".join(bad[:-1]) + " and " + bad[-1] if len(bad) > 1 else bad[0]
-        return f"That alias has {listed}."
+        rest = "more" if len(bad) > 2 else bad[1] if len(bad) == 2 else ""
+        return f"That alias has {bad[0]}{' and ' + rest if rest else ''}."
     if len(alias) < 3:
         return "That alias is too short."
     if len(alias) > 32:
         return "That alias is too long."
-    return "That alias starts or ends with a hyphen."
+    return f"That alias {'starts' if alias.startswith('-') else 'ends'} with “-”."
 
 
 def new_code() -> str:
@@ -249,9 +250,14 @@ async def destination(db: D1Database, code: str, *, count: bool) -> str | None:
     return row["url"] if row else None
 
 
-async def all_links(db: D1Database) -> list[LinkRow]:
+async def all_links(db: D1Database, limit: int | None = None) -> list[LinkRow]:
+    """Every link newest first, or only the `limit` newest."""
     # LIST selects exactly LinkRow's columns.
-    return cast(list[LinkRow], (await db.prepare(LIST).all()).results)
+    if limit is None:
+        query = db.prepare(LIST)
+    else:
+        query = db.prepare(f"{LIST} LIMIT ?").bind(limit)
+    return cast(list[LinkRow], (await query.all()).results)
 
 
 async def ticket(db: D1Database, code: str) -> Ticket | None:

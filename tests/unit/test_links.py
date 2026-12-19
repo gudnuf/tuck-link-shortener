@@ -86,18 +86,20 @@ class Aliases(unittest.TestCase):
 
     def test_a_bad_alias_names_the_problem_then_the_rule(self):
         for raw, problem in [
-            ("my launch!", "That alias has a space and a “!”."),
-            ("a_b.c", "That alias has a “_” and a “.”."),
-            ("ok?x?y#", "That alias has a “?” and a “#”."),
+            # Each message fits two lines at 360px: at most two problems named.
+            ("my launch!", "That alias has a space and “!”."),
+            ("a_b", "That alias has “_”."),
+            ("ok?x#", "That alias has “?” and “#”."),
+            ("a_b.c!d", "That alias has “_” and more."),
             ("ab", "That alias is too short."),
             ("w" * 33, "That alias is too long."),
-            ("-launch", "That alias starts or ends with a hyphen."),
-            ("launch-", "That alias starts or ends with a hyphen."),
+            ("-launch", "That alias starts with “-”."),
+            ("launch-", "That alias ends with “-”."),
         ]:
             with self.assertRaises(links.Rejected) as caught:
                 links.parse_alias(raw)
             self.assertEqual(str(caught.exception),
-                             f"{problem} Use 3 to 32 letters, digits or hyphens.", raw)
+                             f"{problem} Use 3–32 letters, digits or hyphens.", raw)
             self.assertEqual((caught.exception.status, caught.exception.field), (422, "alias"))
 
     def test_a_reserved_alias_is_409(self):

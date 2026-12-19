@@ -264,11 +264,24 @@ a {
   font-size: var(--text-sm);
 }
 
+/* The mark alone, in a 44px target whose icon lines up with the text above. */
 .source-link {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
   min-height: 2.75rem;
+  margin-inline-start: -0.625rem;
   border-radius: 0.5rem;
+}
+
+.source-link:hover {
+  color: var(--ink);
+}
+
+.github-mark {
+  width: 1.5rem;
+  height: 1.5rem;
 }
 
 /* ---------------------------------------------------------------- buttons
@@ -498,18 +511,27 @@ html:not([data-can-copy-image]) #copy-image {
   color: var(--ink-muted);
 }
 
+/* The error has a slot of its own: the space between the form and the list,
+   two lines on a phone and one where the form is wide. Empty, it is simply
+   that space, so an error never moves the list. Every message fits it (see
+   tests/e2e/preview.spec.ts). On a phone it sits under Shorten. */
 .form-error {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
-  padding-inline: var(--inset);
+  order: 1;
+  min-height: 2lh;
+  margin-top: -0.25rem;
+  /* Under the full-width Shorten, so the message can use the width. */
+  padding-inline: 0.5rem;
   color: var(--red);
   font-size: var(--text-sm);
   font-weight: 600;
+  line-height: 1.125rem;
 }
 
 .form-error:empty {
-  display: none;
+  visibility: hidden;
 }
 
 /* A resend makes the last error stale; hidden, not removed, so nothing jumps. */
@@ -519,7 +541,7 @@ html:not([data-can-copy-image]) #copy-image {
 
 /* ---------------------------------------------------------------- list */
 .links {
-  margin-top: 1.25rem;
+  margin-top: 0;
 }
 
 .links-title,
@@ -527,6 +549,25 @@ html:not([data-can-copy-image]) #copy-image {
   font-size: var(--text-lg);
   font-weight: 700;
   letter-spacing: -0.01em;
+}
+
+/* The home page's way to every link: quiet, beside Refresh. */
+.all-links {
+  margin-inline-start: auto;
+  padding-inline: 0.75rem;
+  background: none;
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+}
+
+.all-links .icon {
+  width: 1rem;
+  height: 1rem;
+  margin-inline-start: -0.25rem;
+}
+
+.links[data-state="empty"] .all-links {
+  display: none;
 }
 
 #refresh .icon,
@@ -671,8 +712,8 @@ html:not([data-can-copy-image]) #copy-image {
 }
 
 /* ---------------------------------------------------------------- ticket
-   One card with a perforated stub: the link and its actions, then the QR
-   code. The stub sits below on a phone and beside it from 40rem. */
+   One card: the link and its actions, then the QR code, which sits below
+   on a phone and beside them from 40rem. */
 .ticket {
   display: grid;
   align-content: start;
@@ -685,7 +726,7 @@ html:not([data-can-copy-image]) #copy-image {
   padding-inline: 0.5rem 0.75rem;
 }
 
-/* Clipped, so the stub's notches cut into the card's edge. */
+/* Clipped, so nothing inside overruns the rounded corners. */
 .ticket-card {
   display: grid;
   overflow: hidden;
@@ -781,33 +822,26 @@ html:not([data-can-copy-image]) #copy-image {
   }
 }
 
-/* The stub: a dashed tear line with a notch cut at each end. */
+/* The code and Save image: under the details on a phone, beside them on a
+   wide screen. */
 .ticket-qr {
   display: grid;
   grid-template-columns: 8rem minmax(0, 1fr);
   align-items: center;
   gap: 1rem;
-  position: relative;
-  padding: 1.25rem var(--inset);
-  border-top: 2px dashed var(--rule);
+  padding: 0 var(--inset) 1.25rem;
 }
 
-.ticket-qr::before,
-.ticket-qr::after {
-  content: "";
-  position: absolute;
-  top: -0.5625rem;
-  left: -0.5rem;
-  width: 1rem;
-  height: 1rem;
-  border-radius: 50%;
-  background: var(--paper);
-  box-shadow: inset 0 0 0 1px var(--rule);
+/* Opens the code full size; the ring follows the code's rounded corners. */
+.qr-link {
+  display: block;
+  border-radius: 0.5rem;
+  cursor: zoom-in;
 }
 
-.ticket-qr::after {
-  left: auto;
-  right: -0.5rem;
+/* Focus returned after a pointer click (see app.ts). */
+.qr-link[data-quiet-focus]:focus-visible {
+  outline: none;
 }
 
 /* The code brings its own white ground, so it scans in the dark theme too. */
@@ -940,13 +974,62 @@ html:not([data-can-copy-image]) #copy-image {
   }
 }
 
-.about::backdrop {
+/* The scrim behind the About sheet and the QR code: ink-tinted on the light
+   paper, plain black on the dark one. Set per theme, because a ::backdrop
+   does not take the page's color-scheme in every engine. */
+.about::backdrop,
+.qr-dialog::backdrop {
   background: #0b123066;
+}
+
+.theme-dark .about::backdrop,
+.theme-dark .qr-dialog::backdrop {
+  background: #000000a6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.theme-light) .about::backdrop,
+  :root:not(.theme-light) .qr-dialog::backdrop {
+    background: #000000a6;
+  }
 }
 
 .about-close {
   justify-self: start;
   margin-top: 0.25rem;
+}
+
+/* ---------------------------------------------------------------- QR code
+   A native modal: the code as large as the screen allows, up to 30rem, with
+   the short URL under it and Close. */
+.qr-dialog[open] {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 1rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow);
+}
+
+.qr-large {
+  display: block;
+  width: min(100vw - 2 * var(--pad) - 2rem, 100dvh - 10rem, 30rem);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 0.5rem;
+}
+
+.qr-caption {
+  max-width: min(100vw - 2 * var(--pad) - 2rem, 30rem);
+  font: 600 var(--text-md)/1.3 var(--font-code);
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 /* ---------------------------------------------------------------- 404 */
@@ -1011,10 +1094,13 @@ html:not([data-can-copy-image]) #copy-image {
 
   .form-error {
     grid-area: 2 / 1 / 3 / 3;
+    min-height: 1lh;
+    margin-top: 0;
+    padding-inline: var(--inset);
   }
 
   .links {
-    margin-top: 2rem;
+    margin-top: 0.75rem;
   }
 
   .link {
@@ -1050,15 +1136,7 @@ html:not([data-can-copy-image]) #copy-image {
     grid-template-columns: none;
     align-content: space-between;
     justify-items: center;
-    border-top: 0;
-    border-left: 2px dashed var(--rule);
-  }
-
-  .ticket-qr::after {
-    top: auto;
-    right: auto;
-    bottom: -0.5rem;
-    left: -0.5rem;
+    padding: 1.25rem var(--inset) 1.25rem 0;
   }
 
   .about {
@@ -1120,11 +1198,5 @@ html:not([data-can-copy-image]) #copy-image {
 
   .ticket-qr {
     width: 8cm;
-    border: 0;
-  }
-
-  .ticket-qr::before,
-  .ticket-qr::after {
-    content: none;
   }
 }

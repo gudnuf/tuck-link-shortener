@@ -18,7 +18,7 @@ People mid-task who need a short link now: writing a message, presenting a slide
 
 ## Product Purpose
 
-Turn a long URL into a short link, redirect visitors with a 302, count each redirect, and list every link newest first on one page. Success: the user trusts the destination, copies the result at once, and recognizes their link and its count when they return.
+Turn a long URL into a short link, redirect visitors with a 302, count each redirect, and list every link newest first on one page (`/links`; the home page shows the five newest). Success: the user trusts the destination, copies the result at once, and recognizes their link and its count when they return.
 
 ## Positioning
 
@@ -30,8 +30,8 @@ Repeated quick use on a wide desktop and on a 360px phone, by touch, keyboard an
 
 ## Capabilities and Constraints
 
-- Create with a random six-character code or an optional lowercase alias. A create lands on the link's ticket at `/links/<code>`: the short link with Open, the destination as escaped text, code, created time, clicks, a QR code, Copy link, Share and Save image.
-- The list at `/` is one global list, newest first: each row links to its ticket and has a Copy button. No accounts.
+- Create with a random six-character code or an optional lowercase alias. A create lands on the link's ticket at `/links/<code>`: the short link with Open, the destination as escaped text, code, created time, clicks, a QR code, Copy link, Share and Save image. The QR code opens full size in a modal.
+- One global list, newest first: the five newest at `/` under "Recent links", every link at `/links`. Each row links to its ticket and has a Copy button. No accounts.
 - Every GET of a short link counts as a click; reading a ticket never does.
 - URL validation happens on the server and its messages state the rule. Unknown codes get a designed 404.
 - Works without JavaScript; htmx enhances the same routes. Share and some image actions need browser support.

@@ -8,9 +8,9 @@ import { create, expect, field, rowFor, seed, shorten, tabKey, test, uniqueUrl }
 const ring = (target: Locator, pseudo: "::after" | null = null) =>
   target.evaluate((el, pseudo) =>
     `${el === document.activeElement ? "focused" : "unfocused"} ${getComputedStyle(el, pseudo).outlineStyle}`, pseudo);
-// Save image is a download link; the others are buttons.
+// Save image and the QR code are links; the others are buttons.
 const control = (page: Page, name: string) =>
-  page.getByRole(name === "Save image" ? "link" : "button", { name, exact: true });
+  page.getByRole(/^(Save image|Show the QR)/.test(name) ? "link" : "button", { name, exact: name === "Save image" || !name.startsWith("Show") });
 const twoFrames = (page: Page) =>
   page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
@@ -42,7 +42,7 @@ test("clicking the ticket's buttons and a row's Copy shows no ring", async ({ pa
     await twoFrames(page);
     expect(await ring(button), name).toMatch(/ none$/);
   }
-  await page.goto("/");
+  await page.goto("/links");
   const copy = rowFor(page, destination).getByRole("button", { name: /^Copy / });
   await copy.click();
   await twoFrames(page);
@@ -52,7 +52,7 @@ test("clicking the ticket's buttons and a row's Copy shows no ring", async ({ pa
 test("keyboard focus rings a row, its Copy and the ticket's controls", async ({ page }, info) => {
   const destination = uniqueUrl(info);
   const code = await seed(page, destination);
-  await page.goto("/");
+  await page.goto("/links");
   const row = rowFor(page, destination);
   await page.keyboard.press(tabKey(page));
   await row.locator("a.short").focus();
@@ -64,7 +64,7 @@ test("keyboard focus rings a row, its Copy and the ticket's controls", async ({ 
 
   await page.goto(`/links/${code}`);
   await page.locator(".ticket-open").focus();
-  for (const name of ["Copy link", "Share", "Save image"]) {
+  for (const name of ["Copy link", "Share", "Show the QR code", "Save image"]) {
     await page.keyboard.press(tabKey(page));
     const button = control(page, name);
     await expect(button).toBeFocused();

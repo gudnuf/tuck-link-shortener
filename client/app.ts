@@ -173,11 +173,11 @@ if (new URLSearchParams(location.search).has("created")) history.replaceState(nu
 for (const time of document.querySelectorAll("time")) {
   time.textContent = new Date(time.dateTime).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 }
-// Links goes back when the list was the previous page, so the browser keeps
-// its scroll; otherwise it is a plain link to /.
+// Links goes back when a list (the home page or all links) was the previous
+// page, so the browser keeps its scroll; otherwise it is a plain link to /.
 $("#back")?.addEventListener("click", (e) => {
   const from = document.referrer ? new URL(document.referrer) : null;
-  if (from?.origin !== location.origin || from.pathname !== "/") return;
+  if (from?.origin !== location.origin || !["/", "/links"].includes(from.pathname)) return;
   e.preventDefault();
   history.back();
 });
@@ -208,6 +208,37 @@ if (save) {
   });
 }
 
+// The QR code links to the full-size SVG; with JS it opens in a modal
+// instead. showModal keeps focus inside and closes on Esc; closing returns
+// focus to the link. WebKit does not focus a clicked link, so close focuses
+// it. A click on the backdrop targets the dialog itself, as does one on its
+// padding, so the point decides.
+const qr = document.querySelector<HTMLDialogElement>("#qr-dialog");
+const qrLink = $(".qr-link");
+let pointer = false;
+if (qr && qrLink) {
+  qrLink.addEventListener("click", (e) => {
+    e.preventDefault();
+    // A pointer click has a detail (the click count); Enter on the link has none.
+    pointer = e.detail > 0;
+    qr.showModal();
+  });
+  // After Enter the dialog returns focus to the link with a ring. After a
+  // pointer click it returns it without one: some engines (WebKit on Linux)
+  // ring it anyway, so data-quiet-focus hides that ring until focus moves on.
+  qr.addEventListener("close", () => {
+    if (!pointer) return;
+    qrLink.setAttribute("data-quiet-focus", "");
+    qrLink.addEventListener("blur", () => qrLink.removeAttribute("data-quiet-focus"), { once: true });
+    qrLink.focus({ focusVisible: false });
+  });
+  qr.addEventListener("click", (e) => {
+    const box = qr.getBoundingClientRect();
+    const inside = e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
+    if (e.target === qr && !inside) qr.close();
+  });
+}
+
 // One update for the Refresh button, the 15 s poll and returning to the tab.
 // Counts change in place without motion (PLAN.md §3) and missing rows are
 // inserted where the server lists them, so focus, scroll and selection stay
@@ -229,7 +260,9 @@ const update = async (auto = false): Promise<number | null | undefined> => {
   const mine = ++generation;
   outstanding++;
   try {
-    const res = await fetch("/links", { headers: { "HX-Request": "true" }, signal: AbortSignal.timeout(2 * POLL) });
+    // Each page updates from its own list: the home page's five, or all links.
+    const from = document.querySelector<HTMLAnchorElement>("#refresh")?.href ?? "/";
+    const res = await fetch(from, { headers: { "HX-Request": "true" }, signal: AbortSignal.timeout(2 * POLL) });
     const page = res.ok ? new DOMParser().parseFromString(await res.text(), "text/html") : null;
     const fresh = page && $("#links", page);
     if (mine !== generation) return undefined;
@@ -259,6 +292,11 @@ const update = async (auto = false): Promise<number | null | undefined> => {
         }
         prev = have ?? row;
       }
+      // On the home page a new link pushes the oldest past the five shown. A
+      // row holding focus stays until a later update, so focus is not lost.
+      const keep = new Set(rows.map((row) => row.id));
+      for (const old of body.querySelectorAll<HTMLElement>(".link"))
+        if (!keep.has(old.id) && !old.contains(document.activeElement)) old.remove();
     }
     list.dataset.state = fresh.dataset.state;
     return added;
@@ -275,7 +313,7 @@ if ($("#links")) {
   setInterval(updateIfVisible, POLL);
   document.addEventListener("visibilitychange", updateIfVisible);
   addEventListener("pageshow", (e) => e.persisted && updateIfVisible());
-  // Refresh is a link to / so it reloads without JS; with JS it updates in
+  // Refresh is a link to its own page so it reloads without JS; with JS it updates in
   // place. Only a press that fetched is announced: poll ticks stay quiet.
   // The arrow turns once to show the press registered, unless motion is reduced.
   document.addEventListener("click", async (e) => {

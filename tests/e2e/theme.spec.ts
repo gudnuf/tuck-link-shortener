@@ -52,3 +52,43 @@ test.describe("system prefers dark", () => {
     await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
   });
 });
+
+// The scrim behind About is plain black in dark, by system or by choice: a
+// navy one turns the green-black paper purple. getComputedStyle does not
+// report ::backdrop in every engine, so this reads a pixel of the page.
+const scrim = async (page: Page) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "About" }).click();
+  await expect(page.locator("#about")).toBeVisible();
+  const png = await page.screenshot({ clip: { x: 2, y: 2, width: 1, height: 1 } });
+  // Decoded in a blank page: Tuck's CSP refuses data: images.
+  const blank = await page.context().newPage();
+  const rgb = await blank.evaluate(async (src) => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+  }, `data:image/png;base64,${png.toString("base64")}`);
+  await blank.close();
+  return rgb;
+};
+
+test.describe("dark scrim", () => {
+  // WebKit logs this CSP refusal for the styles it injects to take a
+  // screenshot; the page itself adds none.
+  test.use({ colorScheme: "dark", allowedConsoleErrors: /^Refused to apply a stylesheet\b/ });
+
+  test("by system or by choice, About's backdrop keeps the paper's green, not blue", async ({ page, context, baseURL }) => {
+    await page.goto("/");
+    const [, g1, b1] = await scrim(page);
+    expect(b1, "blue no stronger than green").toBeLessThanOrEqual(g1);
+    await context.addCookies([{ name: "theme", value: "dark", url: baseURL! }]);
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.reload();
+    await expect(html(page)).toHaveClass("theme-dark");
+    const [, g2, b2] = await scrim(page);
+    expect(b2, "blue no stronger than green").toBeLessThanOrEqual(g2);
+  });
+});
