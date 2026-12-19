@@ -75,6 +75,9 @@ export async function create(page: Page, destination: string, alias?: string) {
   await shorten(page).click();
   const row = rowFor(page, destination);
   await expect(row).toHaveCount(1);
+  // The fresh form swaps in out of band and can land after the row; a fill
+  // before it lands is lost with the old form.
+  await expect(field(page)).toHaveValue("");
   return row;
 }
 

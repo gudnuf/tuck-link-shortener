@@ -68,12 +68,14 @@ test("Refresh on the empty state adds the first row and keeps focus", async ({ p
   await expect(page.locator("#refresh")).toBeFocused();
 });
 
-test("a link created elsewhere appears at the top within one tick, without reordering", async ({ page, browser }, info) => {
+test("a link created elsewhere appears at the top within one tick; order and focus in the form stay", async ({ page, browser }, info) => {
   await page.clock.install();
   await seed(page, info);
   await seed(page, info);
   await page.goto(`${tuck.origin}/`);
   const before = await rowIds(page);
+  await field(page).fill("https://example.com/half-typed");
+  await field(page).focus();
   const other = await elsewhere(browser, info);
   const destination = uniqueUrl(info);
   await other.create(destination);
@@ -85,6 +87,8 @@ test("a link created elsewhere appears at the top within one tick, without reord
   expect(after.slice(1)).toEqual(before);
   expect(after[0]).not.toBe(before[0]);
   await expect(page.locator("#announce")).not.toHaveText(/new link|List updated/);
+  await expect(field(page)).toBeFocused();
+  await expect(field(page)).toHaveValue("https://example.com/half-typed");
 });
 
 test("a count bumped elsewhere updates in place; focus and scroll stay put", async ({ page, browser }, info) => {
@@ -109,22 +113,6 @@ test("a count bumped elsewhere updates in place; focus and scroll stay put", asy
   await expect(row.locator("[data-count]")).toHaveText("2");
   expect(await focused!.evaluate((el) => el.isConnected && el === document.activeElement)).toBe(true);
   expect(await page.evaluate(() => scrollY)).toBe(scroll);
-});
-
-test("focus in the form stays across a tick", async ({ page, browser }, info) => {
-  await page.clock.install();
-  await page.goto(`${tuck.origin}/`);
-  await field(page).fill("https://example.com/half-typed");
-  await field(page).focus();
-  const other = await elsewhere(browser, info);
-  const destination = uniqueUrl(info);
-  await other.create(destination);
-  await other.close();
-
-  await page.clock.fastForward(TICK);
-  await expect(rowFor(page, destination)).toHaveCount(1);
-  await expect(field(page)).toBeFocused();
-  await expect(field(page)).toHaveValue("https://example.com/half-typed");
 });
 
 test("no request goes out while the page is hidden; polling resumes when visible", async ({ page }) => {

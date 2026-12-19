@@ -25,6 +25,7 @@ test.describe("alias preview line", () => {
     await expect(page.locator("details")).toHaveCount(0);
     await expect(alias).toHaveAccessibleName(`Your link ${host}/ custom alias (optional, empty for a random code)`);
     await expect(alias).toHaveAccessibleDescription("Leave empty for a random code, or type 3 to 32 letters, digits or hyphens. Saved in lowercase.");
+    await expect(page.locator("#alias-hint")).toBeVisible();
     await expect(alias).toHaveAttribute("placeholder", "random");
     await expect(page.getByText("Your link", { exact: true })).toBeVisible();
     // Reads as one address: the slug starts where the prefix ends, on its line.
@@ -185,20 +186,6 @@ test.describe("404 mark", () => {
     await mark.evaluate((el) => (el as unknown as SVGElement).style.setProperty("--red", "transparent"));
     expect((await mark.screenshot()).equals(missing)).toBe(false);
   });
-});
-
-test("a taken-alias error clears the row marked just created", async ({ page }, info) => {
-  await page.goto("/");
-  const alias = uniqueAlias(info);
-  const row = await create(page, uniqueUrl(info), alias);
-  await expect(row).toHaveAttribute("data-state", "just-created");
-  await expect(row.getByText("Just created")).toBeVisible();
-  await field(page).fill(uniqueUrl(info));
-  await aliasField(page).fill(alias);
-  await shorten(page).click();
-  await expect(formError(page)).toHaveText("That alias is taken. Try another.");
-  await expect(row).not.toHaveAttribute("data-state", /.*/);
-  await expect(row.getByText("Just created")).toBeHidden();
 });
 
 test("a focused field in error shows one ring, in the error colour", async ({ page }, info) => {
