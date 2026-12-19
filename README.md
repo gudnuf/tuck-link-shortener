@@ -6,6 +6,8 @@ Working time: _(pending: final timing, confirmed by the human author)_. Demo vid
 
 ## Run it
 
+No Nix yet? The [Determinate Nix Installer](https://github.com/DeterminateSystems/nix-installer) installs it with flakes enabled.
+
 ```sh
 nix run github:gudnuf/tuck-link-shortener   # with Nix
 ./dev                                       # without Nix: needs uv and Node 22+
