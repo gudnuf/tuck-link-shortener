@@ -1,29 +1,34 @@
-"""Paid-mode checkout routes (PLAN.md §9), reachable only when paid mode is on.
+"""Paid mode (PLAN.md §9): alias checkout routes and the wallet configuration.
 
-GET /checkout/<capability> shows the order and reconciles an uncertain one;
-POST takes a Cashu token. The capability is the only key to the order, and
-D1 stores only its hash. The markup is deliberately bare and adds no names to
-the UI contract: web checkout is designed in P3.
+With PAID_MODE=on, POST /links with an alias reserves an order and redirects
+to /checkout/<capability>; GET there shows the order and reconciles an
+uncertain one, POST takes a Cashu token. The capability is the only key to
+the order and D1 stores only its hash. The markup is deliberately bare and
+adds no names to the UI contract: web checkout is designed in P3.
 """
 
 from __future__ import annotations
 
 import re
-import secrets
 import time
 from typing import Any
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
+
+from workers import Response
 
 import orders
 import views
 from links import Rejected
 from markup import Markup, h
+from wallet_client import WalletClient
 
 PREFIX = "/checkout/"
+CAPABILITY = re.compile(r"[A-Za-z0-9_-]{43}")  # secrets.token_urlsafe(32)
 # The capability is a bearer value in the path (never a query string): keep it
-# out of Referer headers, shared caches and search indexes. html() adds no-store.
-HEADERS = {"referrer-policy": "no-referrer", "x-robots-tag": "noindex"}
-REQUESTER = re.compile(r"(?:^|;)\s*tuck_requester=([A-Za-z0-9_-]{22})\s*(?:;|$)")
+# out of shared caches, Referer headers and search indexes.
+HEADERS = {"cache-control": "no-store", "referrer-policy": "no-referrer",
+           "x-robots-tag": "noindex"}  # fmt: skip
+HTML = {"content-type": "text/html; charset=utf-8", **HEADERS}
 
 PAGE = """<main>
 <h1>Pay for {short}</h1>
@@ -57,22 +62,31 @@ MESSAGES = {
 }  # fmt: skip
 
 
+def wallet(env: Any) -> WalletClient | None:
+    """The wallet client when PAID_MODE is "on"; None keeps Phase 1 behavior."""
+    if getattr(env, "PAID_MODE", "off") != "on":
+        return None
+    url, secret = getattr(env, "WALLET_URL", ""), getattr(env, "WALLET_SECRET", "")
+    return WalletClient(url, secret)
+
+
 def now() -> int:
     return int(time.time())
 
 
-def requester(cookie: str | None, origin: str) -> tuple[str, dict[str, str]]:
-    """The web requester id from its cookie, or a new one and its Set-Cookie.
+async def start(request: Any, db: Any, alias: str, url: str,
+                is_htmx: bool) -> Response:
+    """Reserve `alias` and send the browser to its checkout; raises `Rejected`.
 
-    It keys "one open reservation" and the rate limit; D1 stores its hash.
-    A random id instead of the IP keeps addresses out of storage."""
-    found = REQUESTER.search(cookie or "")
-    if found:
-        return found[1], {}
-    value = secrets.token_urlsafe(16)
-    secure = "; Secure" if origin.startswith("https:") else ""
-    return value, {"set-cookie": f"tuck_requester={value}; Path=/; Max-Age=86400; "
-                                 f"HttpOnly; SameSite=Lax{secure}"}  # fmt: skip
+    The web requester is the client IP that Cloudflare's edge sets in
+    cf-connecting-ip ("local" without one); the bot passes "npub:<hex>"."""
+    who = request.headers.get("cf-connecting-ip") or "local"
+    _, capability = await orders.reserve(db, alias, url, who, now())
+    if is_htmx:
+        return Response("", status=200, headers={"hx-redirect": PREFIX + capability,
+                                                 **HEADERS})  # fmt: skip
+    return Response("", status=303, headers={"location": PREFIX + capability,
+                                             **HEADERS})  # fmt: skip
 
 
 def page(origin: str, capability: str, order: dict[str, Any], state: str,
@@ -92,15 +106,31 @@ def page(origin: str, capability: str, order: dict[str, Any], state: str,
     return views.page(main, cookie)
 
 
-async def handle(request: Any, db: Any, wallet: orders.Wallet, origin: str,
-                 capability: str, cookie: str | None) -> tuple[Markup, int]:
-    """Return the checkout page and its status for GET or POST."""
-    await orders.sweep(db, now())
-    order = await orders.by_capability(db, capability)
+async def route(request: Any, db: Any, wallet: orders.Wallet, origin: str,
+                cookie: str | None, cross_site: bool) -> Response:
+    """Answer any request under /checkout/."""
+    method = request.method.upper()
+    plain = {"content-type": "text/plain; charset=utf-8", **HEADERS}
+    if method not in ("GET", "POST"):
+        return Response("Method not allowed\n", status=405,
+                        headers={"allow": "GET, POST", **plain})  # fmt: skip
+    if method == "POST" and cross_site:
+        return Response("Cross-site request refused\n", status=403, headers=plain)
+    capability = urlsplit(request.url).path.removeprefix(PREFIX)
+    body, status = await _answer(request, db, wallet, origin, capability, cookie)
+    return Response(body, status=status, headers=HTML)
+
+
+async def _answer(request: Any, db: Any, wallet: orders.Wallet, origin: str,
+                  capability: str, cookie: str | None) -> tuple[Markup, int]:
+    order = None
+    if CAPABILITY.fullmatch(capability):
+        await orders.sweep(db, now())
+        order = await orders.by_capability(db, capability)
     if order is None:
         return views.page(views.NOT_FOUND, cookie), 404
     if request.method.upper() != "POST":
-        state = await orders.reconcile(db, wallet, order)
+        state = await orders.reconcile(db, wallet, order, now())
         return page(origin, capability, await orders.by_id(db, order["id"]), state,
                     cookie), 200  # fmt: skip
     token = parse_qs(await request.text()).get("token", [""])[0].strip()

@@ -20,6 +20,10 @@ PRICE_SAT = 10
 TTL_S = 600
 RATE_WINDOW_S = 3600
 RATE_LIMIT = 5
+WALLET_TIMEOUT_S = 15
+# A settle sent when the order moved to paying may still reach the wallet
+# until its timeout passes, so "unknown_order" is trusted only after twice that.
+UNKNOWN_GRACE_S = 2 * WALLET_TIMEOUT_S
 # RFC 4648 base32, lowercased: the contract's order id is ord_[0-9a-z]{26}.
 BASE32 = "abcdefghijklmnopqrstuvwxyz234567"
 
@@ -60,10 +64,12 @@ RELEASE = """DELETE FROM links WHERE status = 'reserved' AND NOT EXISTS
   (SELECT 1 FROM orders WHERE alias = links.code
    AND state IN ('reserved', 'paying', 'uncertain', 'paid'))"""
 
-START = """UPDATE orders SET state = 'paying', failure = NULL
-WHERE id = ? AND state = 'reserved' AND expires_at > ? RETURNING id"""
+START = """UPDATE orders SET state = 'paying', failure = NULL, paying_at = ?2
+WHERE id = ?1 AND state = 'reserved' AND expires_at > ?2 RETURNING id"""
 REFUSE = """UPDATE orders SET state = 'reserved', failure = ?3
 WHERE id = ?1 AND state = ?2 RETURNING id"""
+FORGOTTEN = """UPDATE orders SET state = 'reserved', failure = 'unknown_order'
+WHERE id = ? AND state = 'uncertain' AND paying_at < ? RETURNING id"""
 UNCERTAIN = """UPDATE orders SET state = 'uncertain'
 WHERE id = ? AND state = 'paying' RETURNING id"""
 SETTLE = """UPDATE orders SET state = 'paid', received_sat = ?3, fee_sat = ?4,
@@ -133,7 +139,7 @@ async def activate(db: Any, order_id: str) -> bool:
 
 
 async def _apply(db: Any, order: dict[str, Any], current: str,
-                 result: dict[str, Any] | None) -> str:
+                 result: dict[str, Any] | None, now: int) -> str:
     """Move `order` out of `current` (paying or uncertain) per the wallet."""
     order_id = order["id"]
     result = result or {}
@@ -149,9 +155,9 @@ async def _apply(db: Any, order: dict[str, Any], current: str,
         # The wallet guarantees the payer's token was not spent.
         await _first(db, REFUSE, order_id, current, result["code"])
     elif current == "uncertain" and result.get("code") == "unknown_order":
-        # The wallet records an order before it contacts the mint, so no
-        # record means no swap was attempted.
-        await _first(db, REFUSE, order_id, current, "unknown_order")
+        # The wallet records an order before it contacts the mint, so once no
+        # settle can still arrive, no record means no swap was attempted.
+        await _first(db, FORGOTTEN, order_id, now - UNKNOWN_GRACE_S)
     elif current == "paying":
         await _first(db, UNCERTAIN, order_id)
     return await _state(db, order_id)
@@ -173,14 +179,15 @@ async def pay(db: Any, wallet: Wallet, order: dict[str, Any], token: str,
     await sweep(db, now)
     if not await start_paying(db, order["id"], now):
         return await _state(db, order["id"])
-    return await _apply(db, order, "paying", await wallet.settle(request))
+    return await _apply(db, order, "paying", await wallet.settle(request), now)
 
 
-async def reconcile(db: Any, wallet: Wallet, order: dict[str, Any]) -> str:
+async def reconcile(db: Any, wallet: Wallet, order: dict[str, Any], now: int) -> str:
     """Finish a `paid` order, or ask the wallet about an `uncertain` one."""
     state = await _state(db, order["id"])
     if state == "paid":
         await activate(db, order["id"])
     elif state == "uncertain":
-        return await _apply(db, order, "uncertain", await wallet.order(order["id"]))
+        result = await wallet.order(order["id"])
+        return await _apply(db, order, "uncertain", result, now)
     return await _state(db, order["id"])
