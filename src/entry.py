@@ -22,11 +22,23 @@ ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD"
 # differently, and pages follow the theme cookie, so nothing may be reused.
 NO_STORE = {"cache-control": "no-store", "vary": "HX-Request"}
 RETARGET = {"hx-retarget": "#create-form", "hx-reswap": "outerHTML"}
+# Scripts come only from Tuck. The one inline <style> (hiding Copy without JS)
+# is allowed by its hash; style attributes carry only per-row
+# view-transition-name values. no-referrer would also make browsers send
+# `Origin: null` on same-origin POSTs, which cross_site() refuses.
+SECURITY = {
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "content-security-policy": "default-src 'self'; "
+    f"style-src 'self' '{views.NOSCRIPT_HASH}'; style-src-attr 'unsafe-inline'; "
+    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+}
 
 
 def html(body: str, status: int = 200, extra: dict[str, str] | None = None,
          *, head: bool = False) -> Response:
-    headers = {"content-type": "text/html; charset=utf-8", **NO_STORE, **(extra or {})}
+    headers = {"content-type": "text/html; charset=utf-8", **NO_STORE, **SECURITY,
+               **(extra or {})}
     return Response("" if head else body, status=status, headers=headers)
 
 
@@ -35,7 +47,8 @@ def redirect(url: str, status: int) -> Response:
 
 
 def plain(body: str, status: int, extra: dict[str, str] | None = None) -> Response:
-    headers = {"content-type": "text/plain; charset=utf-8", **(extra or {})}
+    headers = {"content-type": "text/plain; charset=utf-8",
+               "x-content-type-options": "nosniff", **(extra or {})}
     return Response(body, status=status, headers=headers)
 
 

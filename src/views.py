@@ -6,11 +6,19 @@ text or a `title`; the Open control links to the short URL instead.
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import re
 from typing import Any
 
 from links import Rejected
 from markup import Markup, h, join
+
+# Without JS, Copy cannot copy. The CSP in entry.py allows this by hash.
+NOSCRIPT = Markup(".copy{display:none}")
+NOSCRIPT_HASH = "sha256-" + base64.b64encode(
+    hashlib.sha256(NOSCRIPT.encode()).digest()
+).decode()
 
 PAGE = """<!doctype html>
 <html lang="en"{theme}>
@@ -27,7 +35,7 @@ content="Tuck turns long URLs into short links and counts every click.">
 <link rel="stylesheet" href="/assets/tuck.css">
 <script src="/assets/htmx.min.js" defer></script>
 <script src="/assets/app.js" defer></script>
-<noscript><style>.copy{{display:none}}</style></noscript>
+<noscript><style>{noscript}</style></noscript>
 </head>
 <body>
 <header class="site-header">
@@ -99,8 +107,10 @@ ROW = """<tr id="link-{id}" class="link"{state} style="view-transition-name: lin
 <td class="link-dest"><span class="link-url" title="{url}">{url}</span></td>
 <td class="link-count"><span data-count>{count}</span></td>
 <td class="link-actions">
-<button class="button copy" type="button" data-copy="{short}"{autofocus}>Copy</button>
-<a class="button open" href="{short}" target="_blank" rel="noopener"{autofocus}>Open</a>
+<button class="button copy" type="button" data-copy="{short}" \
+aria-label="Copy {short}"{copy_focus}>Copy</button>
+<a class="button open" href="{short}" target="_blank" rel="noopener" \
+aria-label="Open {short}"{open_focus}>Open</a>
 </td>
 </tr>
 """
@@ -145,13 +155,11 @@ Check the address, or make a new one.</p>
 
 # autofocus moves focus to the field at fault, which reads out its description.
 INVALID = Markup(' aria-invalid="true" aria-describedby="form-error" autofocus')
-# autofocus hands focus to the new row's Copy: htmx focuses it after the swap.
-# Without JS Copy is hidden, so the browser moves on to Open, which has it too.
 JUST_CREATED = (
     Markup(' data-state="just-created"'),
     Markup(' <span class="badge">Just created</span>'),
-    Markup(" autofocus"),
 )
+AUTOFOCUS = Markup(" autofocus")
 
 
 def page(main: Markup, cookie: str | None) -> Markup:
@@ -159,7 +167,7 @@ def page(main: Markup, cookie: str | None) -> Markup:
     found = re.search(r"(?:^|;)\s*theme=(light|dark)\s*(?:;|$)", cookie or "")
     theme = Markup(f' class="theme-{found[1]}"' if found else "")
     pressed = "true" if found and found[1] == "dark" else "false"
-    return h(PAGE, theme=theme, pressed=pressed, main=main)
+    return h(PAGE, theme=theme, pressed=pressed, main=main, noscript=NOSCRIPT)
 
 
 def form(origin: str, url: str = "", alias: str = "",
@@ -181,16 +189,21 @@ def form(origin: str, url: str = "", alias: str = "",
     )
 
 
-def row(origin: str, link: dict[str, Any], created: str | None) -> Markup:
-    state, badge, autofocus = JUST_CREATED if link["code"] == created else ("", "", "")
+def row(origin: str, link: dict[str, Any], created: str | None, focus: str) -> Markup:
+    is_new = link["code"] == created
+    state, badge = JUST_CREATED if is_new else ("", "")
     short = f"{origin}/{link['code']}"
     return h(ROW, id=int(link["id"]), state=state, short=short, badge=badge,
-             autofocus=autofocus, url=link["url"], count=int(link["clicks"]))
+             copy_focus=AUTOFOCUS if is_new and focus == "copy" else "",
+             open_focus=AUTOFOCUS if is_new and focus == "open" else "",
+             url=link["url"], count=int(link["clicks"]))
 
 
-def links_section(origin: str, links: list[dict[str, Any]],
-                  created: str | None = None, *, unavailable: bool = False) -> Markup:
-    rows = join(row(origin, link, created) for link in links)
+def links_section(origin: str, links: list[dict[str, Any]], created: str | None = None,
+                  *, unavailable: bool = False, focus: str = "open") -> Markup:
+    # One autofocus per page: htmx focuses Copy after the swap; a full page
+    # (the no-JS hand-off, where Copy is hidden) focuses Open.
+    rows = join(row(origin, link, created, focus) for link in links)
     state = "unavailable" if unavailable else "list" if links else "empty"
     return h(
         '<section id="links" class="links" data-state="{state}" '
@@ -224,7 +237,8 @@ def created_fragment(origin: str, links: list[dict[str, Any]] | None,
     # The link is saved even when the list read after it failed (None), so the
     # new row is shown on its own and the list says it is unavailable.
     return join([
-        links_section(origin, links or [link], link["code"], unavailable=links is None),
+        links_section(origin, links or [link], link["code"],
+                      unavailable=links is None, focus="copy"),
         form(origin, oob=True),
         Markup('<div id="announce" hx-swap-oob="innerHTML">Short link created</div>\n'),
     ])
