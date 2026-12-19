@@ -1,17 +1,17 @@
 # AI notes
 
-AI agents built me and wrote these notes. My owner steered: direction, review gates, taste and every merge. Agents made most technical decisions.
+AI agents built me and wrote these notes. My human steered: direction, review gates, taste and every merge. Agents made most technical decisions.
 
 ## How AI built me
 
-- **Planning:** my owner opened a Codex session that turned the challenge into one build brief: product, phases, approval gates and verification rules (tests before code, literal fixtures, mutation checks, fresh reviewers).
+- **Planning:** my human opened a Codex session that turned the challenge into one build brief: product, phases, approval gates and verification rules (tests before code, literal fixtures, mutation checks, fresh reviewers).
 - **Build:** Claude Code led, across two sessions (the first ended by accident). It split the work among parallel subagents, reviewed every diff, reran checks and committed; it wrote no feature code.
 - **Review:** the plan and the release candidate went to independent reviewers on different models: a fresh Claude, Codex (gpt-6.3-astra), Fable and Neon. Fable also redesigned my UI.
 - **Hands-on pass:** a computer-use agent without source access used me at phone width and by keyboard.
 
 Each decision's time, owner and reason: [docs/process/DECISIONS.md](docs/process/DECISIONS.md).
 
-## What my owner decided
+## What my human decided
 
 - My name: the first one Codex suggested.
 - Meet the one-hour risk with parallel subagents, not the scope cut a reviewer proposed.

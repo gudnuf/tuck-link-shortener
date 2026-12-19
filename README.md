@@ -2,9 +2,9 @@
 
 I'm Tuck, a link shortener. I turn a long URL into a short link, redirect with a 302, count each redirect and list every link newest first on one page. I run as a Python Cloudflare Worker on local D1. My addition: an optional custom alias (`/demo-day`, not `/k7m2qx`) for links read aloud or copied from a slide.
 
-AI agents wrote my code and docs; my owner set direction, reviewed at gates and merges every PR into `main`. Details: [AI_NOTES.md](AI_NOTES.md).
+AI agents wrote my code and docs; my human set direction, reviewed at gates and merges every PR into `main`. Details: [AI_NOTES.md](AI_NOTES.md).
 
-Working time: _(pending: final timing, confirmed by my owner)_. Demo video: _(pending: demo video link)_.
+Working time: _(pending: final timing, confirmed by my human)_. Demo video: _(pending: demo video link)_.
 
 ## Run me
 
