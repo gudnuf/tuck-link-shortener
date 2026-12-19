@@ -31,7 +31,7 @@ tests/fixtures/validation.json  # PLAN.md §4 validation table as literal rows
 tests/unit/               # CPython unit tests: in-memory D1, stubbed js/workers
 tests/integration/  tests/e2e/  # real Worker over HTTP; Playwright
 public/_headers           # nosniff for static assets
-PLAN.md  PRODUCT.md  README.md  docs/
+PLAN.md  README.md  docs/
 ```
 
 ## Stack
