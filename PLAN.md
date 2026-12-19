@@ -11,7 +11,7 @@ Tuck turns a long URL into a short link, redirects visitors, counts each redirec
 
 | Decision | Choice | Why |
 |---|---|---|
-| Runtime | Python Worker via `pywrangler`, local D1 binding `DB` | The challenge prefers Python. A probe ran the critical D1 path end to end (§11). |
+| Runtime | Python Worker via `pywrangler`, local D1 binding `DB` | The challenge prefers Python. A probe ran the critical D1 path end to end (§10). |
 | Rendering | Standard-library Python functions plus a small escape-by-default helper, `markup.py` | No template engine. The one Python runtime dependency is `segno`, which draws the QR code (README, Decisions). Every interpolation is escaped and every attribute is quoted. |
 | Interactivity | htmx 2.0.11, vendored and served locally | Progressive enhancement of the same routes. No CDN and no SPA. |
 | Client code | Real TypeScript in `client/app.ts`, strict `tsc --noEmit` (`npm run typecheck`), bundled by pinned esbuild to `public/assets/app.js` (`npm run build`) | Decided at Gate 1. esbuild over Vite: one build command, no second dev server competing with Wrangler. The build output is git-ignored and produced by the bootstrap, so it cannot drift. |
@@ -176,7 +176,7 @@ Every 422 inserts no row and preserves the input. The format rule (`CODE_RE`) an
 - **Writable source cache (Nix).** The store source is copied to a temporary directory, made writable with `chmod -R u+rwX`, then atomically renamed to `${XDG_CACHE_HOME:-~/.cache}/tuck/src-<source-hash>`. An interrupted copy is never mistaken for a complete one. A lockfile-hash stamp skips `uv sync` and `npm ci` when nothing changed.
 - **State.** Data lives at `${XDG_STATE_HOME:-~/.local/state}/tuck`, outside both the source cache and the store. `TUCK_STATE` overrides it and is normalized to an absolute path before any `cd`. Upgrading the source keeps the data.
 - **Shutdown.** Ctrl-C or SIGTERM stops the whole process group. No `workerd` is left orphaned, and the next start reuses the same state.
-- **Timing.** Superseded by the docs trim: the README reports no start timings. A warm dev start took about 7 s in the probe (§11); cold starts are unmeasured.
+- **Timing.** Superseded by the docs trim: the README reports no start timings. A warm dev start took about 7 s in the probe (§10); cold starts are unmeasured.
 - **Not required in Phase 1:** Docker, Rust, CDK, a wallet, a relay, a mint or cloud credentials. The local app needs no deploy. A review-only preview, `tuck-preview`, is deployed by hand with `--env preview` (`[env.preview]` in `wrangler.toml`, its own D1).
 
 ## 6. Execution model: parallel lanes
@@ -209,6 +209,8 @@ After the lanes: a hands-on computer-use agent in a clean session, the Impeccabl
 Human review waits and reviewer queue time are logged separately. Any overrun is reported with actual times.
 
 ## 8. Phase 1 milestones and acceptance
+
+The checkboxes in this plan are the Gate 1 acceptance criteria, left as approved; results are in the [README](README.md#test-it).
 
 | # | Observable result | Check |
 |---|---|---|
@@ -287,86 +289,11 @@ Human review waits and reviewer queue time are logged separately. Any overrun is
 - [ ] The lead gives the human a one-page walkthrough of the four most-asked areas: the redirect statement, `normalize_url`, the in-place error swap, and the bootstrap.
 - [ ] AI_NOTES.md is written. The 90-second demo script follows the challenge's order. The demo is rehearsed once on the final SHA with a fresh `TUCK_STATE` and a warm cache. The bootstrap fails fast with a clear message if the port is taken. The app is left running at `http://localhost:8787`.
 
-## 9. Phase 2: Nostr and Cashu (only after the human's "Start Phase 2" cue)
+## 9. Phase 2
 
-**Status:** not in the Phase 1 submission and not on `main`. The work is in PR #4 into `dev`, open, with blockers from its review still to fix. The spec below is as approved; nothing in it is verified on `main`.
+Phase 2 (paid custom aliases with Cashu test sats, and a Nostr bot) is not on `main`. Its spec, review log and code live on the `phase-2/nostr-cashu` branch, in PR #4 into `dev`.
 
-**Goal.** In an optional paid mode, a **new** custom alias costs 10 test sats, paid with Testnut tokens in the `sat` unit, from the web or from the Nostr bot. Direct POST cannot bypass payment. Random links stay free, existing aliases are preserved, and the default local mode needs no external system. Phase 2 uses branch `phase-2/nostr-cashu` and its own time budget.
-
-**Architecture**
-- `wallet/` is a small private Rust service (axum, `cdk`, `cdk-sqlite`) on localhost. The CDK Python wheels are native and are not assumed to work in Pyodide.
-- The Worker calls the wallet through a narrow authenticated internal interface (a shared-secret header). There is no public wallet endpoint.
-- **Contract.** One versioned JSON Schema generates Python TypedDicts and Rust Serde types with a pinned, dev-only generator, chosen after checking tool support. It defines amounts as integer sats with bounds, stable error codes, pending/settled/failed states, and optional versus nullable fields. `npm run contract:gen` regenerates; `npm run contract:check` fails on drift. Shared valid and invalid fixtures, including a round trip, run in both languages.
-- **Identity.** One test-only BIP39 root is supplied at runtime. It seeds CDK through CDK's seed API and derives a separate Nostr key through NIP-06 (`m/44'/1237'/0'/0/0`) using a maintained library. No raw key is used for both roles. Secrets never appear in Git, URLs, logs or reviews.
-
-**Order state machine.** D1 owns order state. Every transition is `UPDATE … WHERE id = ? AND state = ?`. If zero rows change, nothing further happens. A reserved alias is a `links` row with `status = 'reserved'`, so it returns 404 on redirect.
-
-| From → To | Trigger | Owner |
-|---|---|---|
-| (none) → `reserved` | An alias request. TTL 10 min, at most 1 open reservation per requester, rate limited. | Worker |
-| `reserved` → `paying` | A token passes the pre-swap checks (mint, unit, parse, net value after fees) | Worker |
-| `reserved` → `expired` | TTL passed. Only from `reserved`, so in-flight orders never expire. | Worker |
-| `paying` → `reserved` (rejected) | The mint refuses, or a pre-swap check fails. The response says the token was **not spent**. | Worker, from the wallet's result |
-| `paying` → `paid` | The wallet reports settlement for this `order_id` | Worker |
-| `paying` → `uncertain` | Timeout or crash during the swap | Worker |
-| `uncertain` → `paid` or `reserved` | Reconciliation only: wallet `GET /orders/:id`, with NUT-09 restore if needed | Worker and wallet |
-| `paid` → `active` | The alias row's status flips to `active` in the same conditional update | Worker |
-
-**Wallet idempotency and recovery.** The wallet keeps a swap record keyed by `order_id`, which is the idempotency key. It persists the planned outputs and counter range **before** contacting the mint. A repeated call returns the stored result. A lost response is recovered with a NUT-09 restore. A NUT-07 state check alone cannot recover outputs.
-
-**Change delivery.** Change is shown through a high-entropy checkout capability. The capability URL is shown **before** payment, with a warning to save it. The claim is idempotent: it always returns the same change token until NUT-07 reports it spent (then it is purged) or a 7-day TTL ends (then the merchant may sweep it). Change is custodial until claimed, and this is stated in the UI.
-
-**Settlement shape: milestone-0 feasibility gate.** The default is CDK `receive` followed by `send(net − 10)`, with fees counted on both legs. A single split swap is used only if the pinned CDK source exposes a clean one whose change outputs do not collide with the merchant's NUT-13 restore. Every claim is checked against the pinned source and the live Testnut `/v1/info`, keysets and fees. Only the Testnut URL and the `sat` unit are allowed. Other mints are rejected **before any network call**.
-
-**Nostr bot.** Uses a maintained SDK. A signed kind-1 mention that carries the bot's p-tag and the command `shorten <url> [alias]` is accepted. The bot verifies signatures, ignores its own events, dedupes event ids durably across relays and restarts, and backfills from a stored cursor. A random link gets a public reply that makes clear the destination is public. An alias request gets the checkout privately over NIP-17, with an authenticated web claim as the fallback. Checkout capabilities are never published publicly. The bot runs against a local relay with disposable identities first. Public broadcast requires approval.
-
-**Hosting.** Durable wallet state in a container (ephemeral disk, single writer, counter safety) is an **open risk**. Local mode is the reference until durability is proven across a real process or container replacement.
-
-| P# | Observable result | Check |
-|---|---|---|
-| P0 | Feasibility: a disposable seeded wallet does a real Testnut receive, swap and change, then restores after a restart. The settlement shape is decided from the pinned source. | `cargo test -p wallet --test feasibility` (created in P0), with the result recorded here |
-| P1 | The wallet service and contract work. Codegen is committed, and the drift check fails on a stale file. | `npm run contract:check`, after editing the schema without regenerating |
-| P2 | The `status` migration and the order state machine are in place. Phase 1 regressions pass. | `npm run test:integration` and the order unit tests |
-| P3 | Web checkout, cancellation, expiry, retry and change claim work. Impeccable states exist for checkout and recovery. | `npm run test:e2e -- checkout` |
-| P4 | The bot works on a local relay: free link, paid alias over NIP-17, dedupe across restarts. | `npm run test:nostr` (created in P4) |
-| P5 | The full review cycle is complete, and the Gate 3 PR is ready. | PR shows evidence separated into mocked, local, live and hosted |
-
-**Payment cases.** A settlement is one receive plus at most one change send.
-
-| Case | Final state | Settlements | Merchant Δ | Payer's token still spendable? | Extra assertion |
-|---|---|---|---|---|---|
-| Exact | `active` | 1 | +10 | No | Alias redirects and counts |
-| Overpaid | `active` | 1 | +10 | No | Claim returns the same change twice. The payer redeems it at Testnut. |
-| Underpaid | `reserved` | 0 | 0 | Yes | Message says the token was not spent |
-| Invalid (garbled, wrong mint, wrong unit) | `reserved` | 0 | 0 | Yes | No outbound request to a foreign mint |
-| Already spent | `reserved` | 0 | 0 | n/a | Clear error |
-| Replay after success | `active` (unchanged) | 0 extra | 0 extra | n/a | Same stored result returned |
-| Simultaneous (two submits, one order) | `active` | 1 | +10 | Loser: yes | One conditional update wins |
-| Mint outage | `reserved` or `uncertain` → reconciled | 0 or 1 | 0 or +10 | Matches the outcome | No double settlement after recovery |
-| Crash after the mint accepts, before D1 commits | `uncertain` → `active` | 1 | +10 | No | Change recovered identical through NUT-09 |
-| Expiry | `expired` | 0 | 0 | Yes | Alias free again. In-flight orders untouched. |
-
-- [ ] The Phase 1 integration and E2E suites pass unchanged with paid mode off.
-- [ ] After a restart, the Nostr pubkey and wallet identity are the same (disposable fixtures).
-- [ ] The hands-on agent follows a local bot mention through the private checkout and confirms the alias opens and counts. Bearer values are kept off agent-visible surfaces.
-
-## 10. Plan review log (round 1)
-
-Every reviewer saw the same synthetic candidate plan, with no source, no challenge text and no other reviewer's critique. Spend was 0 sats. Job ids are recorded locally.
-
-| Reviewer | Top findings | What changed |
-|---|---|---|
-| Claude (lead) | Recording flow needs a second-origin destination; must-haves map to routes and checks; client JS and codegen weight | Added the destination fixture on `:8788`. Alias waits until core checks pass. Client code is real TypeScript with esbuild (human decision at Gate 1). Codegen is deferred to Phase 2. Rendering is escape-by-default. |
-| Codex (gpt-6.3-astra, medium, read-only) | Unpinned toolchain; read-only store copy; URL inputs that crash or cannot be redirected; htmx error target; refresh race; dispatch and 405; smoke isolation | Lockfiles with `--locked`/`npm ci`; temp → chmod → atomic cache; `normalize_url` and the failing-input table; `HX-Retarget`/`HX-Reswap`; `hx-sync` (later simplified to a plain list refresh); explicit dispatch, 405 and negative asset tests; harness-owned isolated state. The D1 interop concern was already settled by the probe. |
-| Neon (advisor-mp, Gemini 4 Neon; private free MaxPlayer job) | Crash between swap and D1 commit; contradiction between "claim once" and "same on retry"; single-swap change vs NUT-13 restore; Phase 1 overloaded | Orders persisted before the swap plus NUT-09 recovery; idempotent change claim until spent or TTL; receive-then-send default behind a P0 gate. Risks added: container disk, reservation abuse, change encryption key. |
-| Fable (fable-mp, Claude Fable 5.2; private free MaxPlayer job) | Success hand-off unspecified; `/links` dual representation; validation on parsed rather than raw input; no Phase 2 state machine; namespace gaps | Absolute URL, focus and live region, `?created=`; `GET /links` 303 with `Vary`; ordered `normalize_url`; the state machine table; reserved Phase 2 names, case-insensitive lookup, `status` column; input attributes. (Count-only refresh and prefetch skip were later simplified; see §8 AI-risk guardrails.) |
-
-**Rejected or deferred**
-- Neon's Phase 1 cuts were **rejected**: dropping TypeScript, View Transitions, the Nix launcher, browser variants, the hands-on pass and the three-model review. The human directed that time risk be met with parallel lanes, and the requirements call for these items. The sequencing insight was kept as the protect order.
-- Fable's suggestion to rename the column "Visits" was not taken. It stays "Clicks", matching the challenge's wording, and the README defines it.
-- Fable's alternative of rejecting non-ASCII URLs was deferred to Q2. The plan encodes them for now.
-
-## 11. Verified facts vs assumptions
+## 10. Verified facts vs assumptions
 
 **Verified** locally on macOS arm64 with a throwaway probe (workers-py 1.17.10, compatibility date 2026-12-17, `python_workers` flag):
 - D1 `UPDATE … RETURNING url` via `.bind(code).first()` returns the row as a Python dict (the SDK wrapper converts it; no `.to_py()` needed). A missing row returns `None`.
@@ -388,17 +315,17 @@ Every reviewer saw the same synthetic candidate plan, with no source, no challen
 - A computer-use surface is available for the hands-on pass.
 - Phase 2: the pinned CDK's receive/send and split-swap APIs; Testnut availability, keysets and input fees; NUT-09 restore of in-flight outputs; container storage durability; NIP-17 support in the requester's client.
 
-## 12. Open risks (ranked)
+## 11. Open risks (ranked)
 
 1. **Phase 1 time.** The full scope depends on lane parallelism. Any overrun is reported in real time, never hidden.
-2. **Nix cold start** is unmeasured, and Linux is proven only on x86_64 Ubuntu (§11). A slow first `nix run` would hurt the reviewer's first impression.
+2. **Nix cold start** is unmeasured, and Linux is proven only on x86_64 Ubuntu (§10). A slow first `nix run` would hurt the reviewer's first impression.
 3. **Counts include unfurlers and prefetch.** Chat link previews and browser prefetch send a GET and count; the README says so.
 4. **The list is global and unbounded** because there are no accounts. That is fine locally but not if deployed.
 5. **Phone coverage is emulation.** On a LAN the page is a non-secure context, so phones always get the clipboard fallback.
 6. **A double submit without JS** can create two rows, by design.
 7. **Phase 2:** CDK settlement shape; Testnut fees and uptime; durability of wallet state when hosted; custodial change until claimed; key management for stored change encryption; reservation squatting (limited by TTL, per-requester cap and rate limit); no fallback if NIP-17 fails beyond the authenticated web claim.
 
-## 13. Gate 1 questions: answers
+## 12. Gate 1 questions: answers
 
 1. **Client language.** Real TypeScript, built by pinned esbuild in the bootstrap (output git-ignored). Human decision at Gate 1.
 2. **Non-ASCII URLs.** Encoded, not rejected. Hosts go through the runtime's WHATWG URL parser and show as punycode (README, Known limits).
