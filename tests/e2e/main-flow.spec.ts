@@ -1,7 +1,7 @@
 // PLAN.md §8 E2E: the main flow from an empty state. It needs a database no
 // other test touches, so it boots its own Tuck with a fresh state directory.
 import type { Page } from "@playwright/test";
-import { DEST_ORIGIN, expect, field, shorten, test } from "./fixtures";
+import { DEST_ORIGIN, expect, field, shorten, tabKey, test } from "./fixtures";
 import { startOwnServer, type OwnServer } from "./own-server";
 
 test.describe.configure({ mode: "serial" });
@@ -67,7 +67,7 @@ test("create, copy, open, return: the count follows without a reload", async ({ 
 // outline of 2px or more on the element or one of two ancestors, as the
 // composer rings the URL field) appears with focus and goes without it.
 async function tab(page: Page) {
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
   return page.evaluate(() => {
     const el = document.activeElement as HTMLElement;
     if (el === document.body) return null;
