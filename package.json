@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "esbuild client/app.ts --bundle --minify --target=es2022 --outfile=public/assets/app.js",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && uv run pyright",
     "lint": "uv run ruff check src",
     "dev": "./dev",
     "test:integration": "node --test 'tests/integration/*.test.mjs'",

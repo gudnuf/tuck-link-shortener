@@ -9,9 +9,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import re
-from typing import Any
 
-from links import CODE_RE, RESERVED, Rejected
+from links import CODE_RE, RESERVED, LinkRow, Rejected
 from markup import Markup, h, join
 
 # Without JS, Copy cannot copy. The CSP in entry.py allows this by hash.
@@ -206,7 +205,7 @@ def form(origin: str, url: str = "", alias: str = "",
     )
 
 
-def row(origin: str, link: dict[str, Any], created: str | None, focus: str) -> Markup:
+def row(origin: str, link: LinkRow, created: str | None, focus: str) -> Markup:
     is_new = link["code"] == created
     state, badge = JUST_CREATED if is_new else ("", "")
     short = f"{origin}/{link['code']}"
@@ -216,7 +215,7 @@ def row(origin: str, link: dict[str, Any], created: str | None, focus: str) -> M
              url=link["url"], count=int(link["clicks"]))
 
 
-def links_section(origin: str, links: list[dict[str, Any]], created: str | None = None,
+def links_section(origin: str, links: list[LinkRow], created: str | None = None,
                   *, unavailable: bool = False, focus: str = "open") -> Markup:
     # One autofocus per page: htmx focuses Copy after the swap; a full page
     # (the no-JS hand-off, where Copy is hidden) focuses Open.
@@ -235,7 +234,7 @@ def links_section(origin: str, links: list[dict[str, Any]], created: str | None 
     )
 
 
-def home(origin: str, links: list[dict[str, Any]] | None, cookie: str | None,
+def home(origin: str, links: list[LinkRow] | None, cookie: str | None,
          created: str | None = None, form_html: Markup | None = None) -> Markup:
     # None means the list could not be read: the page still has #links, which
     # the form targets, in its unavailable state.
@@ -249,8 +248,8 @@ def home(origin: str, links: list[dict[str, Any]] | None, cookie: str | None,
     return page(main, cookie)
 
 
-def created_fragment(origin: str, links: list[dict[str, Any]] | None,
-                     link: dict[str, Any]) -> Markup:
+def created_fragment(origin: str, links: list[LinkRow] | None,
+                     link: LinkRow) -> Markup:
     # htmx swaps the list; the fresh form and the announcement ride along out of
     # band.
     # The link is saved even when the list read after it failed (None), so the

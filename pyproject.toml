@@ -10,6 +10,7 @@ dev = [
     "workers-py==1.17.10",
     "workers-runtime-sdk",
     "ruff",
+    "pyright==1.1.414",
 ]
 
 [tool.ruff]
@@ -18,3 +19,11 @@ src = ["src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.pyright]
+include = ["src"]
+extraPaths = ["src"]
+pythonVersion = "3.14"
+typeCheckingMode = "strict"
+# js exists only in the Worker; typings/js.pyi stands in for it.
+reportMissingModuleSource = "none"
