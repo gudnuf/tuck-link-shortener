@@ -184,11 +184,15 @@ test("wallet restart mid-swap: uncertain, then reconciled to one settlement", as
   assert.equal(await page(checkout), "active");
   assert.deepEqual(await stack.balance(), now);
   await redirects(alias, 1);
-  console.log("restart: uncertain -> active, merchant +10, owed +5, change identical after NUT-09");
+  // The payer redeems the recovered change, so the liability closes.
+  assert.equal(stack.payer("redeem", claim.token_id).received_sat, 4);
+  stack.payer("claim", checkout);
+  assert.deepEqual(await stack.balance(), { ...now, owed_sat: now.owed_sat - 5 });
+  console.log("restart: uncertain -> active, merchant +10, change identical after NUT-09, redeemed, owed back to 0");
 });
 
-test("final balance: three settlements; only the crash case's change is owed", async () => {
+test("final balance: three settlements, no change still owed", async () => {
   const b = await stack.balance();
-  assert.deepEqual(b, { merchant_sat: 30, owed_sat: 5 });
+  assert.deepEqual(b, { merchant_sat: 30, owed_sat: 0 });
   console.log(`merchant ${b.merchant_sat} sat, owed ${b.owed_sat} sat, payer ${stack.payer("balance").balance_sat} sat`);
 });
