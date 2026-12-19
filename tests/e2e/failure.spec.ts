@@ -96,6 +96,10 @@ test.describe("network failure after a refused alias", () => {
     await aliasField(page).fill("links");
     await shorten(page).click();
     await expect(aliasField(page)).toHaveAttribute("aria-invalid", "true");
+    // WebKit runs a swapped-in autofocus again at its next rendering update,
+    // even after focus has moved. Let the error paint first, as a person sees
+    // it, or that update can pull focus back from Shorten to the alias.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
 
     await page.route("**/links", (route) =>
       route.request().method() === "POST" ? route.abort() : route.fallback());
