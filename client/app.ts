@@ -122,11 +122,19 @@ on("htmx:beforeSwap", (d) => {
 });
 // No form markup came back: show the form's own message and give the control
 // back. The input is untouched, so the user can resend it. responseError
-// fires before afterRequest, so the control is restored here.
+// fires before afterRequest, so the control is restored here. No field is at
+// fault, so a mark left by an earlier 409 or 422 goes and Shorten takes the
+// message, as in the server's 503 form.
 const showError = (d: HxDetail, text: string) => {
   const err = $("#form-error", d.elt);
   if (!err) return;
   setPending(d.elt, false);
+  for (const input of d.elt.querySelectorAll("input")) input.removeAttribute("aria-invalid");
+  $("#url", d.elt)?.removeAttribute("aria-describedby");
+  $("#alias", d.elt)?.setAttribute("aria-describedby", "alias-hint");
+  const button = $("button[type=submit]", d.elt);
+  button?.setAttribute("aria-describedby", "form-error");
+  button?.focus();
   err.innerHTML = icon("M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5", 1.5);
   err.append(text);
   announce(text);

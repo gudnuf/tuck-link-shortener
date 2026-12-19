@@ -1,7 +1,7 @@
 // Create failures the UI must recover from: a real database failure (503) and
 // a request that never answers (htmx timeout). Each test allows exactly the
 // console messages its failure produces; every other test allows none.
-import { expect, field, formError, rowFor, serverRowsFor, shorten, test, uniqueUrl } from "./fixtures";
+import { aliasField, expect, field, formError, rowFor, serverRowsFor, shorten, test, uniqueUrl } from "./fixtures";
 import { startOwnServer, type OwnServer } from "./own-server";
 
 test.describe("database failure (503)", () => {
@@ -110,5 +110,28 @@ test.describe("request timeout", () => {
     await shorten(page).click();
     await expect(rowFor(page, destination)).toHaveCount(1);
     expect(await serverRowsFor(page, destination)).toBe(1);
+  });
+});
+
+test.describe("network failure after a refused alias", () => {
+  test.use({ allowedConsoleErrors: /^(Failed to load resource\b.*|htmx:(sendError|afterRequest)\b.*)$/ });
+
+  test("a failed send clears the stale invalid alias and describes Shorten with the error", async ({ page }, info) => {
+    await page.goto("/");
+    await field(page).fill(uniqueUrl(info));
+    await aliasField(page).fill("links");
+    await shorten(page).click();
+    await expect(aliasField(page)).toHaveAttribute("aria-invalid", "true");
+
+    await page.route("**/links", (route) =>
+      route.request().method() === "POST" ? route.abort() : route.fallback());
+    await aliasField(page).fill(`n${info.workerIndex}${Date.now().toString(36)}`);
+    await aliasField(page).press("Enter");
+    await expect(formError(page)).toContainText("Could not reach Tuck");
+    await expect(aliasField(page)).not.toHaveAttribute("aria-invalid", /.*/);
+    await expect(aliasField(page)).toHaveAttribute("aria-describedby", "alias-hint");
+    await expect(field(page)).not.toHaveAttribute("aria-invalid", /.*/);
+    await expect(shorten(page)).toBeFocused();
+    await expect(shorten(page)).toHaveAccessibleDescription(/Could not reach Tuck/);
   });
 });
