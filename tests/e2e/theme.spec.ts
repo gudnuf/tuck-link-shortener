@@ -55,11 +55,9 @@ test.describe("system prefers dark", () => {
 
 // The scrim behind About is plain black in dark, by system or by choice: a
 // navy one turns the green-black paper purple. getComputedStyle does not
-// report ::backdrop in every engine, so this reads a pixel of the page.
-const scrim = async (page: Page) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.getByRole("button", { name: "About" }).click();
-  await expect(page.locator("#about")).toBeVisible();
+// report ::backdrop in every engine, so this reads one pixel of the page,
+// before and after About opens.
+const pixel = async (page: Page) => {
   const png = await page.screenshot({ clip: { x: 2, y: 2, width: 1, height: 1 } });
   // Decoded in a blank page: Tuck's CSP refuses data: images.
   const blank = await page.context().newPage();
@@ -74,6 +72,23 @@ const scrim = async (page: Page) => {
   await blank.close();
   return rgb;
 };
+const scrim = async (page: Page) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const paper = await pixel(page);
+  await page.getByRole("button", { name: "About" }).click();
+  await expect(page.locator("#about")).toBeVisible();
+  const behind = await pixel(page);
+  await page.keyboard.press("Escape");
+  return { paper, behind };
+};
+// A black scrim scales every channel of the paper by the same factor: it
+// darkens without adding a hue. Each channel must drop to at most 60%, and
+// the three factors may differ by at most 0.1 (8-bit rounding on a dark page).
+const neutralDarkening = ({ paper, behind }: { paper: number[]; behind: number[] }) => {
+  const factors = paper.map((c, i) => behind[i] / Math.max(c, 1));
+  expect(Math.max(...factors), `${behind} darker than ${paper}`).toBeLessThanOrEqual(0.6);
+  expect(Math.max(...factors) - Math.min(...factors), `${behind} keeps the hue of ${paper}`).toBeLessThanOrEqual(0.1);
+};
 
 test.describe("dark scrim", () => {
   // WebKit logs this CSP refusal for the styles it injects to take a
@@ -82,13 +97,11 @@ test.describe("dark scrim", () => {
 
   test("by system or by choice, About's backdrop keeps the paper's green, not blue", async ({ page, context, baseURL }) => {
     await page.goto("/");
-    const [, g1, b1] = await scrim(page);
-    expect(b1, "blue no stronger than green").toBeLessThanOrEqual(g1);
+    neutralDarkening(await scrim(page));
     await context.addCookies([{ name: "theme", value: "dark", url: baseURL! }]);
     await page.emulateMedia({ colorScheme: "light" });
     await page.reload();
     await expect(html(page)).toHaveClass("theme-dark");
-    const [, g2, b2] = await scrim(page);
-    expect(b2, "blue no stronger than green").toBeLessThanOrEqual(g2);
+    neutralDarkening(await scrim(page));
   });
 });

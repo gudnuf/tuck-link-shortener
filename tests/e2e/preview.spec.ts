@@ -211,13 +211,17 @@ test.describe("Refresh icon", () => {
       await page.goto("/");
       await settled(page);
       let release = () => {};
+      let reached = false;
       const held = new Promise<void>((r) => (release = r));
-      await page.route("**/links", async (route) => {
+      // The home page updates from its own list, GET /.
+      await page.route((url) => url.pathname === "/", async (route) => {
+        reached = true;
         await held;
         await route.continue();
       });
       const refresh = page.locator("#refresh");
       await refresh.click();
+      await expect.poll(() => reached, { message: "the update waits at the gate" }).toBe(true);
       const spinning = () => refresh.locator("svg").evaluate((el) => el.getAnimations().length);
       expect(await spinning()).toBe(motion === "reduce" ? 0 : 1);
       release();

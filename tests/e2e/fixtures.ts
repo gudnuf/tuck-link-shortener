@@ -100,7 +100,9 @@ export async function seed(page: Page, destination: string, alias = "", origin =
 
 // Server truth, independent of what the page currently shows.
 export async function serverRowsFor(page: Page, destination: string): Promise<number> {
-  const res = await page.request.get("/", { maxRedirects: 0 });
+  // /links, the page of every link: the home page shows only the five newest.
+  const res = await page.request.get("/links", { maxRedirects: 0 });
+  expect(res.status()).toBe(200);
   const html = await res.text();
   const escaped = destination.replaceAll("&", "&amp;");
   return html.split(`title="${escaped}"`).length - 1;
