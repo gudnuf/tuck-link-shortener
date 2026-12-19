@@ -797,7 +797,26 @@ impl ::std::str::FromStr for UnixSeconds {
         Ok(Self(value.parse()?))
     }
 }
-#[doc = "Private Worker to wallet interface, version 1. Server to server only; nothing here is sent to a browser. Every request carries `Authorization: Bearer <shared secret>`. Routes: `POST /v1/settle` (SettleRequest -> OrderResult), `GET /v1/orders/{order_id}` (-> OrderResult), `GET /v1/orders/{order_id}/change` (-> ChangeClaim). Any other non-2xx response body is an ErrorResponse. Every object rejects unknown properties. A property is optional only where the schema leaves it out of `required`; an optional property is never null. A nullable property is always present."]
+#[doc = "GET /v1/balance: what the merchant holds, from the wallet's own proof store and order ledger."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+#[serde(deny_unknown_fields)]
+pub struct WalletBalance {
+    pub merchant_sat: Sat,
+    #[doc = "Unclaimed change the merchant holds for payers, not counted in merchant_sat."]
+    pub owed_sat: Sat,
+}
+#[doc = "Private Worker to wallet interface, version 1. Server to server only; nothing here is sent to a browser. Every request carries `Authorization: Bearer <shared secret>`. Routes: `POST /v1/settle` (SettleRequest -> OrderResult), `GET /v1/orders/{order_id}` (-> OrderResult), `GET /v1/orders/{order_id}/change` (-> ChangeClaim), `GET /v1/balance` (-> WalletBalance). Any other non-2xx response body is an ErrorResponse. Every object rejects unknown properties. A property is optional only where the schema leaves it out of `required`; an optional property is never null. A nullable property is always present."]
 #[derive(
     :: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default, Eq, Hash, PartialEq,
 )]

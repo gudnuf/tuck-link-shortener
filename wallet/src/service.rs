@@ -60,6 +60,10 @@ pub struct Config {
     /// Test hook: stop at this point as if the process died.
     #[cfg(feature = "test-hooks")]
     pub crash_at: Option<CrashPoint>,
+    /// Test hook: at `crash_at`, end the process instead of returning
+    /// `Crashed`, so a test can restart the real binary mid-swap.
+    #[cfg(feature = "test-hooks")]
+    pub crash_exits: bool,
 }
 
 impl Config {
@@ -72,6 +76,8 @@ impl Config {
             change_ttl: Duration::from_secs(7 * 24 * 3600),
             #[cfg(feature = "test-hooks")]
             crash_at: None,
+            #[cfg(feature = "test-hooks")]
+            crash_exits: false,
         }
     }
 }
@@ -268,6 +274,9 @@ impl Service {
     fn crash(&self, _point: CrashPoint) -> Result<(), ServiceError> {
         #[cfg(feature = "test-hooks")]
         if self.cfg.crash_at == Some(_point) {
+            if self.cfg.crash_exits {
+                std::process::exit(70);
+            }
             return Err(ServiceError::Crashed(_point));
         }
         Ok(())
@@ -584,8 +593,15 @@ impl Service {
 
         #[cfg(feature = "test-hooks")]
         if self.cfg.crash_at == Some(CrashPoint::AfterMintAccept) {
-            *self.crash_change_hash.lock().unwrap() =
-                change_token.as_ref().map(|t| sha256_hex(t.expose()));
+            let hash = change_token.as_ref().map(|t| sha256_hex(t.expose()));
+            if self.cfg.crash_exits {
+                // A hash only: the live E2E compares it with the recovered change.
+                tracing::warn!(
+                    change_sha256 = hash.as_deref().unwrap_or("none"),
+                    "test crash"
+                );
+            }
+            *self.crash_change_hash.lock().unwrap() = hash;
         }
         self.crash(CrashPoint::AfterMintAccept)?;
 

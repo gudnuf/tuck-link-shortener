@@ -7,11 +7,12 @@ SCHEMA = {'$schema': 'https://json-schema.org/draft/2020-12/schema',
                 'nothing here is sent to a browser. Every request carries '
                 '`Authorization: Bearer <shared secret>`. Routes: `POST /v1/settle` '
                 '(SettleRequest -> OrderResult), `GET /v1/orders/{order_id}` (-> '
-                'OrderResult), `GET /v1/orders/{order_id}/change` (-> ChangeClaim). '
-                'Any other non-2xx response body is an ErrorResponse. Every object '
-                'rejects unknown properties. A property is optional only where the '
-                'schema leaves it out of `required`; an optional property is never '
-                'null. A nullable property is always present.',
+                'OrderResult), `GET /v1/orders/{order_id}/change` (-> ChangeClaim), '
+                '`GET /v1/balance` (-> WalletBalance). Any other non-2xx response body '
+                'is an ErrorResponse. Every object rejects unknown properties. A '
+                'property is optional only where the schema leaves it out of '
+                '`required`; an optional property is never null. A nullable property '
+                'is always present.',
  '$defs': {'OrderId': {'description': 'Idempotency key chosen by the Worker, one per '
                                       'order. A repeated settle with the same order_id '
                                       'returns the stored result.',
@@ -159,6 +160,21 @@ SCHEMA = {'$schema': 'https://json-schema.org/draft/2020-12/schema',
                                                                         '`none`.',
                                                          'anyOf': [{'$ref': '#/$defs/UnixSeconds'},
                                                                    {'type': 'null'}]}}},
+           'WalletBalance': {'description': 'GET /v1/balance: what the merchant holds, '
+                                            "from the wallet's own proof store and "
+                                            'order ledger.',
+                             'type': 'object',
+                             'additionalProperties': False,
+                             'required': ['merchant_sat', 'owed_sat'],
+                             'properties': {'merchant_sat': {'$ref': '#/$defs/Sat'},
+                                            'owed_sat': {'description': 'Unclaimed '
+                                                                        'change the '
+                                                                        'merchant '
+                                                                        'holds for '
+                                                                        'payers, not '
+                                                                        'counted in '
+                                                                        'merchant_sat.',
+                                                         '$ref': '#/$defs/Sat'}}},
            'ErrorResponse': {'description': 'Body of every non-2xx response.',
                              'type': 'object',
                              'additionalProperties': False,

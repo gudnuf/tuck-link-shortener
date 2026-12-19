@@ -19,8 +19,8 @@ pub trait Checkout: Send + Sync {
     ) -> impl Future<Output = Result<String, String>> + Send;
 }
 
-/// Used until the Worker's order endpoint (p2-worker lane) exists: every
-/// alias request is declined in public, with nothing secret to leak.
+/// Used when the bot has no `TUCK_BOT_SECRET` (paid mode off): every alias
+/// request is declined in public, with nothing secret to leak.
 pub struct Unavailable;
 
 impl Checkout for Unavailable {

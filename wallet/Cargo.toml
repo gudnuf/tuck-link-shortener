@@ -28,6 +28,8 @@ wallet-contract = { path = "../contract/rust" }
 [dev-dependencies]
 bip39 = { version = "=2.2.2", features = ["rand"] }
 http-body-util = "=0.1.5"
+# The live E2E payer (examples/payer.rs) posts to the Worker; same pin as bot/.
+reqwest = { version = "=0.13.5", default-features = false, features = ["form"] }
 tempfile = "=3.27.0"
 tower = { version = "=0.5.3", features = ["util"] }
 # The tests turn on the crash hooks and the mint URL override.

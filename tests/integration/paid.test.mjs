@@ -10,6 +10,7 @@ import { startFakeWallet } from "../support/fake-wallet.mjs";
 import { ROOT, removeState, startTuck } from "../support/tuck.mjs";
 
 const SECRET = "test-only-bearer";
+const BOT_SECRET = "test-only-bot-bearer";
 const DEST = "https://example.com/paid?x=1";
 
 let tuck;
@@ -19,7 +20,9 @@ let requesters = 0;
 
 before(async () => {
   wallet = await startFakeWallet(SECRET);
-  tuck = await startTuck({ vars: { PAID_MODE: "on", WALLET_URL: wallet.url, WALLET_SECRET: SECRET } });
+  tuck = await startTuck({ vars: {
+    PAID_MODE: "on", WALLET_URL: wallet.url, WALLET_SECRET: SECRET, BOT_SECRET,
+  } });
   c = client(tuck.origin);
 }, { timeout: 240_000 });
 
@@ -144,8 +147,17 @@ describe("reservation", () => {
     const paid = await pay(path, "cashuAexact");
     const missing = await c.request(`/checkout/${"a".repeat(43)}`);
     const wrongMethod = await c.request(path, { method: "PUT" });
-    for (const res of [page, refused, paid, missing, wrongMethod]) assertCheckoutHeaders(res);
-    for (const res of [page, refused, paid]) {
+    // The change claim, the one page that shows a token.
+    const over = await reserve("hdr-change");
+    const unpaidChange = await c.request(`${over}/change`);
+    await pay(over, "cashuAover");
+    const change = await c.request(`${over}/change`);
+    assert.match(change.body, /<textarea readonly>cashuB/);
+    const changePost = await c.request(`${over}/change`, { method: "POST", headers: { origin: tuck.origin } });
+    for (const res of [page, refused, paid, missing, wrongMethod, unpaidChange, change, changePost]) {
+      assertCheckoutHeaders(res);
+    }
+    for (const res of [page, refused, paid, unpaidChange, change]) {
       // Anything the page loads or posts to; plain <a> links (the footer's
       // GitHub link) load nothing and send no Referer under no-referrer.
       const urls = [...res.body.matchAll(/<(?!a\b)\w+\b[^>]*?\b(?:src|href|action)="([^"]*)"/g)]
@@ -189,6 +201,38 @@ describe("payment cases", () => {
     const path = await reserve("pay-over");
     const res = await payExpect(path, "cashuAover", "active");
     assert.match(res.body, /Your change of 5 sat is held for you\./);
+    assert.ok(res.body.includes(`href="${path}/change"`), "claim link");
+  });
+
+  test("change claim: the same token on every visit, with checkout headers", async () => {
+    const path = await reserve("pay-change");
+    await payExpect(path, "cashuAover", "active");
+    const orderId = lastOrderId();
+    const first = await c.request(`${path}/change`);
+    const second = await c.request(`${path}/change`);
+    assert.equal(first.status, 200);
+    assertCheckoutHeaders(first);
+    const token = (res) => res.body.match(/<textarea[^>]*>(cashu[AB][^<]*)<\/textarea>/)?.[1];
+    assert.equal(token(first), `cashuBchange_${orderId}`);
+    assert.equal(token(second), token(first));
+    assert.match(first.body, /5 sat/);
+    const claims = wallet.requests.filter((r) => r.path === `/v1/orders/${orderId}/change`);
+    assert.equal(claims.length, 2);
+    assert.equal(claims[0].auth, `Bearer ${SECRET}`);
+  });
+
+  test("change claim: not yet before payment, none for an exact payment, 404 with a bad capability", async () => {
+    const path = await reserve("pay-nochange");
+    const early = await c.request(`${path}/change`);
+    assert.equal(early.status, 409);
+    assert.match(early.body, /No change is available yet: the payment has not settled\./);
+    await payExpect(path, "cashuAexact", "active");
+    const res = await c.request(`${path}/change`);
+    assert.equal(res.status, 200);
+    assert.doesNotMatch(res.body, /<textarea/);
+    assert.match(res.body, /no change/);
+    assert.equal((await c.request(`/checkout/${"A".repeat(43)}/change`)).status, 404);
+    assert.equal((await c.request(`${path}/change/x`)).status, 404);
   });
 
   test("underpaid: reserved, not spent, and a retry can pay", async () => {
@@ -312,4 +356,53 @@ describe("D1 batch atomicity", () => {
     assert.equal((await c.request("/batch-fail")).status, 302);
     assert.equal(wallet.settlements.get(lastOrderId()), 1);
   }, { timeout: 60_000 });
+});
+
+describe("bot requester", () => {
+  const npub = (n) => `npub:${String(n).repeat(64).slice(0, 64)}`;
+  const BEARER = `Bearer ${BOT_SECRET}`;
+  // The bot sends no cookie; each call comes from a different address.
+  const asBot = (alias, who, auth = BEARER) => c.post({ url: DEST, alias, requester: who },
+    { "cf-connecting-ip": `198.51.100.${++requesters % 250}`, authorization: auth });
+  const orderOf = (alias) => d1(`SELECT requester, source FROM orders WHERE alias = '${alias}'`)[0];
+
+  test("with the bot secret, the npub is the requester and the rate-limit source", async () => {
+    const first = await asBot("bot-one", npub("a"));
+    assert.equal(first.status, 303);
+    assert.match(first.headers.get("location"), /^\/checkout\/[A-Za-z0-9_-]{43}$/);
+    assert.equal(first.headers.get("set-cookie"), null);
+    // Another address, the same npub: still one open order.
+    const again = await asBot("bot-two", npub("a"));
+    assert.equal(again.status, 429);
+    assert.match(again.body, /You already have an open checkout\./);
+    assert.equal((await asBot("bot-three", npub("b"))).status, 303);
+    // Both stored hashes are of the npub, not of an address.
+    const row = orderOf("bot-one");
+    assert.match(row.requester, /^[0-9a-f]{64}$/);
+    assert.equal(row.source, row.requester);
+  }, { timeout: 60_000 });
+
+  test("a requester field or a bearer without the right secret is a 403", async () => {
+    const cases = [
+      ["no bearer", npub("c"), ""],
+      ["wrong bearer", npub("c"), "Bearer wrong"],
+      ["secret plus a byte", npub("c"), `${BEARER}x`],
+      ["lowercase scheme", npub("c"), `bearer ${BOT_SECRET}`],
+      ["bearer, no requester", "", "Bearer wrong"],
+      ["right bearer, malformed npub", "npub:xyz", BEARER],
+      ["right bearer, uppercase hex", `npub:${"A".repeat(64)}`, BEARER],
+      ["right bearer, empty requester", "", BEARER],
+    ];
+    for (const [label, who, auth] of cases) {
+      const alias = `bot-403-${cases.findIndex((x) => x[0] === label)}`;
+      const res = await asBot(alias, who, auth);
+      assert.equal(res.status, 403, label);
+      assert.equal(await c.row(alias), undefined, label);
+    }
+    assert.equal(d1("SELECT count(*) AS n FROM orders WHERE alias LIKE 'bot-403-%'")[0].n, 0);
+  }, { timeout: 60_000 });
+
+  test("a browser without a requester field or bearer is unaffected", async () => {
+    assert.equal((await c.post({ url: DEST, alias: "web-plain" }, requester())).status, 303);
+  });
 });

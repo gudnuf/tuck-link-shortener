@@ -1,19 +1,16 @@
 use bot::bot::Bot;
-use bot::checkout::Unavailable;
+use bot::checkout::{Checkout, Unavailable};
 use bot::config::Config;
 use bot::store::Store;
-use bot::worker::Worker;
+use bot::worker::{Worker, WorkerCheckout};
 use bot::{identity, BoxError};
 use nostr_sdk::prelude::ToBech32;
 
-#[tokio::main]
-async fn main() -> Result<(), BoxError> {
-    let cfg = Config::from_env()?;
+async fn serve<C: Checkout>(cfg: &Config, checkout: C) -> Result<(), BoxError> {
     let keys = identity::nostr_keys(&cfg.mnemonic)?;
     let worker = Worker::new(&cfg.worker)?;
     let store = Store::open(&cfg.db_path)?;
-    // Paid aliases wait for the Worker's order endpoint; until then they are declined.
-    let bot = Bot::connect(&cfg.relays, keys, store, worker, Unavailable).await?;
+    let bot = Bot::connect(&cfg.relays, keys, store, worker, checkout).await?;
     eprintln!(
         "tuck bot {} on {} relay(s)",
         bot.public_key().to_bech32()?,
@@ -23,4 +20,17 @@ async fn main() -> Result<(), BoxError> {
         let _ = tokio::signal::ctrl_c().await;
     })
     .await
+}
+
+#[tokio::main]
+async fn main() -> Result<(), BoxError> {
+    let cfg = Config::from_env()?;
+    match &cfg.bot_secret {
+        Some(secret) => {
+            let checkout = WorkerCheckout::new(&cfg.worker, secret.clone())?;
+            serve(&cfg, checkout).await
+        }
+        // Without the Worker's bot secret, alias requests are declined.
+        None => serve(&cfg, Unavailable).await,
+    }
 }
