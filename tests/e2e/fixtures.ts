@@ -21,7 +21,10 @@ export const test = base.extend<{ allowedConsoleErrors: RegExp | null; consoleGu
           if (allowedConsoleErrors?.test(text)) return;
           problems.push(`console.error on ${p.url()}: ${text}`);
         });
-        p.on("pageerror", (e) => problems.push(`pageerror on ${p.url()}: ${e.message}`));
+        // The stack names the script that threw. WebKit reports an exception from
+        // Playwright's own injected listeners as a page error too, and only the
+        // frames tell that apart from Tuck's code.
+        p.on("pageerror", (e) => problems.push(`pageerror on ${p.url()}: ${e.stack || e.message}`));
       };
       watch(page);
       context.on("page", watch);
