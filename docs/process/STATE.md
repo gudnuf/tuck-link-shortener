@@ -95,9 +95,15 @@ The human asked for all their feedback and UI polish in Phase 1, the docs rewrit
 - The ticket redesign with server-drawn QR (segno 1.6.6) merged at 0e400cd; CI green. Pagination stays a known limit.
 - Running: p1/ticket-2 (the human's six review items plus the no-shift error slot) and p1/llms-txt.
 
+## Afternoon: round 2, llms.txt, the manifest and reviews (to 13:20, 2026-12-19)
+
+- Merged /llms.txt (a8e7caa), redesign round 2 (12f5790) and the web app manifest (6ea6219) into polish; CI green on each branch. A stray screenshot from round 1 was removed (b8830db).
+- README: unchecked domains as a known limit; Wrangler kept over `cf` 1.0, which does not cover Python Workers.
+- Two independent reviews of c976cdf (Opus, Codex): no high findings; 4 overlapping. One lane (p1/review-fixes) fixes them, sweeps stale text and takes the human's UI review: whole no-JS controls, theme toggle and About in the footer, and the ticket notches restored with an outline that traces them.
+
 ## Open
 
-- Submission: land p1/ticket-2 and p1/llms-txt (add GET /links to llms.txt after both merge); the human checks the UI; then a stale-text sweep with tuck-change, one fresh Opus review of the redesign diff, a Codex final polish pass, README results from CI at the final head, and the deck refresh and audit. The human merges PR #8.
+- Submission: land p1/review-fixes and check its screenshots; the human checks the UI; README results from CI at the final head; the deck refresh and audit. The human merges PR #8.
 - Human: final working time, demo video, AI session evidence; a real-phone check; the preview host in history at aada70e; preview redeploy approval.
 - dev: PR #4 waits on its blockers. Notes and clicks wait for main to merge into dev; notes later gain encrypted bodies. No Phase 2 work until the human says so.
 - Open with the human: whether Phase 2 moves out of PLAN.md.
