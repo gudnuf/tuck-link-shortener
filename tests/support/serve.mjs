@@ -1,11 +1,11 @@
-// Playwright webServer entry: a real local Tuck on TUCK_PORT with a fresh temp
-// state directory, removed again on shutdown.
+// A real local Tuck with a fresh temp state directory, removed again on
+// shutdown. Playwright's webServer passes TUCK_PORT, because its config needs
+// the URL up front; without it the harness picks a free port itself.
 //   TUCK_PORT=8810 node tests/support/serve.mjs
-// Prints "tuck ready on <origin>" once it answers.
+// Prints "tuck ready on <origin> (state <dir>)" once it answers.
 import { removeState, startTuck, tempState } from "./tuck.mjs";
 
-const port = Number(process.env.TUCK_PORT);
-if (!port) throw new Error("TUCK_PORT is required");
+const port = process.env.TUCK_PORT ? Number(process.env.TUCK_PORT) : undefined;
 const stateDir = tempState("tuck-e2e");
 let tuck;
 let stopping = false;
