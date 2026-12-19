@@ -1,7 +1,7 @@
 // Polish round: where focus and messages land after an alias error, and
 // feedback that used to be missing or to flicker.
 import type { Page } from "@playwright/test";
-import { create, expect, field, formError, aliasField, shorten, test, uniqueUrl } from "./fixtures";
+import { create, expect, field, formError, aliasField, shorten, tabKey, test, uniqueUrl } from "./fixtures";
 
 test("an alias error puts focus in the alias field and describes it with the message", async ({ page }, info) => {
   await page.goto("/");
@@ -150,3 +150,29 @@ for (const javaScriptEnabled of [true, false]) {
     }
   });
 }
+
+// The two footer icons read as one set: the same muted grey at rest, ink on
+// hover and on keyboard focus.
+test("the theme toggle and the GitHub mark share one grey at rest, on hover and on focus", async ({ page }) => {
+  await page.goto("/");
+  const toggle = page.locator("#theme-toggle");
+  const mark = page.locator(".source-link");
+  await expect(toggle).toBeVisible();
+  const muted = await page.locator(".site-footer").evaluate((el) => getComputedStyle(el).color);
+  const ink = await page.locator("body").evaluate((el) => getComputedStyle(el).color);
+  expect(muted).not.toBe(ink);
+  for (const icon of [toggle, mark]) {
+    await page.mouse.move(0, 0);
+    await expect(icon).toHaveCSS("color", muted);
+    await icon.hover();
+    await expect(icon).toHaveCSS("color", ink);
+  }
+  await page.mouse.move(0, 0);
+  await mark.focus();
+  await page.keyboard.press(`Shift+${tabKey(page)}`);
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveCSS("color", ink);
+  await page.keyboard.press(tabKey(page));
+  await expect(mark).toBeFocused();
+  await expect(mark).toHaveCSS("color", ink);
+});
