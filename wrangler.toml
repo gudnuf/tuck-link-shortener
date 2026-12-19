@@ -27,3 +27,14 @@ binding = "DB"
 database_name = "tuck-preview"
 database_id = "fe39bdf7-ba81-4a03-96fc-f7267bdc710c"
 migrations_dir = "migrations"
+
+# Integration builds from dev have their own Worker and data.
+[env.dev]
+name = "tuck-dev"
+workers_dev = true
+
+[[env.dev.d1_databases]]
+binding = "DB"
+database_name = "tuck-dev"
+database_id = "64062694-dace-424a-98b0-4d86c056e236"
+migrations_dir = "migrations"
