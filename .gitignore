@@ -23,5 +23,7 @@ pylock.toml
 result
 result-*
 
-# contract tooling: pinned cargo-typify install
+# contract tooling: pinned cargo-typify install and Rust build output
 .tools/
+contract/rust/target/
+__pycache__/

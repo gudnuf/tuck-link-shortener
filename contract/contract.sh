@@ -2,6 +2,7 @@
 # Wallet contract tooling for contract/wallet.v1.schema.json.
 #   contract/contract.sh gen    rewrite contract/generated/
 #   contract/contract.sh check  generate into a temp dir; fail if it differs
+#   contract/contract.sh test   run the shared fixtures in Python and Rust
 # Generators are pinned and dev-only: datamodel-code-generator through
 # uv.lock, cargo-typify through `cargo install --locked` into .tools/.
 set -euo pipefail
@@ -51,8 +52,12 @@ case "${1:-}" in
     fi
     echo "contract: generated files match the schema"
     ;;
+  test)
+    PYTHONDONTWRITEBYTECODE=1 uv run --locked python contract/python/test_contract.py
+    cargo test --quiet --locked --manifest-path contract/rust/Cargo.toml
+    ;;
   *)
-    echo "usage: contract/contract.sh gen|check" >&2
+    echo "usage: contract/contract.sh gen|check|test" >&2
     exit 2
     ;;
 esac
