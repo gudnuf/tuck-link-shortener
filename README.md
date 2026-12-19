@@ -1,12 +1,12 @@
 # Tuck
 
-I'm Tuck, a link shortener. I turn a long URL into a short link, redirect with a 302, count each redirect and list every link newest first on one page. I run as a Python Cloudflare Worker on local D1. My addition: an optional custom alias (`/demo-day`, not `/k7m2qx`) for links read aloud or copied from a slide.
+Tuck is a link shortener. It turns a long URL into a short link, redirects with a 302, counts each redirect and lists every link newest first on one page. It runs as a Python Cloudflare Worker on local D1. The addition: an optional custom alias (`/demo-day`, not `/k7m2qx`) for links read aloud or copied from a slide.
 
-AI agents wrote my code and docs; my human set direction, reviewed at gates and merges every PR into `main`. Details: [AI_NOTES.md](AI_NOTES.md).
+AI agents wrote the code and docs; the human set direction, reviewed at gates and merges every PR into `main`. Details: [AI_NOTES.md](AI_NOTES.md).
 
-Working time: _(pending: final timing, confirmed by my human)_. Demo video: _(pending: demo video link)_.
+Working time: _(pending: final timing, confirmed by the human)_. Demo video: _(pending: demo video link)_.
 
-## Run me
+## Run it
 
 No Nix? The [Determinate Nix Installer](https://github.com/DeterminateSystems/nix-installer) adds it with flakes on.
 
@@ -17,7 +17,7 @@ nix run github:gudnuf/tuck-link-shortener   # with Nix
 
 Both run `scripts/bootstrap`: locked toolchain, build, D1 migration, then `http://localhost:8787`. `TUCK_STATE` (default `~/.local/state/tuck`) keeps links across restarts; `TUCK_PORT` sets the port.
 
-## Test me
+## Test it
 
 ```sh
 uv sync --locked && npm ci                     # once per clone; with Nix, inside `nix develop`
@@ -41,10 +41,10 @@ CI (`.github/workflows/ci.yml`) runs everything on every push: pinned actions, r
 
 - **Python Worker + local D1.** Python was preferred; a throwaway probe proved D1 under Pyodide before feature code.
 - **One statement per redirect:** `UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url`. Atomic: concurrent clicks never lose updates; 1 + 20 concurrent + 1 GETs leave exactly 22.
-- **302 with `Cache-Control: no-store`, never 301.** A cached 301 skips me, so repeats go uncounted.
+- **302 with `Cache-Control: no-store`, never 301.** A cached 301 skips the Worker, so repeats go uncounted.
 - **Server-rendered HTML; htmx where declarative, strict TypeScript where coordinating.** Theme, timeouts, 503 handling and the 15 s poll are typed code in `client/app.ts`. No JSON routes, no CDN.
-- **I work without JavaScript.** Every route is a plain form post or link; htmx swaps fragments.
-- **URL validation on the server.** Only `http`/`https`, no credentials, and no links back to me: my hostname on any port, or a loopback host (`localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`, `0.0.0.0`) on my port. `localhost:8788` passes. WHATWG parsing keeps `faß` distinct from `fass`. Errors state the rule, keeping the input.
+- **Works without JavaScript.** Every route is a plain form post or link; htmx swaps fragments.
+- **URL validation on the server.** Only `http`/`https`, no credentials, and no links back to Tuck: its hostname on any port, or a loopback host (`localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`, `0.0.0.0`) on its port. `localhost:8788` passes. WHATWG parsing keeps `faß` distinct from `fass`. Errors state the rule, keeping the input.
 - **Security headers.** A CSP with no inline scripts and `frame-ancestors 'none'`, `nosniff`, and `Referrer-Policy: strict-origin-when-cross-origin`. Cross-site `POST /links` gets 403. All HTML is escaped by default.
 - **What counts as a click.** Every GET of a short link, prefetch and chat unfurlers included; not HEAD or unknown codes.
 - **Polling over websockets**, which on Workers need a Durable Object hub.
