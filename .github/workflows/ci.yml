@@ -65,8 +65,10 @@ jobs:
       # The helpers sync the Worker's Python once under a lock, then start
       # pywrangler dev with a temp D1 state on free ports.
       - run: npm run test:integration
-      # Linux runners need the browser's system libraries too.
-      - run: npx playwright install --with-deps chromium
+      # Linux runners need the browsers' system libraries too. With WebKit
+      # installed, playwright.config.ts adds the webkit-desktop and
+      # webkit-mobile projects.
+      - run: npx playwright install --with-deps chromium webkit
       # The config only has a list reporter; add html here so a failure leaves
       # a report to upload. playwright.config.ts belongs to the E2E lane.
       - run: npm run test:e2e -- --reporter=list,html
