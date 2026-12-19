@@ -17,11 +17,8 @@ from js import URL
 # $ also matches before a trailing newline.
 CODE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])\Z")
 
-# Path segments that can never be a code or alias (includes Phase 2 names).
-RESERVED: frozenset[str] = frozenset(
-    "links assets static api admin health new checkout pay order orders "
-    "claim wallet nostr bot".split()
-)
+# Paths routed before any code lookup, so a code there could never be reached.
+RESERVED = frozenset({"links", "assets"})
 
 # a-z without the look-alikes l and o, plus 2-9: 32 symbols.
 ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"
