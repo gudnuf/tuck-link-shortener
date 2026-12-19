@@ -27,7 +27,7 @@ const on = (type: string, fn: (d: HxDetail) => void) =>
 const icon = (d: string, w: number) => `<svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}"/></svg>`;
 // Clearing first makes a repeated message a change, so screen readers say it again.
 // A failure is also shown: data-state="error" turns the region into a toast,
-// which a timer (not an animation) takes down, so reduced motion loses nothing.
+// which a timer takes down after 6 s. Failures never animate (PLAN.md §3).
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 const announce = (text: string, failed = false) => {
   const region = $("#announce")!;

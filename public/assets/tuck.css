@@ -674,26 +674,6 @@ a {
   text-wrap: balance;
 }
 
-/* client/app.ts removes the toast after 6 s; with motion allowed it fades
-   out over the last 0.6 s first. */
-@media (prefers-reduced-motion: no-preference) {
-  #announce[data-state="error"]:not(:empty) {
-    animation: toast 6s forwards;
-  }
-}
-
-@keyframes toast {
-  from,
-  90% {
-    opacity: 1;
-  }
-
-  to {
-    opacity: 0;
-    visibility: hidden;
-  }
-}
-
 /* ---------------------------------------------------------------- about
    A native popover: Esc, a click outside and Close all dismiss it with no
    script. A sheet from the bottom edge on a phone, a card under its button on
