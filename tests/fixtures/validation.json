@@ -1,5 +1,5 @@
 {
-  "$comment": "PLAN.md §4 validation table as literal fixtures. Expected values were derived independently (Node new URL / url.domainToASCII, which follow the WHATWG URL Standard browsers use), never by running Tuck. {origin} and {port} are replaced with the app under test (its own free port). status \"created\" means POST /links answers 303 (no HX-Request) and GET /<code> returns 302 with Location === stored. A 422 row inserts no row; message (when not null) is a substring of the response body, which also preserves the input.",
+  "$comment": "PLAN.md §4 validation table as literal fixtures. Expected values were derived independently (Node new URL / url.domainToASCII, which follow the WHATWG URL Standard browsers use), never by running Tuck. {origin} and {port} are replaced with the app under test (its own free port). status \"created\" means POST /links answers 303 (no HX-Request) and GET /<code> returns 302 with Location === stored. A 422 row inserts no row; message is the exact visible text of #form-error, and the response preserves the input.",
   "rows": [
     {
       "input": "  https://example.com/x?q=1#f \n",
@@ -88,199 +88,199 @@
     {
       "input": "example.com/x",
       "status": 422,
-      "message": "Add https:// to the start",
+      "message": "Add https:// to the start of the link.",
       "note": "missing scheme"
     },
     {
       "input": "localhost:3000/x",
       "status": 422,
-      "message": "Add https:// to the start",
+      "message": "Add https:// to the start of the link.",
       "note": "missing scheme (urlsplit would read localhost as a scheme)"
     },
     {
       "input": "ftp://example.com",
       "status": 422,
-      "message": "Use an http or https link",
+      "message": "Use an http or https link.",
       "note": "wrong scheme"
     },
     {
       "input": "javascript:alert(1)",
       "status": 422,
-      "message": "Use an http or https link",
+      "message": "Use an http or https link.",
       "note": "wrong scheme"
     },
     {
       "input": "https://a.com/a\tb",
       "status": 422,
-      "message": null,
+      "message": "Remove spaces and control characters from the link.",
       "note": "inner control character"
     },
     {
       "input": "https://a.com/a b",
       "status": 422,
-      "message": null,
+      "message": "Remove spaces and control characters from the link.",
       "note": "inner whitespace"
     },
     {
       "input": "http://[x",
       "status": 422,
-      "message": null,
+      "message": "Use a link like https://example.com/page.",
       "note": "unparseable, never 500"
     },
     {
       "input": "https://[broken.example/path",
       "status": 422,
-      "message": null,
+      "message": "Use a link like https://example.com/page.",
       "note": "unparseable, never 500"
     },
     {
       "input": "https://example.com:99999/path",
       "status": 422,
-      "message": null,
+      "message": "Use a link like https://example.com/page.",
       "note": "port out of range, never 500"
     },
     {
       "input": "https://example.com:abc/path",
       "status": 422,
-      "message": null,
+      "message": "Use a link like https://example.com/page.",
       "note": "non-numeric port, never 500"
     },
     {
       "input": "http://.com",
       "status": 422,
-      "message": null,
+      "message": "Use a full domain name, like example.com.",
       "note": "empty host label"
     },
     {
       "input": "http://./",
       "status": 422,
-      "message": null,
+      "message": "Use a full domain name, like example.com.",
       "note": "empty host label"
     },
     {
       "input": "https://u:p@a.com/",
       "status": 422,
-      "message": null,
+      "message": "Remove the username and password from the link.",
       "note": "credentials"
     },
     {
       "input": "https://bank.com@evil.example/",
       "status": 422,
-      "message": null,
+      "message": "Remove the username and password from the link.",
       "note": "credentials (deceptive)"
     },
     {
       "input": "{origin}/loop",
       "status": 422,
-      "message": "That link points back to Tuck",
+      "message": "That link points back to Tuck. Use a link to another site.",
       "note": "own origin"
     },
     {
       "input": "http://127.0.0.1:{port}/x",
       "status": 422,
-      "message": "That link points back to Tuck",
+      "message": "That link points back to Tuck. Use a link to another site.",
       "note": "loopback v4 on app port"
     },
     {
       "input": "http://[::1]:{port}/x",
       "status": 422,
-      "message": "That link points back to Tuck",
+      "message": "That link points back to Tuck. Use a link to another site.",
       "note": "loopback v6 on app port"
     },
     {
       "input": "http://LOCALHOST.:{port}/x",
       "status": 422,
-      "message": "That link points back to Tuck",
+      "message": "That link points back to Tuck. Use a link to another site.",
       "note": "case and trailing-dot variant"
     },
     {
       "input": "http://127.9.9.9:{port}/x",
       "status": 422,
-      "message": "That link points back to Tuck",
+      "message": "That link points back to Tuck. Use a link to another site.",
       "note": "anywhere in 127.0.0.0/8 (PLAN step 8)"
     },
     {
       "input": "http://0.0.0.0:{port}/x",
       "status": 422,
-      "message": "That link points back to Tuck",
+      "message": "That link points back to Tuck. Use a link to another site.",
       "note": "0.0.0.0 (PLAN step 8)"
     },
     {
       "input": "http://[::ffff:127.0.0.1]:{port}/x",
       "status": 422,
-      "message": "That link points back to Tuck",
+      "message": "That link points back to Tuck. Use a link to another site.",
       "note": "IPv4-mapped IPv6 loopback on app port"
     },
     {
       "input": "http://[::ffff:7f00:1]:{port}/",
       "status": 422,
-      "message": "That link points back to Tuck",
+      "message": "That link points back to Tuck. Use a link to another site.",
       "note": "IPv4-mapped loopback, hex form"
     },
     {
       "input": "https://999.999.999.999/",
       "status": 422,
-      "message": "Use a full domain name",
+      "message": "Use a full domain name, like example.com.",
       "note": "invalid IPv4 that browsers refuse"
     },
     {
       "input": "https://[fe80::1%25eth0]/",
       "status": 422,
-      "message": "Use a full domain name",
+      "message": "Use a full domain name, like example.com.",
       "note": "IPv6 scope id: browsers refuse it"
     },
     {
       "input": "https://[fe80::1%雪]/",
       "status": 422,
-      "message": "Use a full domain name",
+      "message": "Use a full domain name, like example.com.",
       "note": "IPv6 scope id with non-ASCII: not a valid Location"
     },
     {
       "input": "http://127.1:{port}/x",
       "status": 422,
-      "message": "That link points back to Tuck",
+      "message": "That link points back to Tuck. Use a link to another site.",
       "note": "short IPv4 form browsers read as 127.0.0.1"
     },
     {
       "input": "http://0x7f.0.0.1:{port}/x",
       "status": 422,
-      "message": "That link points back to Tuck",
+      "message": "That link points back to Tuck. Use a link to another site.",
       "note": "hex IPv4 form browsers read as 127.0.0.1"
     },
     {
       "input": "http://2130706433:{port}/x",
       "status": 422,
-      "message": "That link points back to Tuck",
+      "message": "That link points back to Tuck. Use a link to another site.",
       "note": "decimal IPv4 form browsers read as 127.0.0.1"
     },
     {
       "input": "http://tuck.localhost:{port}/x",
       "status": 422,
-      "message": "That link points back to Tuck",
+      "message": "That link points back to Tuck. Use a link to another site.",
       "note": "*.localhost resolves to loopback"
     },
     {
       "input": "http://tuck.localhost.:{port}/x",
       "status": 422,
-      "message": "That link points back to Tuck",
+      "message": "That link points back to Tuck. Use a link to another site.",
       "note": "*.localhost with a trailing dot"
     },
     {
       "input": "https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "status": 422,
-      "message": null,
+      "message": "Use a link of 2,048 characters or fewer.",
       "note": "2049 characters"
     },
     {
       "input": "",
       "status": 422,
-      "message": null,
+      "message": "Paste a link that starts with https://.",
       "note": "empty input"
     },
     {
       "input": "   ",
       "status": 422,
-      "message": null,
+      "message": "Paste a link that starts with https://.",
       "note": "whitespace only is empty after trim"
     }
   ]
