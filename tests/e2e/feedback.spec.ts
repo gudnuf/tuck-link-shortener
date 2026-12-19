@@ -121,6 +121,7 @@ test.describe("first paint", () => {
     await create(page, uniqueUrl(info));
     await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/favicon.svg");
     await expect(page.locator('.mark use[href="/favicon.svg#ink"]')).toBeVisible();
+    await expect(page.locator('.mark use[href="/favicon.svg#stem"]')).toBeVisible();
     await expect(page.locator('.mark use[href="/favicon.svg#corner"]')).toBeVisible();
     for (const target of [page.getByRole("link", { name: "Source on GitHub" }), page.locator("#refresh")]) {
       expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -147,10 +148,10 @@ test("the corner folds once per saved link and respects reduced motion", async (
   expect(await count()).toBe(0);
   await page.locator("#alias").fill("");
   await create(page, uniqueUrl(info));
-  await expect.poll(count).toBe(2);
+  await expect.poll(count).toBe(3);
   await create(page, uniqueUrl(info));
-  await expect.poll(count).toBe(4);
+  await expect.poll(count).toBe(6);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await create(page, uniqueUrl(info));
-  expect(await count()).toBe(4);
+  expect(await count()).toBe(6);
 });

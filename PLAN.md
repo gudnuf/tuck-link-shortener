@@ -42,7 +42,7 @@ The direction was set with Impeccable. It replaced the first direction, "Folded 
 | Color | Ground, ink, muted ink, rule, cobalt action, red error, defined once per theme with `light-dark()`. Errors use text and an icon, never color alone. |
 | Shape | One rounded composer line holds the label, the URL field and Shorten. Pills and hairlines replace bordered boxes. |
 | Focus | A visible ring on every control, at least 3:1 against the ground. |
-| Motion | A CSS-only first-paint entrance that ends by about 300 ms; row transitions on create. All of it is off under reduced motion. |
+| Motion | The new row unfolds and the T folds on a successful save. All of it is off under reduced motion. |
 
 - **Layout.** A one-line headline sits above the composer. The custom alias is a disclosure below it. The list is one grid at every width: the short link as the display line, the destination under it, the count, then Copy and Open.
 - **About and footer.** A native `popover` "About" card, which is a bottom sheet at 360px. A footer link goes to the source on GitHub.
@@ -53,7 +53,7 @@ The direction was set with Impeccable. It replaced the first direction, "Folded 
 - [ ] The URL field and the Shorten button are visible without scrolling at 360×640 and at 1440×900. Check: Playwright `toBeInViewport`.
 - [ ] A 2,000-character URL causes no horizontal overflow at 360px. Check: E2E asserts `scrollWidth <= clientWidth`.
 - [ ] Color has one role per hue: cobalt for the live action, red for errors. Check: the Impeccable audit.
-- [ ] Motion lasts 140–220 ms with ease-out, and none runs under reduced motion. Check: the reduced-motion E2E finds `document.getAnimations()` empty after a create.
+- [ ] Controls transition in 140–220 ms. The save fold finishes in about a second. Reduced motion disables both. Check: the reduced-motion E2E finds `document.getAnimations()` empty after a create.
 - [ ] Every interactive element shows visible focus. Check: a keyboard-only E2E and the hands-on pass.
 
 ## 4. Phase 1 map

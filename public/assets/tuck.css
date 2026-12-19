@@ -203,6 +203,11 @@ a {
   height: 1.7em;
 }
 
+.mark .stem {
+  /* The diagonal crease meets the stem at (42, 22). */
+  transform-origin: 65.625% 34.375%;
+}
+
 .mark .corner {
   fill: var(--red);
   /* Start of the crease at (26, 56) in the 64-unit viewBox. */
@@ -822,14 +827,23 @@ a {
 }
 
 ::view-transition-new(*):only-child {
-  animation: tuck-in var(--dur-base) var(--ease-out) backwards;
+  transform-origin: center top;
+  animation: tuck-in 480ms cubic-bezier(.26, .65, .28, 1) backwards;
 }
 
 @keyframes tuck-in {
   from {
     opacity: 0;
-    clip-path: inset(0 0 100% 0 round 1.25rem);
-    transform: translateY(-0.5rem);
+    transform: perspective(900px) rotateX(-88deg);
+  }
+  28% {
+    opacity: 1;
+  }
+  74% {
+    transform: perspective(900px) rotateX(12deg);
+  }
+  to {
+    transform: perspective(900px) rotateX(0);
   }
 }
 

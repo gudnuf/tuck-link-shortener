@@ -67,17 +67,19 @@ const setPending = (form: HTMLElement, busy: boolean) => {
 let generation = 0, outstanding = 0;
 on("htmx:beforeRequest", (d) => { generation++; setPending(d.elt, true); });
 on("htmx:afterRequest", (d) => d.successful || setPending(d.elt, false));
-// The list swap confirms the save. Let the row transition clear the header
-// snapshot, then flip the corner around the crease from (26,56) to (42,44).
+// Hinge the stem and tip along the two diagonal edges of the favicon.
+// Only the list swap confirms a save. The form also swaps on errors.
 on("htmx:afterSwap", ({ elt, xhr }) => {
   if (elt.id !== "links" || xhr.status !== 201 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const timing = { delay: 220, duration: 460, easing: "ease-in-out" };
-  $(".mark .corner")?.animate(
-    [0, 178, 0].map((angle) => ({ transform: `rotate3d(4, -3, 0, ${angle}deg)` })),
-    timing,
-  );
+  const timing = { delay: 280, duration: 640, easing: "ease-in-out" };
+  $(".mark .stem")?.animate({
+    transform: ["rotate3d(20,-9,0,0deg)", "rotate3d(20,-9,0,118deg)", "rotate3d(20,-9,0,0deg)"],
+  }, timing);
+  $(".mark .corner")?.animate({
+    transform: ["rotate3d(4,-3,0,0deg)", "rotate3d(4,-3,0,178deg)", "rotate3d(4,-3,0,0deg)"],
+  }, { ...timing, delay: 380 });
   $(".mark")?.animate({
-    transform: ["none", "translateY(-2px) rotate(-6deg)", "translateY(1px) scale(1.06, .93)", "none"],
+    transform: ["none", "scale(1.32) rotate(-10deg)", "scale(1.1, .88)", "none"],
   }, timing);
 });
 // A 503 carrying the re-rendered form says so with HX-Retarget. Any other 503

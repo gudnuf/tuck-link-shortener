@@ -6,7 +6,8 @@
       svg { color: #e4eddf; --red: #ff9d94 }
     }
   </style>
-  <path id="ink" fill="currentColor" d="M13 8H58Q61 8 60 11L57 18Q56 21 53 21H39L23 28L25 21H6Q3 21 4 18L7 11Q8.5 8 13 8ZM22.4 30.8 42 22 35.5 49 26 56H19Q15 56 16 52Z"/>
+  <path id="ink" fill="currentColor" d="M13 8H58Q61 8 60 11L57 18Q56 21 53 21H39L23 28L25 21H6Q3 21 4 18L7 11Q8.5 8 13 8Z"/>
+  <path id="stem" fill="currentColor" d="M22.4 30.8 42 22 35.5 49 26 56H19Q15 56 16 52Z"/>
   <g fill="var(--red,#dc3624)">
     <path id="corner" d="M26 56 42 44V50A6 6 0 0 1 36 56Z"/>
   </g>
