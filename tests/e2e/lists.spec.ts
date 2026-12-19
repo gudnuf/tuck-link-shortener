@@ -34,6 +34,9 @@ test("the home page shows the five newest; All links shows every link", async ({
   await expect(page.locator("#refresh")).toHaveAttribute("href", "/links");
   // A row's ticket goes back to this page with Links.
   await page.getByRole("link", { name: `Details for ${tuck.origin}/${made[0]}` }).click();
+  // Links goes back only once app.js has run; before that it is a link to /.
+  await expect(page).toHaveURL(`${tuck.origin}/links/${made[0]}`);
+  await page.waitForLoadState("load");
   await page.getByRole("link", { name: "Links" }).click();
   await expect(page).toHaveURL(`${tuck.origin}/links`);
 });
