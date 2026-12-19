@@ -375,11 +375,13 @@ html:not([data-can-qr]) .qr-open {
 }
 
 /* The composer, the preview line, then one message slot. The slot is always
-   as tall as the longest message at this width (three lines here, two from
-   40rem), so a hint or an error never moves the list. */
+   as tall as the longest message at this width, so a hint or an error never
+   moves the list: four lines here (the longest error takes three in macOS
+   fonts and four in Linux ones), two from 40rem. The fourth line is the gap
+   above the list, which has no margin of its own on a phone. */
 .create {
   display: grid;
-  grid-template-rows: auto auto minmax(4.25rem, auto);
+  grid-template-rows: auto auto minmax(5.5rem, auto);
   margin-top: 1.25rem;
 }
 
@@ -574,7 +576,7 @@ html:not([data-can-qr]) .qr-open {
 
 /* ---------------------------------------------------------------- list */
 .links {
-  margin-top: 1.25rem;
+  margin-top: 0;
 }
 
 .links-title,
@@ -883,6 +885,10 @@ html:not([data-can-qr]) .qr-open {
 
   .create {
     grid-template-rows: auto auto minmax(3rem, auto);
+  }
+
+  .links {
+    margin-top: 1.25rem;
   }
 
   .preview {
