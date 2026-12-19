@@ -204,6 +204,22 @@ a {
   gap: 0.75rem;
 }
 
+/* At a large text size the controls wrap under the heading, still on the
+   right, instead of squeezing Refresh below its 44px target or past the
+   column. The heading's margin pushes the rest of its line right. */
+.links-head {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.links-head .links-title {
+  margin-inline-end: auto;
+}
+
+#refresh {
+  flex: none;
+}
+
 .site-header {
   padding-block: 0.5rem;
 }
@@ -549,7 +565,6 @@ html:not([data-can-copy-image]) #copy-image {
 
 /* The home page's way to every link: quiet, beside Refresh. */
 .all-links {
-  margin-inline-start: auto;
   padding-inline: 0.75rem;
   background: none;
   color: var(--ink-muted);
