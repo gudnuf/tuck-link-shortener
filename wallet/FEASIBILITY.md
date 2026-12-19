@@ -2,24 +2,38 @@
 
 **Decision:** each settlement is one CDK `receive`, then an offline `send` of the change. The receive asks the mint to split its outputs so the change already exists as exact proofs (`SplitTarget::Values`). The mint sees one swap, and the change leg has no fee and makes no network call. This is the receive-then-send default from [PLAN.md §9](../PLAN.md). It has the single-swap property, and it uses public API only. Code: `settle()` in `src/lib.rs`.
 
+**The change does collide with the merchant's NUT-13 restore, and is held as a liability.** A restore from the seed brings unclaimed change back as merchant funds. `hold_owed_change()` reconciles this: it asks the mint (NUT-07) which change proofs are unspent and reserves them under the order id, so they are neither counted nor spent. The merchant knows the change secrets until the payer swaps them, so change is custodial until claimed, as PLAN.md §9 states.
+
 ## Result
 
-`cargo test -p wallet --test feasibility -- --nocapture` (in `nix develop`) on `e0215ac`, 2026-12-18 23:58 UTC: 2 passed in 11.2 s against live Testnut.
+`cargo test -p wallet --test feasibility -- --nocapture` (in `nix develop`) on `f9444c7`, 2026-12-19 00:02 UTC: 2 passed in 12.5 s against live Testnut.
 
 | Step | Amounts (sat) |
 |---|---|
 | Payer funded from an auto-paid bolt11 quote | 64 |
 | Payment 1: gross / receive fee / change / send fee / merchant kept | 16 / 1 / 5 / 0 / 10 |
 | Payment 2: same columns | 13 / 1 / 2 / 0 / 10 |
-| NUT-09 restore into a fresh DB, before the payer claims change | unspent 27 (20 kept + 7 change) |
+| NUT-09 restore into a fresh DB, before the payer claims change | unspent 27 against 20 kept: the 7 sat of change collides |
+| `hold_owed_change` on that restored wallet | held 7, spendable 20; a send of 21 fails |
 | Payer redeems the change | 4 of 5, then 1 of 2 (1 sat fee each) |
+| NUT-07 check of the change proofs | 3 of 3 spent |
 | Restart: drop, reopen the same seed and DB | balance 20, same proof set |
-| NUT-09 restore into a fresh DB, after the claims | unspent 20, spent 7; same proof set |
+| NUT-09 restore into a fresh DB, after the claims | unspent 20, spent 7; same proof set; `hold_owed_change` holds 0 |
 | Restored wallet swaps every proof (counter reuse would fail here) | ok, fee 1 |
 
 The guard test refuses a foreign-mint token, `usd` and `msat` tokens, and a garbled token. Two local TCP listeners stand in for the allowed and the foreign mint, and neither gets a connection. A control call (`fetch_mint_info`) then does connect, which shows that the check would catch one.
 
 `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` are clean on the same SHA.
+
+## Keeping restored change out of merchant funds
+
+| Option | Pinned CDK support | Verdict |
+|---|---|---|
+| Separate counter range for change | Counters are per keyset only, and restore scans every keyset from counter 0 until a gap (`cdk-0.18.8/src/wallet/mod.rs:721`). Restore would still find a separate range. | Not supported |
+| Second derived seed used only for change | Every swap output comes from the wallet's one seed (`wallet/swap/mod.rs:236,291,302`). A change seed needs a second wallet and a second swap: two mint calls and 1 more sat of fee. | Works, not clean |
+| Owed change as a liability keyed by `order_id`, reconciled with NUT-07 | `check_proofs_spent` is NUT-07 (`wallet/proofs.rs:96`). `Wallet.localstore` is public (`wallet/mod.rs:153`), and its `reserve_proofs(ys, operation_id)` (`cdk-common-0.18.8/src/database/wallet/mod.rs:179`) moves proofs out of `Unspent`. `total_balance` counts `Unspent` only (`wallet/balance.rs:10-20`). Restore leaves stored proofs untouched (`wallet/mod.rs:850-858`), so the hold survives a second restore. | **Chosen** |
+
+P1 stores each order's change proofs (or their Ys) with the order. After any restore it runs `hold_owed_change` per open order. Change spent per NUT-07 is not held; change still unspent at TTL end may be released to the merchant.
 
 ## Evidence from the pinned source
 
@@ -50,7 +64,7 @@ Denominations are powers of two from 1 to 2^31. At 100 ppk, a swap of 1 to 10 in
 
 ## Open risks
 
-- **Unclaimed change shows up as merchant funds after a restore.** P1 has to record change obligations by `order_id` and subtract them, and it must never spend restored change until NUT-07 reports it spent or the TTL ends.
+- **The hold depends on P1 storing change proofs per order.** If an order record is lost, its restored change is indistinguishable from merchant funds.
 - **The online-send fallback is untested.** It runs only if the fee moves between the pre-check and the receive.
 - **The payer pays 1 sat to redeem change.** With `include_fee` off, change of 1 sat is worth 0 to the payer. Whether the merchant should prepay that fee is open (PLAN.md §13 Q6).
 - **The pre-swap `Underpaid` check is not covered by a test.** _(pending: P1 unit test)_
