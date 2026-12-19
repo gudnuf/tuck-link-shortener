@@ -28,30 +28,31 @@ Tuck turns a long URL into a short link, redirects visitors, counts each redirec
 | Out | Accounts, wallet or Nostr code, JSON API, deployment, Docker, Rust | Accounts, real funds, public broadcasts or deployment without approval, a rewrite of the web app |
 | Never | AI in the product, RMP or native apps, analytics beyond the click count, fake stats or marketing hero | Same |
 
-## 3. Visual direction: "Folded paper"
+## 3. Visual direction: "Shorthand"
 
-The direction was set with Impeccable.
+The direction was set with Impeccable. It replaced the first direction, "Folded paper", after the human found that one too boxy and stacked.
 
-**Rationale.** The brief asks for precise, quiet and a little playful, and the product's single idea is something long tucked into something small. Folded paper carries that idea with almost no ornament: a warm sheet, crisp ink, and one bright fold where the action happens. It stays legible and calm when someone uses it many times a day.
+**Rationale.** Tuck is a quick tool used many times a day, so it should read like a steno pad. The page is calm, the one live action is obvious, and the list is easy to scan.
+- **Palette.** An eye-ease green ground and blue-black ink in light mode; carbon-paper indigo in dark mode.
+- **Color roles.** Cobalt marks only the live action: Shorten, then the new row's Copy. Red is reserved for errors and the mark's hook.
 
-| Token group | Content (named now; values set in Lane C) |
+| Token group | Content |
 |---|---|
-| Type | `--font-ui`: a precise grotesque. A system stack is acceptable, or a self-hosted subset; never a CDN. `--font-code`: monospace, used for codes and URLs only. A step scale `--step--1` to `--step-3`, with tabular numerals for counts. |
-| Color | `--paper` (warm off-white), `--ink` (near-black), `--ink-muted`, `--rule`, `--accent` (saturated tangerine/vermilion), `--accent-ink`. Errors use a darker shade of the accent hue plus text and an icon, never color alone. |
-| Space | `--space-1` to `--space-6` on one ratio. Tight inside groups, generous between them. |
-| Radius | `--radius-s` (inputs, buttons) and `--radius-m` (list surface). Paper-like and nearly square. |
-| Focus | `--focus-ring`: accent, offset, at least 3:1 against paper, on every control. |
-| Motion | `--dur-fast` and `--dur-base` (140–220 ms), `--ease-out` (exponential). All set to 0 under reduced motion. |
+| Type | System UI stack for text, monospace for codes and URLs. No webfonts. Tabular numerals for counts. |
+| Color | Ground, ink, muted ink, rule, cobalt action, red error, defined once per theme with `light-dark()`. Errors use text and an icon, never color alone. |
+| Shape | One rounded composer line holds the label, the URL field and Shorten. Pills and hairlines replace bordered boxes. |
+| Focus | A visible ring on every control, at least 3:1 against the ground. |
+| Motion | A CSS-only first-paint entrance that ends by about 300 ms; row transitions on create. All of it is off under reduced motion. |
 
-- **Mark and favicon.** A long horizontal stroke that folds back on itself into a short loop, drawn as one SVG path in `currentColor` with the fold in accent. The favicon uses the same path.
-- **Signature motion.** After a create succeeds, the new row settles into the top of the list while existing rows slide down to make room, echoing the fold in the mark. It uses htmx `hx-swap="outerHTML transition:true"` on `#links` with per-row `view-transition-name: link-<id>`. Only one mechanism runs per swap. The input, header and scroll position stay still. Count refreshes, redirects and failures never animate.
-- **Microinteractions.** Copy changes to a check mark, the alias field reveals, and a changed count gets a brief accent tick. These use opacity and small transforms only.
+- **Layout.** A one-line headline sits above the composer. The custom alias is a disclosure below it. The list is one grid at every width: the short link as the display line, the destination under it, the count, then Copy and Open.
+- **About and footer.** A native `popover` "About" card, which is a bottom sheet at 360px. A footer link goes to the source on GitHub.
+- **Signature motion.** After a create succeeds, the new row settles into the top of the list (`hx-swap="outerHTML transition:true"` on `#links`). Count refreshes, redirects and failures never animate. There are no cross-document view transitions, because they broke no-JS form posts.
 
 **Checkable visual goals**
 - [ ] All text meets WCAG AA contrast, and the focus ring is at least 3:1. Check: the Impeccable audit plus an axe scan in E2E.
 - [ ] The URL field and the Shorten button are visible without scrolling at 360×640 and at 1440×900. Check: Playwright `toBeInViewport`.
 - [ ] A 2,000-character URL causes no horizontal overflow at 360px. Check: E2E asserts `scrollWidth <= clientWidth`.
-- [ ] Only one chromatic hue appears. Check: in the CSS, only `--accent*` tokens have chroma.
+- [ ] Color has one role per hue: cobalt for the live action, red for errors. Check: the Impeccable audit.
 - [ ] Motion lasts 140–220 ms with ease-out, and none runs under reduced motion. Check: the reduced-motion E2E finds `document.getAnimations()` empty after a create.
 - [ ] Every interactive element shows visible focus. Check: a keyboard-only E2E and the hands-on pass.
 

@@ -121,7 +121,7 @@ TABLE = """<table class="links-table">
 # Without JS the Refresh form reloads the page; app.ts updates in place instead.
 LINKS_HEAD = Markup(
     '<div class="links-head">\n'
-    '<h2 id="links-title" class="links-title">Your links</h2>\n'
+    '<h2 id="links-title" class="links-title">Links</h2>\n'
     '<form action="/" method="get"><button id="refresh" class="button" '
     'type="submit">Refresh</button></form>\n</div>\n'
 )

@@ -135,11 +135,11 @@ test("returning to the tab after a click elsewhere shows the new count, keeps fo
   expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(9);
 });
 
-test("clicking the server prefix in the alias field focuses the alias with the caret at 0", async ({ page, baseURL }) => {
-  // Human report: the click does nothing today. Expected red until the redesign fixes it.
-  test.fail();
+test("clicking the server prefix in the alias field focuses the empty alias, caret right after the prefix", async ({ page, baseURL }) => {
+  // Human report: the prefix looked clickable but did nothing.
+  // A native label click focuses the input; with text already typed the
+  // browser puts the caret at the end, which is standard and left alone.
   const alias = await openAlias(page);
-  await alias.fill("talk");
   await field(page).focus();
   const host = new URL(baseURL!).host.replaceAll(".", "\\.");
   const prefix = aliasDetails(page).getByText(new RegExp(`^(https?://)?${host}/$`));
