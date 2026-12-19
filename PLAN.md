@@ -34,7 +34,7 @@ The direction was set with Impeccable. It replaced the first direction, "Folded 
 
 **Rationale.** Tuck is a quick tool used many times a day, so it should read like a steno pad. The page is calm, the one live action is obvious, and the list is easy to scan.
 - **Palette.** An eye-ease green ground and blue-black ink in light mode; carbon-paper indigo in dark mode.
-- **Color roles.** Cobalt marks only the live action: Shorten, then the new row's Copy. Red is reserved for errors and the mark's hook.
+- **Color roles.** Cobalt marks only the live action: Shorten, then the new row's Copy. Red is reserved for errors and the mark's folded corner.
 
 | Token group | Content |
 |---|---|
@@ -69,7 +69,8 @@ src/entry.py      # fetch handler, explicit dispatch, HTTP only
 src/links.py      # normalize_url, code/alias rules, SQL
 src/views.py      # pages and fragments
 src/markup.py     # escape-by-default helper (not html.py: it would shadow the stdlib)
-public/assets/    # htmx.min.js (2.0.11), app.js (built), tuck.css, mark.svg
+public/assets/    # htmx.min.js (2.0.11), app.js (built), tuck.css
+public/favicon.svg        # shared with the header
 public/favicon.svg
 tests/integration/  tests/e2e/  tests/fixtures/destination/   # second-origin page on :8788
 playwright.config.ts  README.md  AI_NOTES.md
@@ -183,7 +184,7 @@ The lead acts as a meta-agent. It owns PLAN.md, reviews every diff, integrates, 
 | **0 · Contract freeze** (short; the lead reviews it) | `wrangler.toml`, `pyproject.toml`/`uv.lock`, `package.json` with **all** npm scripts as stubs, `tsconfig.json`, migration 0001, `src/entry.py` route stubs, vendored htmx, `tuck.css` token names, the UI contract and `contract.html` in §4 | Right after the Gate 1 merge | M0: the frozen interfaces |
 | **A · Launch** | `flake.nix`, `flake.lock`, `dev`, `scripts/bootstrap`, `.gitignore` | After M0 | M1 |
 | **B · Core** (sole owner of server, SQL and markup) | `src/**`, `migrations/**` | After M0 | M2–M5, then M7 (alias) |
-| **C · Design** | `public/assets/tuck.css`, `client/app.ts`, `mark.svg`, `public/favicon.svg` | After M0 | M6. Markup changes go to Lane B as requests. |
+| **C · Design** | `public/assets/tuck.css`, `client/app.ts`, `public/favicon.svg` | After M0 | M6. Markup changes go to Lane B as requests. |
 | **D · Verification** | `tests/**`, `playwright.config.ts` | After M0. Installs browsers early (outside the launch path). | Destination fixture and smoke suite by M3. E2E specs run once M5 labels are stable. |
 
 **Protect order.** This is the sequence for getting checks green, not a list of cuts: create → redirect and count → list → persistence across restart → validation and 404 → alias. Polish lanes run in parallel but never block these.

@@ -1,7 +1,7 @@
 /* Tuck: "Shorthand".
    A steno pad's palette: eye-ease green paper, blue-black ink, ballpoint
    cobalt for the one live action, and the margin rule's red for errors and
-   the hook in the mark. Dark is the carbon copy. Pills and hairlines, no boxes. */
+   the folded corner. Dark is the carbon copy. Pills and hairlines, no boxes. */
 :root {
   color-scheme: light dark;
 
@@ -199,8 +199,14 @@ a {
 }
 
 .mark {
-  width: 2.5em;
-  height: 1.25em;
+  width: 1.7em;
+  height: 1.7em;
+}
+
+.mark .corner {
+  fill: var(--red);
+  /* Start of the crease at (26, 56) in the 64-unit viewBox. */
+  transform-origin: 40.625% 87.5%;
 }
 
 .site-tools {
@@ -597,7 +603,7 @@ a {
   display: none;
 }
 
-/* The destination hangs under its short link on the mark's own stroke, used
+/* The destination hangs under its short link on a return stroke, used
    as a mask so it takes the text color. It is escaped text, never a link: one ellipsized line,
    full value in the title tooltip. */
 .link-dest {
@@ -615,7 +621,7 @@ a {
   width: 1.25rem;
   height: 0.625rem;
   background: currentColor;
-  /* The mark's path inline, so the stylesheet does not fetch mark.svg again. */
+  /* Keep the return stroke independent of the logo. */
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 14.5H28a4.75 4.75 0 0 0 0-9.5h-7.5'/%3E%3C/svg%3E")
     center / contain no-repeat;
 }
@@ -827,31 +833,9 @@ a {
   }
 }
 
-/* Entrance, on a full page load only: the hook of the mark draws in. The
-   rest of the page is opaque and still from the first paint, so reloads and
-   no-JS posts never flash. --fold inherits into the <use> shadow tree, where
-   page selectors cannot reach. Done by 280ms. */
-@property --fold {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 0;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .mark {
-    animation: fold-in var(--dur-base) var(--ease-out) 60ms backwards;
-  }
-}
-
 @keyframes settle {
   from {
     opacity: 0;
     transform: translateY(6px);
-  }
-}
-
-@keyframes fold-in {
-  from {
-    --fold: 1;
   }
 }

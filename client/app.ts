@@ -67,6 +67,19 @@ const setPending = (form: HTMLElement, busy: boolean) => {
 let generation = 0, outstanding = 0;
 on("htmx:beforeRequest", (d) => { generation++; setPending(d.elt, true); });
 on("htmx:afterRequest", (d) => d.successful || setPending(d.elt, false));
+// The list swap confirms the save. Let the row transition clear the header
+// snapshot, then flip the corner around the crease from (26,56) to (42,44).
+on("htmx:afterSwap", ({ elt, xhr }) => {
+  if (elt.id !== "links" || xhr.status !== 201 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const timing = { delay: 220, duration: 460, easing: "ease-in-out" };
+  $(".mark .corner")?.animate(
+    [0, 178, 0].map((angle) => ({ transform: `rotate3d(4, -3, 0, ${angle}deg)` })),
+    timing,
+  );
+  $(".mark")?.animate({
+    transform: ["none", "translateY(-2px) rotate(-6deg)", "translateY(1px) scale(1.06, .93)", "none"],
+  }, timing);
+});
 // A 503 carrying the re-rendered form says so with HX-Retarget. Any other 503
 // (the outer handler's plain text) must not replace the list.
 on("htmx:beforeSwap", (d) => {

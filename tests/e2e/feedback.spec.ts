@@ -116,15 +116,41 @@ test.describe("first paint", () => {
     expect((await about.boundingBox())!.x).toBe(before);
   });
 
-  test("the mark is referenced once and tap targets are at least 44px", async ({ page }, info) => {
+  test("the header uses the favicon and tap targets are at least 44px", async ({ page }, info) => {
     await page.goto("/");
     await create(page, uniqueUrl(info));
-    // The header <use> is the only reference; the stylesheet must not fetch it again.
-    await expect(page.locator('use[href="/assets/mark.svg#mark"]')).toHaveCount(1);
-    const css = await (await page.request.get("/assets/tuck.css")).text();
-    expect(css).not.toMatch(/url\([^)]*mark\.svg/);
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/favicon.svg");
+    await expect(page.locator('.mark use[href="/favicon.svg#ink"]')).toBeVisible();
+    await expect(page.locator('.mark use[href="/favicon.svg#corner"]')).toBeVisible();
     for (const target of [page.getByRole("link", { name: "Source on GitHub" }), page.locator("#refresh")]) {
       expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
   });
+});
+
+test("the corner folds once per saved link and respects reduced motion", async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  // Observe at swap time so a slow assertion cannot miss a short animation.
+  const folds = await page.locator(".mark").evaluateHandle((el) => {
+    const seen = new Set<Animation>();
+    document.addEventListener("htmx:afterSwap", () => {
+      for (const animation of el.getAnimations({ subtree: true })) seen.add(animation);
+    });
+    return seen;
+  });
+  const count = () => folds.evaluate((seen) => seen.size);
+  await field(page).fill(uniqueUrl(info));
+  await (await openAlias(page)).fill("links");
+  await shorten(page).click();
+  await expect(formError(page)).toContainText("reserved");
+  expect(await count()).toBe(0);
+  await page.locator("#alias").fill("");
+  await create(page, uniqueUrl(info));
+  await expect.poll(count).toBe(2);
+  await create(page, uniqueUrl(info));
+  await expect.poll(count).toBe(4);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await create(page, uniqueUrl(info));
+  expect(await count()).toBe(4);
 });

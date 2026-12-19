@@ -167,7 +167,6 @@ test.describe("list updates", () => {
     await page.goto("/");
     const count = rowFor(page, destination).locator("[data-count]");
     await expect(count).toHaveText("0");
-    // The first-paint mark fold-in ends first.
     await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
     await page.request.get(`/${code}`, { maxRedirects: 0 });
     await page.locator("#refresh").click();
