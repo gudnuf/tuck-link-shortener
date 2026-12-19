@@ -4,7 +4,9 @@
 import type { Locator, Page } from "@playwright/test";
 import { aliasField, create, expect, field, formError, rowFor, shorten, test, uniqueUrl } from "./fixtures";
 
-const linksTop = async (page: Page) => (await page.locator("#links").boundingBox())!.y;
+// Measured in the document, so a scroll between two readings does not count.
+const linksTop = (page: Page) =>
+  page.locator("#links").evaluate((el) => el.getBoundingClientRect().y + scrollY);
 const fits = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 const uniqueAlias = (info: { workerIndex: number; project: { name: string } }) =>
