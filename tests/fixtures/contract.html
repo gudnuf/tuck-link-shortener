@@ -1,7 +1,9 @@
 <!doctype html>
 <!--
   Tuck UI contract (frozen in Lane 0, PLAN.md §4 "Frozen UI contract").
-  The redesign kept every id, data- name and data-state value; classes changed.
+  The create-flow redesign added the ticket page (GET /links/<code>) and
+  removed the QR dialog, the row Share and QR buttons, the alias hint and the
+  just-created row.
 
   Lane B renders exactly these ids, classes and data- attributes. Lane C styles
   and scripts only names that appear in this file. Lane D's check:contract fails
@@ -14,32 +16,53 @@
 
   data-state vocabulary (the only values used anywhere):
     #links[data-state]           empty | list | unavailable  (unavailable: D1
-                                 failed reading the list; a create that was
-                                 saved still shows its own row)
+                                 failed reading the list)
     tr.link[data-long-code]      on a row whose code is longer than 28
                                  characters: on a phone its count moves down
                                  beside the destination, so the code is never
                                  cut to make room for it.
-    tr.link[data-state]          just-created      (absent on other rows;
-                                 client/app.ts removes it at the next list
-                                 update or when the form shows an error, which
-                                 also hides the badge)
     #announce[data-state]        error             (set by client/app.ts for a
-                                 failed refresh: the live region shows as a
-                                 toast; absent for every other announcement)
+                                 failed refresh, share or save: the live region
+                                 shows as a toast; absent for every other
+                                 announcement)
     #create-form[data-state]     pending | error   (absent when idle; pending is
                                  set by client/app.ts with aria-busy="true")
     button.copy[data-state]      copied            (set by client/app.ts, which
                                  swaps the icon for a check for 1.6 s)
     main[data-state]             404               (not-found page only)
 
-  Other hooks:
-    #create-form #url #alias #form-error #alias-hint #links #announce
-    #link-<id>                   one row per link, <id> = links.id
-    [data-count]                 the click count cell's number. The cell shows a
-                                 pointer icon and the number; "Clicks" is a
-                                 title tooltip and visually hidden text before
-                                 the number, so the cell reads "Clicks 12".
+  Create:
+    #create-form                 "Long URL" (#url) and "Alias, optional"
+                                 (#alias, after the origin prefix in
+                                 .field-prefix), each a label.field wrapping its
+                                 input, so a click anywhere on the field focuses
+                                 it. With htmx a success answers HX-Redirect to
+                                 the ticket; without JS a 303. An error swaps the
+                                 form itself (outerHTML).
+    #form-error                  the message: names the problem, then the rule.
+    [data-pending-label]         on the submit button: its text while pending
+    [data-network-error]         on #form-error: the message shown when the
+                                 request fails before any response
+    autofocus                    one per response: the invalid field of an
+                                 error-state form, or Shorten when a save failed
+                                 with no field at fault (each with
+                                 aria-describedby="form-error"; the htmx 503
+                                 also fills #announce out of band); on a ticket
+                                 after a create, its heading (tabindex="-1").
+
+  List:
+    #link-<id>                   one row per link, <id> = links.id. Rows keep
+                                 explicit ARIA roles in the real page, since
+                                 tuck.css changes their display.
+    a.short                      the row's short URL links to its ticket
+                                 (/links/<code>), named "Details for <short
+                                 url>". tuck.css stretches it over the row, so
+                                 the whole row but Copy opens the ticket.
+                                 .chevron marks it. Nothing in the list links
+                                 to the destination or to the short URL.
+    [data-count]                 the click count number. In a row the cell
+                                 shows a pointer icon and the number; "Clicks"
+                                 is a title tooltip and visually hidden text.
                                  client/app.ts updates only the number.
     [data-short-url]             absolute short URL text; selected as the
                                  clipboard fallback when copying fails. The
@@ -47,65 +70,9 @@
                                  no room. A host too long for the row loses its
                                  start to an ellipsis; the bdi keeps the rest
                                  left to right, so the code stays whole.
-    a.short                      the short URL is the link that opens it, in a
-                                 new tab, so opening counts a click. Its
-                                 aria-label adds "(opens in a new tab)". The
-                                 stored destination is never an href.
-    [data-copy]                  on the Copy button, an icon named by aria-label
-                                 ("Copy <short url>") with a title tooltip: the
-                                 absolute short URL
-    [data-share]                 on the Share button (.share), an icon named
-                                 "Share <short url>": the absolute short URL,
-                                 passed to navigator.share with the title "Tuck
-                                 link". Shown only under html[data-can-share],
-                                 which client/app.ts sets when navigator.share
-                                 exists and canShare accepts the data.
-    [data-qr]                    on the QR button (.qr-open), an icon named "QR
-                                 code for <short url>": the absolute short URL.
-                                 Shown only under html[data-can-qr], which
-                                 client/app.ts sets, so never without JS.
-    #qr                          one native modal dialog on the home page.
-                                 client/app.ts draws the code into #qr-code
-                                 (black on white in both themes, with a quiet
-                                 zone), names it "QR code for <short url>",
-                                 writes the URL into #qr-url and calls
-                                 showModal(). Esc or Close closes it and the
-                                 browser returns focus to the button.
-    [data-pending-label]         on the submit button: its text while pending
-    [data-network-error]         on #form-error: the message shown when the
-                                 request fails before any response
-    style="view-transition-name: link-<id>" on each row (signature motion)
-    autofocus                    one per response: the just-created row's Copy
-                                 in the htmx fragment, its short link on a full page
-                                 (Copy is hidden without JS); the invalid field
-                                 of an error-state form; or Shorten when a save
-                                 failed with no field at fault. Each carries
-                                 aria-describedby="form-error" when it marks an
-                                 error, so #form-error has no alert role. The
-                                 htmx 503 also fills #announce out of band.
-    #form-error #alias-hint      one message slot under the preview line, always
-                                 as tall as its longest message: the hint shows
-                                 until #form-error has text, which takes its
-                                 place, so a message never moves the list.
-    noscript                     the page head hides .copy when scripts are
-                                 off, since copying needs the clipboard API.
-    #about                       the About card: a native popover in .site-tools,
-                                 opened by .about-toggle (popovertarget) and
-                                 closed by Esc, a click outside or .about-close.
-                                 No script. It follows its button in the DOM so
-                                 Tab reaches it next. Shown in the first
-                                 snapshot only, like #theme-toggle.
-    label.preview                the short link the form will make: "Your link",
-                                 the origin prefix and #alias in .slug with a
-                                 pencil. It is always shown. The label wraps the
-                                 line. A host too long for the line loses its
-                                 start to an ellipsis, and .slug keeps a fixed
-                                 width, so typing moves nothing. A click on
-                                 the prefix or the pencil
-                                 focuses the input with no script; the hidden
-                                 text completes the accessible name. An empty
-                                 #alias shows the placeholder "random".
-    .site-footer .source-link    the repository link, on every page.
+    [data-copy]                  on a Copy button: the absolute short URL. In a
+                                 row an icon named "Copy <short url>" with a
+                                 title; on the ticket the labelled "Copy link".
     .links-head #refresh         heading row of #links and its Refresh control,
                                  an icon link to / (named by aria-label, with a
                                  title tooltip) so it reloads without JS.
@@ -114,6 +81,52 @@
                                  the list in place (counts, plus new rows at
                                  the top); the same update runs every 15 s
                                  while the tab is visible.
+
+  Ticket (main.ticket, GET /links/<code>):
+    #back                        "Links": client/app.ts goes back in history
+                                 when the list was the previous page, which
+                                 keeps its scroll; otherwise a link to /.
+                                 "Shorten another" is a link to /.
+    .ticket-title                the short URL as the h1. .badge "Created" sits
+                                 in it only on ?created=1, which client/app.ts
+                                 drops from the address.
+    .ticket-open                 icon link to the short URL in a new tab, so
+                                 opening counts a click: "Open <short url> in a
+                                 new tab". The destination (.ticket-dest dd) is
+                                 escaped text, never an href.
+    time[datetime]               the UTC creation time; client/app.ts rewrites
+                                 the text in local time.
+    [data-share]                 on .share: the absolute short URL, passed to
+                                 navigator.share with the title "Tuck link".
+                                 Shown only under html[data-can-share], which
+                                 client/app.ts sets when navigator.share exists
+                                 and canShare accepts the data. .share-label is
+                                 visually hidden on a phone.
+    #qr-code [data-qr]           .ticket-qr shows the code only under
+                                 html[data-can-qr] (client/app.ts draws it from
+                                 data-qr, black on white in both themes, with a
+                                 quiet zone), so never without JS.
+    #save-image                  PNG of the code: the share sheet with a file
+                                 on a touch screen that can share one, else a
+                                 download of tuck-<code>.png.
+    .save-more #save-menu        a native popover, shown only with a fine
+                                 pointer: #copy-image (only under
+                                 html[data-can-copy-image], set when the
+                                 browser can write a PNG to the clipboard) and
+                                 #print (print CSS keeps the short link and the
+                                 code only, black on white).
+
+  Shell:
+    noscript                     the page head hides .copy when scripts are
+                                 off, since copying needs the clipboard API.
+    #about                       the About card: a native popover in .site-tools,
+                                 opened by .about-toggle (popovertarget) and
+                                 closed by Esc, a click outside or .about-close.
+                                 No script. It follows its button in the DOM so
+                                 Tab reaches it next. Shown in the first
+                                 snapshot only, like #theme-toggle.
+    .site-footer .source-link    the repository link, on every page.
+    #announce                    the polite live region.
 
   Theme (class-based):
     html.theme-light | html.theme-dark   explicit choice; no class = follow
@@ -145,7 +158,7 @@
 <!-- Theme classes go on <html>; listed here so check:contract sees both. -->
 <template data-contract="theme"><div class="theme-light theme-dark"></div></template>
 <!-- Capability flags also go on <html>, set by client/app.ts. -->
-<template data-contract="capabilities"><div data-can-share data-can-qr></div></template>
+<template data-contract="capabilities"><div data-can-share data-can-qr data-can-copy-image></div></template>
 <template data-contract="long-code"><table><tr class="link" data-long-code></tr></table></template>
 
 <!-- ============================================================ empty -->
@@ -168,34 +181,20 @@
 <main class="workspace">
   <h1 class="lede">Tuck a long link into a short one.</h1>
   <form id="create-form" class="create" action="/links" method="post"
-        hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true settle:0ms"
-        hx-sync="this:drop">
+        hx-post="/links" hx-swap="outerHTML settle:0ms" hx-sync="this:drop">
     <div class="composer">
-      <div class="field">
-        <label class="field-label" for="url">Long URL</label>
+      <label class="field" for="url"><span class="field-label">Long URL</span>
         <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
                autocapitalize="none" autocorrect="off" spellcheck="false"
-               placeholder="https://" value="">
-      </div>
-      <button class="button button-primary" type="submit" data-pending-label="Shortening…">Shorten</button>
+               placeholder="https://" value=""></label>
+      <label class="field" for="alias"><span class="field-label">Alias, optional</span>
+        <span class="field-prefix"><bdi>localhost:8787/</bdi></span><input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
+               autocapitalize="none" autocorrect="off" spellcheck="false"
+               placeholder="random" value=""></label>
     </div>
-    <label class="preview" for="alias">
-      <span class="preview-label">Your link</span>
-      <span class="preview-url">
-        <span class="field-prefix"><bdi>localhost:8787/</bdi></span>
-        <span class="visually-hidden">custom alias (optional, empty for a random code)</span>
-        <span class="slug">
-          <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
-                 autocapitalize="none" autocorrect="off" spellcheck="false"
-                 placeholder="random" value="" aria-describedby="alias-hint">
-          <svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M10.5 2.5l3 3L6 13l-3.5.5L3 10z M9 4l3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-      </span>
-    </label>
     <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. Check your connection and try again."></p>
-    <p id="alias-hint" class="field-hint">Leave empty for a random code, or type 3 to 32 letters, digits or hyphens. Saved in lowercase.</p>
+    <button class="button button-primary" type="submit" data-pending-label="Shortening…">Shorten</button>
   </form>
-
   <section id="links" class="links" data-state="empty" aria-labelledby="links-title">
     <div class="links-head">
       <h2 id="links-title" class="links-title">Links</h2>
@@ -205,19 +204,12 @@
   </section>
 </main>
 <div id="announce" class="visually-hidden" role="status" aria-live="polite"></div>
-<dialog id="qr" class="qr" aria-labelledby="qr-title" closedby="any">
-  <h2 id="qr-title" class="qr-title">QR code</h2>
-  <svg id="qr-code" class="qr-code" role="img"></svg>
-  <code id="qr-url" class="qr-url"></code>
-  <form method="dialog"><button class="button">Close</button></form>
-</dialog>
 <footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></footer>
 </section>
 
-<!-- ============================================================ list + just-created + copied -->
+<!-- ============================================================ list + copied -->
 <section class="contract-state" data-contract="list">
-<p class="contract-label">states: list, just-created (row 2, via ?created= or htmx 201), copied (row 2 Copy button)</p>
-<header class="site-header">
+<p class="contract-label">states: list, copied (row 2 Copy button)</p>
   <a class="brand" href="/"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><use href="/favicon.svg#ink"></use><g class="stem"><use href="/favicon.svg#stem"></use><use class="corner" href="/favicon.svg#corner"></use></g></svg><span class="brand-name">Tuck</span></a>
   <div class="site-tools">
     <button class="button about-toggle" type="button" popovertarget="about">About</button>
@@ -226,34 +218,20 @@
 <main class="workspace">
   <h1 class="lede">Tuck a long link into a short one.</h1>
   <form id="create-form" class="create" action="/links" method="post"
-        hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true settle:0ms"
-        hx-sync="this:drop">
+        hx-post="/links" hx-swap="outerHTML settle:0ms" hx-sync="this:drop">
     <div class="composer">
-      <div class="field">
-        <label class="field-label" for="url">Long URL</label>
+      <label class="field" for="url"><span class="field-label">Long URL</span>
         <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
                autocapitalize="none" autocorrect="off" spellcheck="false"
-               placeholder="https://" value="">
-      </div>
-      <button class="button button-primary" type="submit" data-pending-label="Shortening…">Shorten</button>
+               placeholder="https://" value=""></label>
+      <label class="field" for="alias"><span class="field-label">Alias, optional</span>
+        <span class="field-prefix"><bdi>localhost:8787/</bdi></span><input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
+               autocapitalize="none" autocorrect="off" spellcheck="false"
+               placeholder="random" value=""></label>
     </div>
-    <label class="preview" for="alias">
-      <span class="preview-label">Your link</span>
-      <span class="preview-url">
-        <span class="field-prefix"><bdi>localhost:8787/</bdi></span>
-        <span class="visually-hidden">custom alias (optional, empty for a random code)</span>
-        <span class="slug">
-          <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
-                 autocapitalize="none" autocorrect="off" spellcheck="false"
-                 placeholder="random" value="" aria-describedby="alias-hint">
-          <svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M10.5 2.5l3 3L6 13l-3.5.5L3 10z M9 4l3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-      </span>
-    </label>
     <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. Check your connection and try again."></p>
-    <p id="alias-hint" class="field-hint">Leave empty for a random code, or type 3 to 32 letters, digits or hyphens. Saved in lowercase.</p>
+    <button class="button button-primary" type="submit" data-pending-label="Shortening…">Shorten</button>
   </form>
-
   <section id="links" class="links" data-state="list" aria-labelledby="links-title">
     <div class="links-head">
       <h2 id="links-title" class="links-title">Links</h2>
@@ -269,48 +247,35 @@
         </tr>
       </thead>
       <tbody>
-        <tr id="link-3" class="link" style="view-transition-name: link-3">
-          <td class="link-short"><a class="short" href="http://localhost:8787/demo-day" target="_blank" rel="noopener noreferrer" aria-label="http://localhost:8787/demo-day (opens in a new tab)"><code data-short-url><span class="short-scheme">http://</span><bdi>localhost:8787/demo-day</bdi></code></a></td>
+        <tr id="link-3" class="link">
+          <td class="link-short"><a class="short" href="/links/demo-day" aria-label="Details for http://localhost:8787/demo-day"><code data-short-url><span class="short-scheme">http://</span><bdi>localhost:8787/demo-day</bdi></code></a></td>
           <td class="link-dest"><span class="link-url" title="https://example.com/talks/2026/demo-day?utm_source=slides#agenda">https://example.com/talks/2026/demo-day?utm_source=slides#agenda</span></td>
           <td class="link-count" title="Clicks"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 2.5l3.6 10 1.7-4.2 4.2-1.7z M9 9l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="visually-hidden">Clicks </span><span data-count>12</span></td>
-          <td class="link-actions">
-            <button class="button copy" type="button" data-copy="http://localhost:8787/demo-day" aria-label="Copy http://localhost:8787/demo-day" title="Copy"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <button class="button share" type="button" data-share="http://localhost:8787/demo-day" aria-label="Share http://localhost:8787/demo-day" title="Share"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 10V1.5 M5 4.5l3-3 3 3 M5 7.5H3.5v7h9v-7H11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <button class="button qr-open" type="button" data-qr="http://localhost:8787/demo-day" aria-label="QR code for http://localhost:8787/demo-day" title="QR code"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M2.5 2.5h4v4h-4z M9.5 2.5h4v4h-4z M2.5 9.5h4v4h-4z M9.5 9.5v4 M13.5 9.5v4 M11.5 11.5v.01" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          </td>
+          <td class="link-actions"><span class="chevron"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><button class="button copy" type="button" data-copy="http://localhost:8787/demo-day" aria-label="Copy http://localhost:8787/demo-day" title="Copy"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td>
         </tr>
-        <tr id="link-2" class="link" data-state="just-created" style="view-transition-name: link-2">
-          <td class="link-short"><a class="short" href="http://localhost:8787/k3m9q2" target="_blank" rel="noopener noreferrer" aria-label="http://localhost:8787/k3m9q2 (opens in a new tab)"><code data-short-url><span class="short-scheme">http://</span><bdi>localhost:8787/k3m9q2</bdi></code></a> <span class="badge">Just created</span></td>
+        <tr id="link-2" class="link">
+          <td class="link-short"><a class="short" href="/links/k3m9q2" aria-label="Details for http://localhost:8787/k3m9q2"><code data-short-url><span class="short-scheme">http://</span><bdi>localhost:8787/k3m9q2</bdi></code></a></td>
           <td class="link-dest"><span class="link-url" title="https://example.com/%E4%BD%A0%E5%A5%BD">https://example.com/%E4%BD%A0%E5%A5%BD</span></td>
           <td class="link-count" title="Clicks"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 2.5l3.6 10 1.7-4.2 4.2-1.7z M9 9l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="visually-hidden">Clicks </span><span data-count>0</span></td>
-          <td class="link-actions">
-            <button class="button copy" type="button" data-copy="http://localhost:8787/k3m9q2" aria-label="Copy http://localhost:8787/k3m9q2" title="Copy" data-state="copied" autofocus><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <button class="button share" type="button" data-share="http://localhost:8787/k3m9q2" aria-label="Share http://localhost:8787/k3m9q2" title="Share"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 10V1.5 M5 4.5l3-3 3 3 M5 7.5H3.5v7h9v-7H11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <button class="button qr-open" type="button" data-qr="http://localhost:8787/k3m9q2" aria-label="QR code for http://localhost:8787/k3m9q2" title="QR code"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M2.5 2.5h4v4h-4z M9.5 2.5h4v4h-4z M2.5 9.5h4v4h-4z M9.5 9.5v4 M13.5 9.5v4 M11.5 11.5v.01" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          </td>
+          <td class="link-actions"><span class="chevron"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><button class="button copy" type="button" data-copy="http://localhost:8787/k3m9q2" aria-label="Copy http://localhost:8787/k3m9q2" title="Copy" data-state="copied"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td>
         </tr>
-        <tr id="link-1" class="link" style="view-transition-name: link-1">
-          <td class="link-short"><a class="short" href="http://localhost:8787/x7p4rw" target="_blank" rel="noopener noreferrer" aria-label="http://localhost:8787/x7p4rw (opens in a new tab)"><code data-short-url><span class="short-scheme">http://</span><bdi>localhost:8787/x7p4rw</bdi></code></a></td>
+        <tr id="link-1" class="link" data-long-code>
+          <td class="link-short"><a class="short" href="/links/the-longest-alias-tuck-accepts-32" aria-label="Details for http://localhost:8787/the-longest-alias-tuck-accepts-32"><code data-short-url><span class="short-scheme">http://</span><bdi>localhost:8787/the-longest-alias-tuck-accepts-32</bdi></code></a></td>
           <td class="link-dest"><span class="link-url" title="http://localhost:8788/landing?x=1#y">http://localhost:8788/landing?x=1#y</span></td>
           <td class="link-count" title="Clicks"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 2.5l3.6 10 1.7-4.2 4.2-1.7z M9 9l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="visually-hidden">Clicks </span><span data-count>1</span></td>
-          <td class="link-actions">
-            <button class="button copy" type="button" data-copy="http://localhost:8787/x7p4rw" aria-label="Copy http://localhost:8787/x7p4rw" title="Copy"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <button class="button share" type="button" data-share="http://localhost:8787/x7p4rw" aria-label="Share http://localhost:8787/x7p4rw" title="Share"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 10V1.5 M5 4.5l3-3 3 3 M5 7.5H3.5v7h9v-7H11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <button class="button qr-open" type="button" data-qr="http://localhost:8787/x7p4rw" aria-label="QR code for http://localhost:8787/x7p4rw" title="QR code"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M2.5 2.5h4v4h-4z M9.5 2.5h4v4h-4z M2.5 9.5h4v4h-4z M9.5 9.5v4 M13.5 9.5v4 M11.5 11.5v.01" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          </td>
+          <td class="link-actions"><span class="chevron"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><button class="button copy" type="button" data-copy="http://localhost:8787/the-longest-alias-tuck-accepts-32" aria-label="Copy http://localhost:8787/the-longest-alias-tuck-accepts-32" title="Copy"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td>
         </tr>
       </tbody>
     </table>
   </section>
 </main>
-<div id="announce" class="visually-hidden" role="status" aria-live="polite">Short link created</div>
+<div id="announce" class="visually-hidden" role="status" aria-live="polite">Copied</div>
 <footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></footer>
 </section>
 
 <!-- ============================================================ pending -->
 <section class="contract-state" data-contract="pending">
-<p class="contract-label">state: pending (create in flight; restored on success or failure; no row until the server confirms)</p>
-<header class="site-header">
+<p class="contract-label">state: pending (create in flight; restored on failure; on success the page navigates to the ticket)</p>
   <a class="brand" href="/"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><use href="/favicon.svg#ink"></use><g class="stem"><use href="/favicon.svg#stem"></use><use class="corner" href="/favicon.svg#corner"></use></g></svg><span class="brand-name">Tuck</span></a>
   <div class="site-tools">
     <button class="button about-toggle" type="button" popovertarget="about">About</button>
@@ -319,34 +284,20 @@
 <main class="workspace">
   <h1 class="lede">Tuck a long link into a short one.</h1>
   <form id="create-form" class="create" action="/links" method="post" data-state="pending" aria-busy="true"
-        hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true settle:0ms"
-        hx-sync="this:drop">
+        hx-post="/links" hx-swap="outerHTML settle:0ms" hx-sync="this:drop">
     <div class="composer">
-      <div class="field">
-        <label class="field-label" for="url">Long URL</label>
+      <label class="field" for="url"><span class="field-label">Long URL</span>
         <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
                autocapitalize="none" autocorrect="off" spellcheck="false"
-               placeholder="https://" value="https://example.com/a/very/long/path?q=1">
-      </div>
-      <button class="button button-primary" type="submit" data-pending-label="Shortening…" disabled>Shortening…</button>
+               placeholder="https://" value="https://example.com/a/very/long/path?q=1"></label>
+      <label class="field" for="alias"><span class="field-label">Alias, optional</span>
+        <span class="field-prefix"><bdi>localhost:8787/</bdi></span><input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
+               autocapitalize="none" autocorrect="off" spellcheck="false"
+               placeholder="random" value=""></label>
     </div>
-    <label class="preview" for="alias">
-      <span class="preview-label">Your link</span>
-      <span class="preview-url">
-        <span class="field-prefix"><bdi>localhost:8787/</bdi></span>
-        <span class="visually-hidden">custom alias (optional, empty for a random code)</span>
-        <span class="slug">
-          <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
-                 autocapitalize="none" autocorrect="off" spellcheck="false"
-                 placeholder="random" value="" aria-describedby="alias-hint">
-          <svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M10.5 2.5l3 3L6 13l-3.5.5L3 10z M9 4l3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-      </span>
-    </label>
     <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. Check your connection and try again."></p>
-    <p id="alias-hint" class="field-hint">Leave empty for a random code, or type 3 to 32 letters, digits or hyphens. Saved in lowercase.</p>
+    <button class="button button-primary" type="submit" data-pending-label="Shortening…" disabled>Shortening…</button>
   </form>
-
   <section id="links" class="links" data-state="empty" aria-labelledby="links-title">
     <div class="links-head">
       <h2 id="links-title" class="links-title">Links</h2>
@@ -361,8 +312,7 @@
 
 <!-- ============================================================ error -->
 <section class="contract-state" data-contract="error">
-<p class="contract-label">state: error (422 invalid or 409 taken/reserved; a 503 failed save has the same shape with no field marked and Shorten autofocused; input preserved; the message replaces the alias hint in the same slot)</p>
-<header class="site-header">
+<p class="contract-label">state: error (422 invalid or 409 taken/reserved; a 503 failed save has the same shape with no field marked and Shorten autofocused; input preserved. The message names the problem, then the rule.)</p>
   <a class="brand" href="/"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><use href="/favicon.svg#ink"></use><g class="stem"><use href="/favicon.svg#stem"></use><use class="corner" href="/favicon.svg#corner"></use></g></svg><span class="brand-name">Tuck</span></a>
   <div class="site-tools">
     <button class="button about-toggle" type="button" popovertarget="about">About</button>
@@ -371,34 +321,20 @@
 <main class="workspace">
   <h1 class="lede">Tuck a long link into a short one.</h1>
   <form id="create-form" class="create" action="/links" method="post" data-state="error"
-        hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true settle:0ms"
-        hx-sync="this:drop">
+        hx-post="/links" hx-swap="outerHTML settle:0ms" hx-sync="this:drop">
     <div class="composer">
-      <div class="field">
-        <label class="field-label" for="url">Long URL</label>
+      <label class="field" for="url"><span class="field-label">Long URL</span>
         <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
                autocapitalize="none" autocorrect="off" spellcheck="false"
-               placeholder="https://" value="https://example.com/launch">
-      </div>
-      <button class="button button-primary" type="submit" data-pending-label="Shortening…">Shorten</button>
+               placeholder="https://" value="https://example.com/launch"></label>
+      <label class="field" for="alias"><span class="field-label">Alias, optional</span>
+        <span class="field-prefix"><bdi>localhost:8787/</bdi></span><input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
+               autocapitalize="none" autocorrect="off" spellcheck="false"
+               placeholder="random" value="my launch!" aria-invalid="true" aria-describedby="form-error" autofocus></label>
     </div>
-    <label class="preview" for="alias">
-      <span class="preview-label">Your link</span>
-      <span class="preview-url">
-        <span class="field-prefix"><bdi>localhost:8787/</bdi></span>
-        <span class="visually-hidden">custom alias (optional, empty for a random code)</span>
-        <span class="slug">
-          <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
-                 autocapitalize="none" autocorrect="off" spellcheck="false"
-                 placeholder="random" value="demo-day" aria-invalid="true" aria-describedby="form-error" autofocus>
-          <svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M10.5 2.5l3 3L6 13l-3.5.5L3 10z M9 4l3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-      </span>
-    </label>
-    <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. Check your connection and try again."><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>That alias is taken. Try another.</p>
-    <p id="alias-hint" class="field-hint">Leave empty for a random code, or type 3 to 32 letters, digits or hyphens. Saved in lowercase.</p>
+    <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. Check your connection and try again."><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>That alias has a space and a “!”. Use 3 to 32 letters, digits or hyphens.</p>
+    <button class="button button-primary" type="submit" data-pending-label="Shortening…">Shorten</button>
   </form>
-
   <section id="links" class="links" data-state="list" aria-labelledby="links-title">
     <div class="links-head">
       <h2 id="links-title" class="links-title">Links</h2>
@@ -414,15 +350,11 @@
         </tr>
       </thead>
       <tbody>
-        <tr id="link-3" class="link" style="view-transition-name: link-3">
-          <td class="link-short"><a class="short" href="http://localhost:8787/demo-day" target="_blank" rel="noopener noreferrer" aria-label="http://localhost:8787/demo-day (opens in a new tab)"><code data-short-url><span class="short-scheme">http://</span><bdi>localhost:8787/demo-day</bdi></code></a></td>
+        <tr id="link-3" class="link">
+          <td class="link-short"><a class="short" href="/links/demo-day" aria-label="Details for http://localhost:8787/demo-day"><code data-short-url><span class="short-scheme">http://</span><bdi>localhost:8787/demo-day</bdi></code></a></td>
           <td class="link-dest"><span class="link-url" title="https://example.com/talks/2026/demo-day?utm_source=slides#agenda">https://example.com/talks/2026/demo-day?utm_source=slides#agenda</span></td>
           <td class="link-count" title="Clicks"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 2.5l3.6 10 1.7-4.2 4.2-1.7z M9 9l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="visually-hidden">Clicks </span><span data-count>12</span></td>
-          <td class="link-actions">
-            <button class="button copy" type="button" data-copy="http://localhost:8787/demo-day" aria-label="Copy http://localhost:8787/demo-day" title="Copy"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <button class="button share" type="button" data-share="http://localhost:8787/demo-day" aria-label="Share http://localhost:8787/demo-day" title="Share"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 10V1.5 M5 4.5l3-3 3 3 M5 7.5H3.5v7h9v-7H11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <button class="button qr-open" type="button" data-qr="http://localhost:8787/demo-day" aria-label="QR code for http://localhost:8787/demo-day" title="QR code"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M2.5 2.5h4v4h-4z M9.5 2.5h4v4h-4z M2.5 9.5h4v4h-4z M9.5 9.5v4 M13.5 9.5v4 M11.5 11.5v.01" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          </td>
+          <td class="link-actions"><span class="chevron"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><button class="button copy" type="button" data-copy="http://localhost:8787/demo-day" aria-label="Copy http://localhost:8787/demo-day" title="Copy"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td>
         </tr>
       </tbody>
     </table>
@@ -434,44 +366,68 @@
 
 <!-- ============================================================ unavailable -->
 <section class="contract-state" data-contract="unavailable">
-<p class="contract-label">state: unavailable (the link was saved, then reading the list failed. The full page shows the note without a table; after a no-JS create, ?created= adds "Tuck could not confirm this link was saved. Open it to check: &lt;short url&gt;" as a link (autofocused) with Copy inside .unavailable, since the query proves no save)</p>
+<p class="contract-label">state: unavailable (D1 failed reading the list; the form keeps working)</p>
 <section id="links" class="links" data-state="unavailable" aria-labelledby="links-title">
-  <div class="links-head">
-    <h2 id="links-title" class="links-title">Links</h2>
-    <a id="refresh" class="button" href="/" aria-label="Refresh" title="Refresh"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M21 4v6h-6 M19.4 15a8 8 0 1 1-1.74-8.66L21 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-  </div>
+    <div class="links-head">
+      <h2 id="links-title" class="links-title">Links</h2>
+      <a id="refresh" class="button" href="/" aria-label="Refresh" title="Refresh"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M21 4v6h-6 M19.4 15a8 8 0 1 1-1.74-8.66L21 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+    </div>
   <div class="unavailable">
     <p>The full list could not load. Refresh to try again.</p>
   </div>
-  <table class="links-table">
-    <thead>
-      <tr>
-        <th scope="col">Short link</th>
-        <th scope="col">Destination</th>
-        <th scope="col" class="col-count">Clicks</th>
-        <th scope="col"><span class="visually-hidden">Actions</span></th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr id="link-3" class="link" data-state="just-created" style="view-transition-name: link-3">
-        <td class="link-short"><a class="short" href="http://localhost:8787/p7rt4w" target="_blank" rel="noopener noreferrer" aria-label="http://localhost:8787/p7rt4w (opens in a new tab)"><code data-short-url><span class="short-scheme">http://</span><bdi>localhost:8787/p7rt4w</bdi></code></a> <span class="badge">Just created</span></td>
-        <td class="link-dest"><span class="link-url" title="https://example.com/saved">https://example.com/saved</span></td>
-        <td class="link-count" title="Clicks"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 2.5l3.6 10 1.7-4.2 4.2-1.7z M9 9l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="visually-hidden">Clicks </span><span data-count>0</span></td>
-        <td class="link-actions">
-          <button class="button copy" type="button" data-copy="http://localhost:8787/p7rt4w" aria-label="Copy http://localhost:8787/p7rt4w" title="Copy" autofocus><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          <button class="button share" type="button" data-share="http://localhost:8787/p7rt4w" aria-label="Share http://localhost:8787/p7rt4w" title="Share"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 10V1.5 M5 4.5l3-3 3 3 M5 7.5H3.5v7h9v-7H11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          <button class="button qr-open" type="button" data-qr="http://localhost:8787/p7rt4w" aria-label="QR code for http://localhost:8787/p7rt4w" title="QR code"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M2.5 2.5h4v4h-4z M9.5 2.5h4v4h-4z M2.5 9.5h4v4h-4z M9.5 9.5v4 M13.5 9.5v4 M11.5 11.5v.01" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        </td>
-      </tr>
-    </tbody>
-  </table>
 </section>
+</section>
+
+<!-- ============================================================ ticket -->
+<section class="contract-state" data-contract="ticket">
+<p class="contract-label">state: ticket (GET /links/&lt;code&gt;; ?created=1 after a create adds the Created badge and autofocuses the heading; save menu shown open)</p>
+  <a class="brand" href="/"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><use href="/favicon.svg#ink"></use><g class="stem"><use href="/favicon.svg#stem"></use><use class="corner" href="/favicon.svg#corner"></use></g></svg><span class="brand-name">Tuck</span></a>
+  <div class="site-tools">
+    <button class="button about-toggle" type="button" popovertarget="about">About</button>
+  </div>
+</header>
+<main class="ticket">
+  <div class="ticket-nav">
+    <a id="back" class="button" href="/"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M10 3.5L5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Links</a>
+    <a class="button" href="/"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 3v10 M3 8h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Shorten another</a>
+  </div>
+  <div class="ticket-card">
+    <div class="ticket-main">
+      <div class="ticket-head">
+        <h1 class="ticket-title" tabindex="-1" autofocus><span class="badge">Created</span> <code data-short-url><span class="short-scheme">http://</span><bdi>localhost:8787/launch</bdi></code></h1>
+        <a class="button ticket-open" href="http://localhost:8787/launch" target="_blank" rel="noopener noreferrer" aria-label="Open http://localhost:8787/launch in a new tab" title="Open http://localhost:8787/launch in a new tab"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M5 11l6-6 M6 5h5v5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+      </div>
+      <dl class="ticket-facts">
+        <div class="ticket-dest"><dt>Goes to</dt><dd>https://example.com/blog/2026/12/a-fairly-long-article-slug</dd></div>
+        <div><dt>Code</dt><dd>launch</dd></div>
+        <div><dt>Created</dt><dd><time datetime="2026-12-19T10:42:13.000Z">19 Dec 2026, 10:42 UTC</time></dd></div>
+        <div><dt>Clicks</dt><dd data-count>0</dd></div>
+      </dl>
+      <div class="ticket-actions">
+        <button class="button button-primary copy" type="button" data-copy="http://localhost:8787/launch"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Copy link</button>
+        <button class="button share" type="button" data-share="http://localhost:8787/launch"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 10V1.5 M5 4.5l3-3 3 3 M5 7.5H3.5v7h9v-7H11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="share-label">Share</span></button>
+      </div>
+    </div>
+    <div class="ticket-qr">
+      <svg id="qr-code" class="qr-code" role="img" aria-label="QR code for http://localhost:8787/launch" data-qr="http://localhost:8787/launch"></svg>
+      <div class="save">
+        <button id="save-image" class="button" type="button"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 2v8 M4.5 6.5L8 10l3.5-3.5 M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Save image</button>
+        <button class="button save-more" type="button" popovertarget="save-menu" aria-label="Copy image or print" title="Copy image or print"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div id="save-menu" class="save-menu" popover>
+          <button id="copy-image" class="button" type="button"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M2.5 3.5h11v9h-11z M2.5 10.5l3.5-3.5 3 3 2-2 2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Copy image</button>
+          <button id="print" class="button" type="button"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M4.5 6V2.5h7V6 M4.5 11.5h-2V6h11v5.5h-2 M4.5 9.5h7v4h-7z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Print</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+<div id="announce" class="visually-hidden" role="status" aria-live="polite"></div>
+<footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></footer>
 </section>
 
 <!-- ============================================================ 404 -->
 <section class="contract-state" data-contract="404">
-<p class="contract-label">state: 404 (unknown code, nested path or missing asset; never echoes the path)</p>
-<header class="site-header">
+<p class="contract-label">state: 404 (unknown code or ticket, nested path or missing asset; never echoes the path)</p>
   <a class="brand" href="/"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><use href="/favicon.svg#ink"></use><g class="stem"><use href="/favicon.svg#stem"></use><use class="corner" href="/favicon.svg#corner"></use></g></svg><span class="brand-name">Tuck</span></a>
   <div class="site-tools">
     <button class="button about-toggle" type="button" popovertarget="about">About</button>
