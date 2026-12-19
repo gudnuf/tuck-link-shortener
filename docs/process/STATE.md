@@ -131,3 +131,29 @@ Arc: lanes A–D landed and verified → human review on PR #2 added live update
   8. Rehearsal
   9. Redeploy preview
   10. Gate 2: PR #2 ready, app left on :8787
+
+## ~22:55 PST — gather (Phase 1 final stretch)
+Arc: follow-up review → fix round 2 → human launch finding → Python types → human UI and docs direction.
+- phase-1/web since the last entry:
+  - 383bb90: fix round 2, all 14 follow-up findings, test-first. The human kept all 14; two trim commits on p1/release-fix-2 stay unmerged.
+  - 8a5da2b: busy-port hint.
+  - 4261622: noninteractive local migration. With stdin closed, the prompt had aborted and the server started on an empty database.
+  - f41d5e0: pyright strict, LinkRow, boundary Protocols.
+  - Docs trim: README 703 words, AI_NOTES 489.
+  - Decision log entries through ae979d7.
+- Lead-verified at 763cd4f: typecheck 0 errors (tsc + pyright), lint, contract, integration 106/106, E2E 112/112.
+- Rehearsal at e3fcd2b passed every demo step at 1280 and 360 px, with and without JS, including Ctrl-C and restart. Cold start 14 s with warm caches, warm start 6 s.
+- In flight:
+  - fable-alias, branch design/alias-preview:
+    - an always-visible "Your link: host/[alias]" preview replaces the disclosure;
+    - Refresh and Copy become icon buttons, and Open is removed, so the short link itself opens in a new tab;
+    - the dark-mode glow goes;
+    - a single focus ring on fields in error;
+    - "Just created" clears on a create error;
+    - the 404 mark hook is visible by default;
+    - a full design audit against the challenge's frontend criteria.
+  - p1-npxflake: `wrangler: command not found` on the first integration run after a fresh npm ci (seen once).
+- Queued after the design merge: a second simplification pass covering code and tooling surface (removals come back as yes/no questions); `npm run test:mutations` in CI.
+- Then: README results at the final SHA, CI green, the deck, the preview redeploy, and Gate 2 (PR #2 ready, demo script, reminders, app on :8787).
+- Phase 2 (phase-2/nostr-cashu, 0a58141): trim merged. Still owed: forward-merge the latest Phase 1, the Phase 2 typing pass, the full four-reviewer cycle and Gate 3 evidence. Questions for the human: is the 10-sat price net or gross; is custodial change acceptable.
+- Open for the human: Cloudflare Access or a rate limit on the preview; whether docs/process/STATE.md stays in the public repo (it is a meta-agent checkpoint, not submission docs); WebKit/Safari never run; the rustls ring deprecation; maxplayer 0.8.6-rc2.
