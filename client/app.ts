@@ -1,8 +1,6 @@
 // Client enhancement for Tuck. The server renders every state; this file tunes
-// htmx and adds the pending control, copy, share, the ticket's QR code and its
-// image, the list update and the theme toggle.
-import { generate } from "lean-qr/nano";
-import { toSvg } from "lean-qr/extras/svg";
+// htmx and adds the pending control, copy, share, sharing and copying the
+// ticket's QR image, the list update and the theme toggle.
 
 interface ResponseRule { code: string; swap: boolean; error?: boolean }
 declare const htmx: {
@@ -151,13 +149,13 @@ document.addEventListener("click", async (e) => {
   }
 });
 
-// Share, the QR code and Copy image are hidden until these flags say they
-// can work.
+// Share, the save menu (Print needs the script) and Copy image are hidden
+// until these flags say they can work.
 const shareData = (url: string) => ({ title: "Tuck link", url });
 const root = document.documentElement;
 if (typeof navigator.share === "function" && navigator.canShare?.(shareData(location.href)))
   root.dataset.canShare = "";
-root.dataset.canQr = "";
+root.dataset.canPrint = "";
 if (typeof ClipboardItem === "function" && ClipboardItem.supports?.("image/png"))
   root.dataset.canCopyImage = "";
 // An AbortError is the user closing the share sheet, which needs no message.
@@ -183,43 +181,25 @@ $("#back")?.addEventListener("click", (e) => {
   e.preventDefault();
   history.back();
 });
-const qr = document.querySelector<SVGSVGElement>("#qr-code");
-const short = qr?.dataset.qr;
-if (qr && short) {
-  // Black on white in both themes, with lean-qr's default 4-module quiet zone:
-  // phone cameras read an inverted or borderless code poorly.
-  const code = generate(short);
-  toSvg(code, qr, { on: "black", off: "white" });
-  const name = `tuck-${short.slice(short.lastIndexOf("/") + 1)}.png`;
-  // Drawn now, not on the press: a share sheet must open within the gesture.
-  const small = document.createElement("canvas");
-  code.toCanvas(small, { on: [0, 0, 0, 255], off: [255, 255, 255, 255] });
-  const big = document.createElement("canvas");
-  big.width = big.height = small.width * 16;
-  const pen = big.getContext("2d")!;
-  pen.imageSmoothingEnabled = false;
-  pen.drawImage(small, 0, 0, big.width, big.height);
-  const png = new Promise<Blob>((ok, fail) => big.toBlob((b) => (b ? ok(b) : fail(new Error("no PNG"))), "image/png"));
-  let file: File | undefined;
-  void png.then((b) => (file = new File([b], name, { type: "image/png" })));
+// Save image is a download link to the server's PNG. A touch screen that can
+// share a file hands it to the share sheet instead (Save Image, Photos); the
+// PNG is fetched now, because a share sheet must open within the press.
+const save = document.querySelector<HTMLAnchorElement>("#save-image");
+if (save) {
+  const png = () => fetch(save.href).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`${r.status}`))));
   const failed = () => announce("Could not save the image. Try again.", true);
-  $("#save-image")?.addEventListener("click", () => {
+  let file: File | undefined;
+  const probe = new File([], save.download, { type: "image/png" });
+  if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [probe] }))
+    void png().then((b) => (file = new File([b], save.download, { type: "image/png" })), () => {});
+  save.addEventListener("click", (e) => {
     if (!file) return;
-    // A touch screen hands the PNG to the share sheet (Save Image, Photos);
-    // a desktop downloads it.
-    if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
-      void shared(navigator.share({ files: [file] }));
-      return;
-    }
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(file);
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    e.preventDefault();
+    void shared(navigator.share({ files: [file] }));
   });
   $("#copy-image")?.addEventListener("click", () => {
     $("#save-menu")?.hidePopover();
-    navigator.clipboard.write([new ClipboardItem({ "image/png": png })])
+    navigator.clipboard.write([new ClipboardItem({ "image/png": png() })])
       .then(() => announce("Image copied"), failed);
   });
   $("#print")?.addEventListener("click", () => {

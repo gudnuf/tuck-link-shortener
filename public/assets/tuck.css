@@ -326,10 +326,10 @@ a {
   padding: 0;
 }
 
-/* Share needs the Web Share API, the QR code needs the script and Copy image
-   needs a clipboard that takes a PNG; app.ts sets a flag on <html> for each. */
+/* Share needs the Web Share API, Print the script and Copy image a clipboard
+   that takes a PNG; app.ts sets a flag on <html> for each. */
 html:not([data-can-share]) .share,
-html:not([data-can-qr]) .ticket-qr,
+html:not([data-can-print]) .save-more,
 html:not([data-can-copy-image]) #copy-image {
   display: none;
 }
@@ -817,6 +817,7 @@ html:not([data-can-copy-image]) #copy-image {
   display: block;
   width: 100%;
   height: auto;
+  aspect-ratio: 1;
   border-radius: 0.5rem;
 }
 

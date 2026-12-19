@@ -138,8 +138,12 @@ test.describe("Save image", () => {
 
     test("hands the PNG to the share sheet when it takes files", async ({ page }, info) => {
       await stubShare(page, "ok", true);
+      // The page fetches the PNG on load, ready for the press.
+      const fetched = page.waitForResponse((r) => r.url().endsWith("/qr.png")).catch(() => null);
       const { code } = await ticket(page, info);
       test.skip(!(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)), "this browser reports a fine pointer");
+      await fetched;
+      await twoFrames(page);
       await page.getByRole("link", { name: "Save image" }).click();
       await expect.poll(() => shareCalls(page)).toEqual([{ files: [`tuck-${code}.png image/png true`] }]);
     });

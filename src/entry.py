@@ -1,8 +1,9 @@
 """Fetch handler: explicit dispatch, HTTP only.
 
 Wrangler serves /assets/* and /favicon.svg before this code runs. Known routes
-match first, then a single-segment short code or /links/<code>, its ticket;
-anything else is a 404 with no database query.
+match first, then a single-segment short code, /links/<code> (its ticket) or
+/links/<code>/qr.svg and qr.png (its QR code); anything else is a 404 with no
+database query.
 """
 
 from __future__ import annotations
@@ -20,7 +21,10 @@ from links import CODE_RE, RESERVED, D1Database, LinkRow, Rejected
 from markup import join
 
 ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD"),
-         "ticket": ("GET", "HEAD")}
+         "ticket": ("GET", "HEAD"), "qr": ("GET", "HEAD")}
+QR_TYPES = {"svg": "image/svg+xml", "png": "image/png"}
+# A code's QR code never changes: codes are never reassigned or edited.
+IMMUTABLE = "public, max-age=31536000, immutable"
 
 # Counts change on every click, one URL answers htmx and plain browsers
 # differently, and pages follow the theme cookie, so nothing may be reused.
@@ -82,6 +86,16 @@ def code_from_path(path: str) -> str | None:
 def ticket_from_path(path: str) -> str | None:
     """Return the code for /links/<code>, matched like a redirect, else None."""
     return code_from_path(path[6:]) if path.startswith("/links/") else None
+
+
+def qr_from_path(path: str) -> tuple[str, str] | None:
+    """Return (code, "svg" or "png") for /links/<code>/qr.svg or .png, else None."""
+    head, _, kind = path.rpartition("/qr.")
+    # ticket_from_path tolerates one trailing slash; /links/<code>//qr.png is not.
+    if kind not in QR_TYPES or head.endswith("/"):
+        return None
+    code = ticket_from_path(head)
+    return (code, kind) if code else None
 
 
 def cross_site(request: Request, origin: str) -> bool:
@@ -155,8 +169,9 @@ async def route(request: Request, db: D1Database) -> Response:
     is_htmx = request.headers.get("hx-request") == "true"
     code = code_from_path(parts.path)
     ticket = ticket_from_path(parts.path)
+    qr = qr_from_path(parts.path)
     key = (parts.path if parts.path in ALLOW else "code" if code
-           else "ticket" if ticket else None)
+           else "ticket" if ticket else "qr" if qr else None)
 
     if key and method not in ALLOW[key]:
         return plain("Method not allowed\n", 405, {"allow": ", ".join(ALLOW[key])})
@@ -168,6 +183,11 @@ async def route(request: Request, db: D1Database) -> Response:
         # ?created= only adds the badge to a link that exists.
         created = "created" in parse_qs(parts.query)
         return html(views.ticket(origin, link, cookie, created), head=method == "HEAD")
+    if qr and await links.ticket(db, qr[0]):
+        image = views.qr_code(f"{origin}/{qr[0]}", qr[1])
+        return Response("" if method == "HEAD" else image, headers={
+            "content-type": QR_TYPES[qr[1]], "cache-control": IMMUTABLE,
+            "x-content-type-options": "nosniff"})
     if key == "/links" and method == "GET":
         if not is_htmx:
             return redirect("/", 303)

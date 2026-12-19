@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import re
 from datetime import datetime
+
+import segno
 
 from links import LinkRow, Rejected, Ticket
 from markup import Markup, h, join
@@ -210,10 +213,10 @@ aria-label="Open {short} in a new tab" title="Open {short} in a new tab">{open}<
 </div>
 </div>
 <div class="ticket-qr">
-<svg id="qr-code" class="qr-code" role="img" aria-label="QR code for {short}" \
-data-qr="{short}"></svg>
+<img id="qr-code" class="qr-code" src="/links/{code}/qr.svg" alt="QR code for {short}">
 <div class="save">
-<button id="save-image" class="button" type="button">{save}Save image</button>
+<a id="save-image" class="button" href="/links/{code}/qr.png" \
+download="tuck-{code}.png">{save}Save image</a>
 <button class="button save-more" type="button" popovertarget="save-menu" \
 aria-label="Copy image or print" title="Copy image or print">{more}</button>
 <div id="save-menu" class="save-menu" popover>
@@ -316,6 +319,23 @@ def ticket(origin: str, link: Ticket, cookie: str | None, created: bool) -> Mark
         copy=COPY_ICON, share=SHARE_ICON, save=SAVE_ICON, more=MORE_ICON,
         image=IMAGE_ICON, print=PRINT_ICON,
     ), cookie)
+
+
+def qr_code(short: str, kind: str) -> str | bytes:
+    """The QR code for a short URL as an SVG or a PNG.
+
+    Black on white with segno's 4-module quiet zone in both themes: phone
+    cameras read an inverted or borderless code poorly. The SVG has a viewBox
+    and no size, so an <img> scales it; the PNG is 16 px a module for print.
+    """
+    out = io.BytesIO()
+    code = segno.make(short, error="m", micro=False)
+    if kind == "svg":
+        code.save(out, kind="svg", dark="#000", light="#fff", xmldecl=False,
+                  svgclass=None, lineclass=None, omitsize=True)
+        return out.getvalue().decode()
+    code.save(out, kind="png", dark="#000", light="#fff", scale=16)
+    return out.getvalue()
 
 
 def announce(text: str) -> Markup:
