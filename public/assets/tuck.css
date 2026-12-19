@@ -147,10 +147,7 @@ a {
 :focus-visible,
 /* The composer and the slug show the ring for their inputs. */
 .composer:has(input:focus-visible),
-.slug:has(:focus-visible),
-/* The hand-off focuses Copy by script, which browsers often leave without
-   :focus-visible after a mouse submit; show the ring anyway. */
-.link[data-state="just-created"] .copy:focus {
+.slug:has(:focus-visible) {
   outline: var(--focus-ring);
   outline-offset: 2px;
 }
