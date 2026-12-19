@@ -63,9 +63,7 @@ test.describe("refresh", () => {
     await expect(row.getByText("Just created")).toBeHidden();
   });
 
-  test("a refresh while offline says so visibly and logs no console error", async ({ page, context, browserName }) => {
-    // Same WebKit toast bug as recovery.spec.ts "offline toast".
-    test.fixme(browserName === "webkit", "offline toast never becomes visible in WebKit (stale :not(:empty))");
+  test("a refresh while offline says so visibly and logs no console error", async ({ page, context }) => {
     await page.goto("/");
     await context.setOffline(true);
     await page.locator("#refresh").click();
