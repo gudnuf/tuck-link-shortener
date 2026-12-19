@@ -743,6 +743,12 @@ a {
 }
 
 /* ---------------------------------------------------------------- notes
+   A third header control still fits 360px with a narrower pill. */
+.note-link {
+  padding-inline: 0.625rem;
+}
+
+/*
    The editor stacks the markdown over its preview at every width; the
    rendered note uses the same type scale. */
 .note-editor {

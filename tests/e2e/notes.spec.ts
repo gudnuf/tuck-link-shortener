@@ -118,24 +118,28 @@ test.describe("without JavaScript", () => {
   });
 });
 
-for (const theme of ["light", "dark"] as const) {
-  test(`${theme}: the editor, the saved link, the password page and the note have no axe violations`, async ({ page, baseURL }) => {
-    await page.context().addCookies([{ name: "theme", value: theme, url: baseURL! }]);
-    const code = alias();
-    await write(page, "# Title\n\nSome *text*, `code`, a [link](https://example.com/).\n\n> quoted\n\n- one\n- two", code);
-    await expect(preview(page).locator("h1")).toHaveText("Title");
-    expect.soft(await violations(page), `editor, ${theme}`).toEqual([]);
-    await page.getByRole("button", { name: "Save note" }).click();
-    await expect(page.locator("#note-created")).toBeVisible();
-    expect.soft(await violations(page), `saved, ${theme}`).toEqual([]);
-    await page.goto(`/${code}`);
-    await passwordField(page).fill("wrong-password");
-    await page.getByRole("button", { name: "Unlock" }).click();
-    await expect(formError(page)).not.toBeEmpty();
-    expect.soft(await violations(page), `wrong password, ${theme}`).toEqual([]);
-    await passwordField(page).fill(PASSWORD);
-    await page.getByRole("button", { name: "Unlock" }).click();
-    await expect(page.locator("#note h1")).toHaveText("Title");
-    expect.soft(await violations(page), `note, ${theme}`).toEqual([]);
-  });
-}
+test.describe("accessibility", () => {
+  // axe measures settled colors; the first-paint fade would read as low contrast.
+  test.use({ reducedMotion: "reduce" });
+  for (const theme of ["light", "dark"] as const) {
+    test(`${theme}: the editor, the saved link, the password page and the note have no axe violations`, async ({ page, baseURL }) => {
+      await page.context().addCookies([{ name: "theme", value: theme, url: baseURL! }]);
+      const code = alias();
+      await write(page, "# Title\n\nSome *text*, `code`, a [link](https://example.com/).\n\n> quoted\n\n- one\n- two", code);
+      await expect(preview(page).locator("h1")).toHaveText("Title");
+      expect.soft(await violations(page), `editor, ${theme}`).toEqual([]);
+      await page.getByRole("button", { name: "Save note" }).click();
+      await expect(page.locator("#note-created")).toBeVisible();
+      expect.soft(await violations(page), `saved, ${theme}`).toEqual([]);
+      await page.goto(`/${code}`);
+      await passwordField(page).fill("wrong-password");
+      await page.getByRole("button", { name: "Unlock" }).click();
+      await expect(formError(page)).not.toBeEmpty();
+      expect.soft(await violations(page), `wrong password, ${theme}`).toEqual([]);
+      await passwordField(page).fill(PASSWORD);
+      await page.getByRole("button", { name: "Unlock" }).click();
+      await expect(page.locator("#note h1")).toHaveText("Title");
+      expect.soft(await violations(page), `note, ${theme}`).toEqual([]);
+    });
+  }
+});

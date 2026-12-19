@@ -108,7 +108,7 @@ test("keyboard: every stop shows a focus indicator, in the open alias disclosure
   expect(rows).toBeGreaterThan(0);
 
   const top = await tabUntil(page, "summary.alias-toggle");
-  expect(top).toEqual(["a.brand", "button.button.about-toggle", "theme-toggle", "url", "button.button.button-primary", "summary.alias-toggle"]);
+  expect(top).toEqual(["a.brand", "a.button.note-link", "button.button.about-toggle", "theme-toggle", "url", "button.button.button-primary", "summary.alias-toggle"]);
   await page.keyboard.press("Enter");
   await expect(page.locator("details.alias")).toHaveAttribute("open", "");
   expect(await tabUntil(page, "a.source-link")).toEqual([
