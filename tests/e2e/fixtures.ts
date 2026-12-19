@@ -46,30 +46,38 @@ export function uniqueUrl(info: TestInfo, base = "https://example.com"): string 
 // item" is on; Option+Tab reaches every control, as Tab does elsewhere.
 export const tabKey = (page: Page) => (page.context().browser()?.browserType().name() === "webkit" ? "Alt+Tab" : "Tab");
 
+// Resolves when every finite animation has ended. A cancelled animation
+// rejects its `finished` promise (WebKit cancels the row's on a list update),
+// which is as settled as a finished one.
+export const settled = (page: Page) =>
+  page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => {})),
+    ),
+  );
+
 export const field = (page: Page) => page.getByLabel("Long URL");
 export const shorten = (page: Page) => page.getByRole("button", { name: /^(Shorten|Shortening…)$/ });
 export const formError = (page: Page) => page.locator("#form-error");
 export const rowFor = (page: Page, destination: string) =>
   page.locator("#links").getByRole("row").filter({ hasText: destination });
 
-// The folded alias section, found by the input it holds rather than by class.
-export const aliasDetails = (page: Page) => page.locator("details").filter({ has: page.locator("#alias") });
-
-export async function openAlias(page: Page) {
-  const details = aliasDetails(page);
-  if (!(await details.evaluate((d) => (d as HTMLDetailsElement).open))) {
-    await page.locator("summary", { hasText: "Custom alias (optional)" }).click();
-  }
-  return page.getByRole("textbox", { name: "Custom alias (optional)" });
-}
+// The slug of the "Your link" preview line, found by its accessible name.
+export const aliasField = (page: Page) => page.getByRole("textbox", { name: /custom alias \(optional/ });
 
 // Create through the real form; resolves with the new row.
 export async function create(page: Page, destination: string, alias?: string) {
   await field(page).fill(destination);
-  if (alias !== undefined) await (await openAlias(page)).fill(alias);
+  if (alias !== undefined) await aliasField(page).fill(alias);
   await shorten(page).click();
   const row = rowFor(page, destination);
   await expect(row).toHaveCount(1);
+  // The fresh form swaps in out of band and can land after the row; a fill
+  // before it lands is lost with the old form.
+  await expect(field(page)).toHaveValue("");
   return row;
 }
 

@@ -68,7 +68,7 @@ class FakeDB:
         if kind in self.fail:
             raise self.error or DBError(f"D1_ERROR: {kind} failed")
         if kind == "insert":
-            code, url, is_alias = args
+            code, url = args
             if any(r["code"] == code for r in self.rows):
                 return None
             row = {"id": len(self.rows) + 1, "code": code, "url": url, "clicks": 0}

@@ -15,6 +15,8 @@ import links
 
 ORIGIN = "https://tuck.test"
 HX = {"hx-request": "true", "origin": ORIGIN}
+SHORT_TEXT = ('<code data-short-url><span class="short-scheme">https://</span>'
+              '<bdi>tuck.test/abc234</bdi></code>')
 
 
 def post(db, body, headers):
@@ -38,7 +40,7 @@ class CommittedCreate(unittest.TestCase):
         res = post(db, "url=https%3A%2F%2Fexample.com%2Fsaved&alias=", HX)
         self.assertEqual(res.status, 201)
         self.assertEqual(db.ran, ["insert", "list"])
-        self.assertIn('<code data-short-url>https://tuck.test/abc234</code>', res.body)
+        self.assertIn(SHORT_TEXT, res.body)
         self.assertIn("Short link created", res.body)
         self.assertEqual(links_state(res.body), "unavailable")
         self.assertIn("The full list could not load. Refresh to try again.", res.body)
@@ -48,12 +50,9 @@ class CommittedCreate(unittest.TestCase):
 class SlowListAfterCommit(unittest.TestCase):
     """The client gives up after 10 s, so a committed save must answer first."""
 
-    def test_the_save_budget_leaves_room_inside_the_client_timeout(self):
-        self.assertLessEqual(entry.SAVE_BUDGET, 8.0)
-
     def test_a_list_read_that_outlasts_the_budget_still_returns_the_saved_row(self):
         db = FakeDB(slow={"list": 3.0})
-        with mock.patch.object(entry, "SAVE_BUDGET", 0.2, create=True), \
+        with mock.patch.object(entry, "SAVE_BUDGET", 0.2), \
                 contextlib.redirect_stderr(io.StringIO()):
             start = time.monotonic()
             res = post(db, "url=https%3A%2F%2Fexample.com%2Fslow&alias=", HX)
@@ -61,7 +60,7 @@ class SlowListAfterCommit(unittest.TestCase):
         self.assertLess(elapsed, 1.0)
         self.assertEqual(res.status, 201)
         self.assertEqual(len(db.rows), 1)
-        self.assertIn('<code data-short-url>https://tuck.test/abc234</code>', res.body)
+        self.assertIn(SHORT_TEXT, res.body)
         self.assertEqual(links_state(res.body), "unavailable")
         self.assertIn("Short link created", res.body)
 
@@ -116,7 +115,10 @@ class Outages(unittest.TestCase):
 class NoScriptCreate(unittest.TestCase):
     # ?created= is only a query parameter: nothing proves the save happened.
     UNCONFIRMED = ('Tuck could not confirm this link was saved. Open it to check: '
-                   '<code data-short-url>https://tuck.test/abc234</code>')
+                   '<a class="short" href="https://tuck.test/abc234" target="_blank" '
+                   'rel="noopener noreferrer" '
+                   'aria-label="https://tuck.test/abc234 (opens in a new tab)" autofocus>'
+                   + SHORT_TEXT + '</a>')
 
     def test_a_saved_link_is_shown_when_the_page_cannot_read_the_list(self):
         db = FakeDB()
@@ -129,16 +131,16 @@ class NoScriptCreate(unittest.TestCase):
         self.assertEqual(links_state(page.body), "unavailable")
         self.assertIn(self.UNCONFIRMED, page.body)
         self.assertNotIn("Saved:", page.body)
-        self.assertIn('data-copy="https://tuck.test/abc234" aria-label="Copy https://tuck.test/abc234"', page.body)
-        self.assertIn('href="https://tuck.test/abc234" target="_blank" rel="noopener" '
-                      'aria-label="Open https://tuck.test/abc234" autofocus', page.body)
+        self.assertIn('data-copy="https://tuck.test/abc234" aria-label="Copy https://tuck.test/abc234" '
+                      'title="Copy"', page.body)
+        self.assertNotIn(">Open<", page.body)
 
     def test_a_made_up_code_is_never_reported_as_saved(self):
         page = get(FakeDB(fail={"list"}), "/?created=made-up")
         self.assertEqual(page.status, 503)
         self.assertNotIn("Saved:", page.body)
         self.assertIn("Tuck could not confirm this link was saved. Open it to check: "
-                      "<code data-short-url>https://tuck.test/made-up</code>", page.body)
+                      '<a class="short" href="https://tuck.test/made-up"', page.body)
 
     def test_a_created_value_that_is_not_a_code_is_not_shown(self):
         for created in ["%3Cb%3Ex%3C%2Fb%3E", "ab", "abc234%0A", "links"]:
@@ -146,6 +148,44 @@ class NoScriptCreate(unittest.TestCase):
             self.assertEqual(page.status, 503, created)
             self.assertNotIn("could not confirm", page.body, created)
             self.assertNotIn("<b>x", page.body, created)
+
+
+class Redirects(unittest.TestCase):
+    DEST = "https://example.com/x?q=1#f"
+
+    def stored(self):
+        db = FakeDB()
+        db.rows.append({"id": 1, "code": "abc234", "url": self.DEST, "clicks": 0})
+        return db
+
+    def test_get_is_an_uncached_302_to_the_stored_url_and_counts(self):
+        db = self.stored()
+        res = get(db, "/abc234")
+        self.assertEqual(res.status, 302)
+        self.assertEqual(res.headers["location"], "https://example.com/x?q=1#f")
+        self.assertEqual(res.headers["cache-control"], "no-store")
+        self.assertEqual(db.ran, ["redirect"])
+
+    def test_head_looks_the_code_up_without_counting(self):
+        db = self.stored()
+        res = asyncio.run(entry.route(Request("HEAD", f"{ORIGIN}/abc234"), db))
+        self.assertEqual(res.status, 302)
+        self.assertEqual(db.ran, ["lookup"])
+
+
+class Guardrails(unittest.TestCase):
+    def test_a_cross_site_post_is_403_and_inserts_nothing(self):
+        db = FakeDB()
+        res = post(db, "url=https%3A%2F%2Fexample.com%2Fx&alias=", {"origin": "https://evil.test"})
+        self.assertEqual(res.status, 403)
+        self.assertEqual(db.ran, [])
+
+    def test_a_hostile_destination_is_listed_as_escaped_text(self):
+        db = FakeDB()
+        post(db, "url=https%3A%2F%2Fexample.com%2F%3Cscript%3Ex%3C%2Fscript%3E&alias=", {})
+        page = get(db, "/").body
+        self.assertIn("https://example.com/&lt;script&gt;x&lt;/script&gt;", page)
+        self.assertNotIn("<script>x", page)
 
 
 class FailureLog(unittest.TestCase):

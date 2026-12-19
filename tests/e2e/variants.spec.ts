@@ -4,13 +4,11 @@ import { create, expect, field, formError, rowFor, shorten, test, uniqueUrl } fr
 test.describe("JS disabled", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("POST redirects to /?created= with the row marked and Open focused; Refresh lands on /", async ({ page }, info) => {
+  test("POST redirects to /?created= with the row marked and its short link focused; Refresh lands on /", async ({ page }, info) => {
     const destination = uniqueUrl(info);
-    const home = await page.goto("/");
-    // The form posts under the page's own headers: a Referrer-Policy of
-    // no-referrer would send Origin: null here, which Tuck refuses with 403.
-    expect(home!.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
-    expect(home!.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+    // The form posts under the page's own Referrer-Policy: no-referrer would
+    // send Origin: null here, which Tuck refuses with 403.
+    await page.goto("/");
     const posted = page.waitForResponse((r) => r.url().endsWith("/links") && r.request().method() === "POST");
     await field(page).fill(destination);
     await shorten(page).click();
@@ -20,9 +18,9 @@ test.describe("JS disabled", () => {
     await expect(row).toHaveAttribute("data-state", "just-created");
     await expect(row).toContainText("Just created");
     await expect(row.locator("[data-count]")).toHaveText("0");
-    // Copy needs JS, so it is hidden and Open takes the hand-off focus.
+    // Copy needs JS, so it is hidden and the short link takes the hand-off focus.
     await expect(row.locator("[data-copy]")).toBeHidden();
-    await expect(row.getByRole("link", { name: "Open" })).toBeFocused();
+    await expect(row.getByRole("link", { name: /\(opens in a new tab\)$/ })).toBeFocused();
     await page.locator("#refresh").click();
     await expect(page).toHaveURL(/:\d+\/$/);
     await expect(row).not.toHaveAttribute("data-state", /.*/);

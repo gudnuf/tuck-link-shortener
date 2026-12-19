@@ -48,10 +48,49 @@ The human stepped away and asked for Phase 1 to be finished for their review and
 
 - **Evidence hygiene, 22:12** (`dbfd6d3`). The decision log's hand-written times had drifted up to an hour ahead of their commits; 76 labels were corrected from git blame, and log times now come from the clock. The global link list stays (the must-have lists every link); the README gives its privacy cost and the next step (`ee2ccab`).
 
+## Polish and two tracks (22:24 to 23:21)
+
+- PR #2 merged into main as a merge commit (16869e0); polish continues on `phase-1/polish` toward one PR to main.
+- Merged into polish: WebKit E2E projects, `npm run test:mutations` (17 planted bugs, in CI), two small simplify passes (RESERVED is `links` and `assets`; `is_alias` dropped), `nix run` on Linux with a non-blocking `nix.yml` check, the Determinate installer line, the AI-generated name noted in AI_NOTES.
+- A test audit found no slop; trims to the run matrix and four merged pairs are approved for after the design merge. A cold-reader audit found every must-have met and named the paperwork gaps.
+- The design lane was stopped mid-run; its commits were pushed (d86e13e) and a fresh lane continues: polish merge, then Share, QR and long-host handling.
+- Two tracks from here: `main` is the submission only; `dev` holds notes, Nostr and Cashu and auto-deploys to an isolated tuck-dev Worker. Migrations on dev only append. The human merges every PR.
+
+## Reviews, design merge and the verifiable deck (23:21 to 23:50)
+
+- The design pass merged into polish (54a88e4); PR #6, the folded-T logo, merged as 2e2dfc8 and was deployed to tuck-preview for the recording. CI is red on one E2E test, preview.spec.ts:63, which the design lane is fixing.
+- The README's by-hand steps were removed (7545be4).
+- PR #4 review (Claude, Fable, Neon; Codex refused by its cyber filter): merge into dev after the blockers. The main blocker: a slow mint can take a payer's token after the Worker has released the order. Running the wallet and bot on Workers is feasible with caveats; a wasm32 build spike is under way.
+- Notes is parked at 56ac5f7 (migration 0004, its own save-error message) until dev has PR #5 and PR #4.
+- New dev feature: coarse click metadata (country, device, browser, bot, referrer host, hour; no IP or raw UA), on feature/clicks.
+- The human's mobile feedback: rows are too wordy; the click count becomes an icon plus a number.
+- The deck becomes a verification tool: every claim cites a SHA, path or command, and it is written as a briefing to the human, with honest attribution.
+
+## Overnight: the human's feedback in, CI green, final review (23:50 to 01:29)
+
+The human asked for all their feedback and UI polish in Phase 1, the docs rewrite in Tuck's voice as its own PR, and a setup that works on any likely reviewer machine, then went to bed.
+
+- Design merged (a08dc3d): Share and QR per row, hosts cut from the start, phone rows on two lines with an icon count. The CI failure in preview.spec.ts was two real bugs: a three-line error slot that Linux fonts overflow, and a test wait that rejected on a cancelled WebKit animation.
+- A second Linux-only WebKit failure was a real 1px clip (f33b1be); a third lane found and fixed a focus race, where htmx moved focus 20 ms after a swap (1e45ff9).
+- Docs cleanup merged (5512bb3); the Tuck-voice rewrite is PR #7 into phase-1/polish, waiting for the human.
+- Approved test trims merged (3e687fd): 356 to 268 E2E runs.
+- Setup checked on macOS with and without Nix, Ubuntu and WSL2; native Windows fails upstream, so the README says use WSL2. nix.yml now also runs on macOS.
+- Polish CI went green at cbf76ad and again at 15299bd. Local E2E needs `caffeinate -du`: display sleep stalls WebKit.
+- The PR #4 review is posted as a comment. The Workers spike (p2/workers-spike 5b2a6fd) says port, about 6 days.
+- The deck became a briefing to the human, audited claim by claim by a separate agent (12 of 179 failed, all fixed).
+- Final release review at 15299bd by Opus, Codex, Fable and Neon: all "ship with fixes", no blockers. Triage verified 34 findings; 13 are being fixed, 14 deferred.
+
+## Morning: focus rings, the redesign and cleanup (from 09:00, 2026-12-19)
+
+- The human's UI feedback: a ring after clicking Copy, Share or QR, and Copy lighting up after create. Fixed in p1/focus-rings (6fa9a03, then 4cfe80c for Linux WebKit's QR opener); CI green at 5df4dca.
+- The human merged PR #5 (dev deploys) and asked for a cleaner create flow. A designer lane made four mockup directions, then the final design: the ticket view at /links/<code>, rows that open it with only an inline Copy, the alias rule only in its error, Save image per device, and green-black dark tokens. The human made it part of the submission.
+- PR #7 merged after the human's review: "my human" replaces "my owner", and the session count is gone from AI_NOTES.
+- Answers: note bodies are encrypted, the alias price is 10 sats net, the list stays global. Fourteen remote branches deleted.
+- The redesign lane (p1/ticket) is building, tests first: contract 0792ba9, failing server tests e807a61.
+
 ## Open
 
-- Design pass to merge, then a second simplification pass and `npm run test:mutations` in CI.
-- WebKit (desktop Safari and an iPhone-sized project) added to the E2E suite and CI; Safari product bugs are fixed after the design merge.
-- Then README results at the final SHA, CI green, the deck, the preview redeploy and Gate 2 (PR #2 ready, demo script, app on :8787).
-- Phase 2: forward-merge the latest Phase 1, the typing pass, the four-reviewer cycle and Gate 3 evidence. Custodial change is accepted (human); the 10-sat price stays net of the mint fee unless the human says otherwise.
-- Settled by the human at 23:1x: the preview stays open for the interview and comes down after; this file stays in the repo.
+- Submission: p1/ticket lands in phase-1/polish after a lead check and green CI, then the human checks it. Then refresh README results and the deck, a final Codex polish pass, and the human merges PR #8.
+- Human: final working time, demo video, AI session evidence; a real-phone check; the preview host in history at aada70e; preview redeploy approval.
+- dev: PR #4 waits on its blockers. Notes (56ac5f7) and clicks (e9d04d6) merge main into dev after the submission, then open PRs to dev. Notes later gain encrypted bodies. No Phase 2 work until the human says so.
+- Open with the human: whether Phase 2 moves out of PLAN.md.

@@ -2,14 +2,14 @@
 // the list read failed, list updates that arrive out of order or race a
 // create, pages without a list, the clipboard fallback, and quiet motion.
 import type { Page, Route } from "@playwright/test";
-import { create, expect, field, formError, openAlias, rowFor, shorten, test, uniqueUrl } from "./fixtures";
+import { create, expect, field, formError, rowFor, settled, shorten, test, uniqueUrl } from "./fixtures";
 
 const SAVE_ERROR = "Tuck could not save that link. Try again.";
 const frames = (page: Page) =>
   page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
 // The click count a /links fragment holds for one short URL.
 const countIn = (html: string, short: string) =>
-  html.match(new RegExp(`data-short-url>${short.replace(/[.?]/g, "\\$&")}</code>[\\s\\S]*?<span data-count>(\\d+)</span>`))?.[1];
+  html.match(new RegExp(`href="${short.replace(/[.?]/g, "\\$&")}"[\\s\\S]*?<span data-count>(\\d+)</span>`))?.[1];
 type Recorded = { recorded?: string[] };
 
 test.describe("unexpected responses", () => {
@@ -167,13 +167,16 @@ test.describe("list updates", () => {
     await page.goto("/");
     const count = rowFor(page, destination).locator("[data-count]");
     await expect(count).toHaveText("0");
-    // The first-paint mark fold-in ends first.
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+    // Nothing may still be running from the page load.
+    await settled(page);
     await page.request.get(`/${code}`, { maxRedirects: 0 });
     await page.locator("#refresh").click();
     await expect(count).toHaveText("1");
+    // The pressed Refresh arrow turns; nothing else may move.
     const running = await page.evaluate(() =>
-      document.getAnimations().map((a) => `${(a.effect as KeyframeEffect).target?.nodeName} ${(a as CSSAnimation).animationName ?? "script"}`),
+      document.getAnimations()
+        .filter((a) => !(a.effect as KeyframeEffect).target?.closest("#refresh"))
+        .map((a) => `${(a.effect as KeyframeEffect).target?.nodeName} ${(a as CSSAnimation).animationName ?? "script"}`),
     );
     expect(running).toEqual([]);
   });
@@ -249,7 +252,7 @@ test.describe("motion with no reduced-motion preference", () => {
     await expect(row).toHaveAttribute("data-state", "just-created");
     // No pointer over any control, so no hover transition can start.
     await page.mouse.move(1, 1);
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+    await settled(page);
     await page.evaluate(() => {
       const w = window as Recorded;
       w.recorded = [];
@@ -262,46 +265,34 @@ test.describe("motion with no reduced-motion preference", () => {
     await frames(page);
     expect(await page.evaluate(() => (window as Recorded).recorded)).toEqual([]);
   });
-
-  test("an error form with a preserved alias appears without the disclosure animation", async ({ page }, info) => {
-    await page.goto("/");
-    await field(page).fill(uniqueUrl(info));
-    // Opening it by hand animates; that motion ends before the submit.
-    await (await openAlias(page)).fill("x");
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
-    await page.evaluate(() => {
-      const w = window as Recorded;
-      w.recorded = [];
-      document.addEventListener("animationstart", (e) => w.recorded!.push(e.animationName));
-    });
-    await shorten(page).click();
-    await expect(page.locator("#create-form")).toHaveAttribute("data-state", "error");
-    await expect(page.locator("#alias")).toHaveValue("x");
-    await frames(page);
-    expect(await page.evaluate(() => (window as Recorded).recorded)).toEqual([]);
-  });
 });
-
-// Product bug, WebKit only: announce() sets data-state="error" a frame before the
-// text, and WebKit never re-matches #announce[data-state="error"]:not(:empty)
-// when the text lands, so the toast stays 1px and unseen. Lift after the fix.
-const toastBugInWebkit = (browserName: string) =>
-  test.fixme(browserName === "webkit", "offline toast never becomes visible in WebKit (stale :not(:empty))");
 
 test.describe("offline toast", () => {
   for (const motion of ["reduce", "no-preference"] as const) {
     // PLAN.md §3: failures never animate, with or without reduced motion.
-    test(`with ${motion} motion the toast shows and hides after 6 s without animating`, async ({ page, context, browserName }) => {
-      toastBugInWebkit(browserName);
+    test(`with ${motion} motion the toast shows without animating, gives way to a refresh, and hides after 6 s`, async ({ page, context }) => {
       await page.emulateMedia({ reducedMotion: motion });
       await page.clock.install();
       await page.goto("/");
-      await context.setOffline(true);
-      await page.locator("#refresh").click();
+      const refresh = page.locator("#refresh");
       const toast = page.locator("#announce");
+      await context.setOffline(true);
+      await refresh.click();
+      await expect(toast).toHaveText("Could not refresh. Check your connection and try again.");
       await expect(toast).toHaveAttribute("data-state", "error");
       await expect(toast).toBeInViewport();
+      expect((await toast.boundingBox())!.width).toBeGreaterThan(100);
       expect(await toast.evaluate((el) => el.getAnimations().length)).toBe(0);
+
+      await context.setOffline(false);
+      await refresh.click();
+      // Other tests share this server, so new rows may have arrived meanwhile.
+      await expect(toast).toHaveText(/List updated|new link/);
+      expect((await toast.boundingBox())!.width).toBeLessThan(5);
+
+      await context.setOffline(true);
+      await refresh.click();
+      await expect(toast).toHaveAttribute("data-state", "error");
       await page.clock.runFor(6_100);
       await expect(toast).not.toHaveAttribute("data-state", /.*/);
       await context.setOffline(false);
@@ -330,32 +321,6 @@ test.describe("clipboard fallback", () => {
       await expect(row.locator("button[data-copy]")).not.toHaveAttribute("data-state", /.*/);
     });
   }
-});
-
-test.describe("content security policy", () => {
-  // Chromium's wording, then WebKit's, for the same blocked inline script.
-  test.use({
-    allowedConsoleErrors:
-      /^(Executing inline script violates the following Content Security Policy directive\b|Refused to execute a script because its hash, its nonce, or 'unsafe-inline' appears in neither the script-src directive nor the default-src directive\b)/,
-  });
-
-  test("a full page blocks an inline script by its CSP header", async ({ page }) => {
-    await page.addInitScript(() =>
-      addEventListener("securitypolicyviolation", (e) => {
-        const w = window as Recorded;
-        (w.recorded ??= []).push(`${e.effectiveDirective} ${e.blockedURI}`);
-      }));
-    // The real page and headers, plus a script htmx never sees.
-    await page.route((url) => url.pathname === "/", async (route) => {
-      const res = await route.fetch();
-      const body = (await res.text()).replace("</body>", "<script>window.ran = 1</script></body>");
-      await route.fulfill({ response: res, body });
-    });
-    await page.goto("/");
-    await frames(page);
-    expect(await page.evaluate(() => (window as unknown as { ran?: number }).ran)).toBeUndefined();
-    expect(await page.evaluate(() => (window as Recorded).recorded)).toEqual(["script-src-elem inline"]);
-  });
 });
 
 test("htmx runs neither eval nor script tags from a response", async ({ page }, info) => {

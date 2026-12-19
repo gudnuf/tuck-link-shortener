@@ -122,21 +122,21 @@ describe("htmx create", () => {
     assert.match(res.body, /https:\/\/example\.com\/htmx/);
   });
 
-  test("422 retargets the form with outerHTML", async () => {
+  test("422 retargets the form with outerHTML, settled at once", async () => {
     const res = await c.post({ url: "example.com/x" }, { "hx-request": "true" });
     assert.equal(res.status, 422);
     assert.equal(res.headers.get("hx-retarget"), "#create-form");
-    assert.equal(res.headers.get("hx-reswap"), "outerHTML");
+    assert.equal(res.headers.get("hx-reswap"), "outerHTML settle:0ms");
     assert.match(res.body, /id="create-form"/);
     assert.equal(formErrorText(res.body), "Add https:// to the start of the link.");
   });
 
-  test("409 retargets the form with outerHTML", async () => {
+  test("409 retargets the form with outerHTML, settled at once", async () => {
     await c.create("https://example.com/first-owner", "htmx-taken");
     const res = await c.post({ url: "https://example.com/second", alias: "htmx-taken" }, { "hx-request": "true" });
     assert.equal(res.status, 409);
     assert.equal(res.headers.get("hx-retarget"), "#create-form");
-    assert.equal(res.headers.get("hx-reswap"), "outerHTML");
+    assert.equal(res.headers.get("hx-reswap"), "outerHTML settle:0ms");
     assert.match(res.body, /id="create-form"/);
     assert.equal(formErrorText(res.body), "That alias is taken. Try another.");
   });
@@ -147,10 +147,10 @@ describe("htmx create", () => {
     assert.deepEqual(autofocused(res.body), ["button.button copy"]);
   });
 
-  test("the full page autofocuses only the new row's Open", async () => {
+  test("the full page autofocuses only the new row's short link", async () => {
     const code = await c.create("https://example.com/focus-page");
     const page = await c.request(`/?created=${code}`);
-    assert.deepEqual(autofocused(page.body), ["a.button open"]);
+    assert.deepEqual(autofocused(page.body), ["a.short"]);
   });
 
   test("the list keeps explicit table roles, since CSS overrides its display", async () => {
@@ -161,15 +161,19 @@ describe("htmx create", () => {
     assert.equal((body.match(/<th scope="col" role="columnheader"/g) ?? []).length, 4);
     for (const row of parseRows(body)) {
       assert.match(row.html, /^<tr id="link-\d+" class="link" role="row"/);
-      assert.equal((row.html.match(/<td class="[^"]*" role="cell">/g) ?? []).length, 4);
+      assert.equal((row.html.match(/<td class="[^"]*" role="cell"[^>]*>/g) ?? []).length, 4);
     }
   });
 
-  test("each row's Copy and Open name their short link", async () => {
+  test("each row's Copy and link name their short link, and nothing links to the destination", async () => {
     const code = await c.create("https://example.com/named");
     const row = (await c.rows()).find((r) => r.short === `${tuck.origin}/${code}`);
     assert.match(row.html, new RegExp(`<button [^>]*aria-label="Copy ${tuck.origin}/${code}"`));
-    assert.match(row.html, new RegExp(`<a [^>]*aria-label="Open ${tuck.origin}/${code}"`));
+    assert.match(row.html, new RegExp(`<button [^>]*title="Copy"`));
+    const links = row.html.match(/<a [^>]*>/g);
+    assert.deepEqual(links, [
+      `<a class="short" href="${tuck.origin}/${code}" target="_blank" rel="noopener noreferrer" aria-label="${tuck.origin}/${code} (opens in a new tab)">`,
+    ]);
   });
 });
 
@@ -318,7 +322,7 @@ describe("aliases", () => {
     const before = (await c.rows()).length;
     // /links and /assets are routed before any code lookup, so an alias there
     // could be created but never reached.
-    for (const alias of ["checkout", "links", "assets", "Links"]) {
+    for (const alias of ["links", "assets", "Links"]) {
       const res = await c.post({ url: "https://example.com/pay", alias });
       assert.equal(res.status, 409, alias);
       assert.equal(formErrorText(res.body), "That alias is reserved. Try another.", alias);
@@ -395,7 +399,7 @@ describe("database failure", () => {
       const hx = await c.post({ url: "https://example.com/while-down" }, { "hx-request": "true" });
       assert.equal(hx.status, 503);
       assert.equal(hx.headers.get("hx-retarget"), "#create-form");
-      assert.equal(hx.headers.get("hx-reswap"), "outerHTML");
+      assert.equal(hx.headers.get("hx-reswap"), "outerHTML settle:0ms");
       assert.match(hx.body, /id="create-form"/);
 
       const redirect = await c.request(`/${code}`);

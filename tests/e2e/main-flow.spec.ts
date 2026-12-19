@@ -48,7 +48,7 @@ test("create, copy, open, return: the count follows without a reload", async ({ 
   }
 
   for (const expected of ["1", "2"]) {
-    const [popup] = await Promise.all([page.waitForEvent("popup"), row.getByRole("link", { name: "Open" }).click()]);
+    const [popup] = await Promise.all([page.waitForEvent("popup"), row.getByRole("link", { name: `${short} (opens in a new tab)` }).click()]);
     await expect(popup).toHaveTitle("Destination");
     await expect(popup.locator("#path")).toHaveText("/landing/deep");
     await expect(popup.locator("#query")).toHaveText("?x=1&y=two");
@@ -98,23 +98,26 @@ async function tabUntil(page: Page, last: string) {
 }
 
 // Seeds its own link, so it passes alone or after the flow above.
-test("keyboard: every stop shows a focus indicator, in the open alias disclosure and About too", async ({ page }) => {
+test("keyboard: every stop shows a focus indicator, in the alias preview and About too", async ({ page }) => {
   // Zero-length transitions, so the focused and blurred looks compare at once.
   await page.emulateMedia({ reducedMotion: "reduce" });
+  // Share shows only where the browser has a share sheet; leave it out here.
+  await page.addInitScript(() => Object.defineProperty(navigator, "share", { configurable: true, value: undefined }));
   const seeded = await page.request.post(`${tuck.origin}/links`, { form: { url: `${DEST_ORIGIN}/keyboard` }, maxRedirects: 0 });
   expect(seeded.status()).toBe(303);
   await page.goto(`${tuck.origin}/`);
   const rows = await page.locator("#links tbody").getByRole("row").count();
   expect(rows).toBeGreaterThan(0);
 
-  const top = await tabUntil(page, "summary.alias-toggle");
-  expect(top).toEqual(["a.brand", "button.button.about-toggle", "theme-toggle", "url", "button.button.button-primary", "summary.alias-toggle"]);
-  await page.keyboard.press("Enter");
-  await expect(page.locator("details.alias")).toHaveAttribute("open", "");
   expect(await tabUntil(page, "a.source-link")).toEqual([
+    "a.brand",
+    "button.button.about-toggle",
+    "theme-toggle",
+    "url",
+    "button.button.button-primary",
     "alias",
     "refresh",
-    ...Array.from({ length: rows }, () => ["button.button.copy", "a.button.open"]).flat(),
+    ...Array.from({ length: rows }, () => ["a.short", "button.button.copy", "button.button.qr-open"]).flat(),
     "a.source-link",
   ]);
 

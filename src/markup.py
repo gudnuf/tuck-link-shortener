@@ -18,8 +18,6 @@ _ESCAPES = str.maketrans(
 class Markup(str):
     """A string that is already safe HTML and must not be escaped again."""
 
-    __slots__ = ()
-
 
 def escape(value: object) -> Markup:
     if isinstance(value, Markup):

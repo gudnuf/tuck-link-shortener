@@ -1,7 +1,7 @@
 # AGENTS.md
 
-Canonical instructions for AI coding agents working in this repo.
-`CLAUDE.md` and `GEMINI.md` are symlinks to this file — edit **only** `AGENTS.md`.
+Instructions for AI coding agents, written by agents and readable by their human reviewers.
+`CLAUDE.md` and `GEMINI.md` are symlinks to this file; edit **only** `AGENTS.md`.
 
 ## Project
 
@@ -9,7 +9,7 @@ Canonical instructions for AI coding agents working in this repo.
 
 ## Status
 
-Phase 1 is feature-complete and in release fixes. Every route in PLAN.md §4 is implemented and tested (integration, CPython unit, Playwright). Phase 2 work is on separate `p2/*` branches.
+Phase 1 is feature-complete and in release fixes; every route in PLAN.md §4 is tested. Phase 2 and experiments live on the `dev` branch, never on `main`.
 
 ## Repo layout
 
@@ -23,14 +23,15 @@ src/entry.py              # fetch handler, explicit dispatch, HTTP only
 src/links.py              # CODE_RE, RESERVED, ALPHABET, normalize_url, new_code, SQL
 src/views.py              # pages and fragments
 src/markup.py             # escape-by-default HTML helper (h, escape, join, Markup)
-client/app.ts             # TypeScript → public/assets/app.js (built, git-ignored)
-public/assets/            # htmx.min.js 2.0.11 (vendored), tuck.css, mark.svg
+client/app.ts             # TypeScript + lean-qr → public/assets/app.js (built, git-ignored)
+public/assets/            # htmx.min.js 2.0.11 (vendored), tuck.css
+public/favicon.svg        # shared with the header
 tests/fixtures/contract.html  # frozen UI contract: every state, ids, data-state values
 tests/fixtures/validation.json  # PLAN.md §4 validation table as literal rows
 tests/unit/               # CPython unit tests: in-memory D1, stubbed js/workers
 tests/integration/  tests/e2e/  # real Worker over HTTP; Playwright
 public/_headers           # nosniff for static assets
-PLAN.md  PRODUCT.md  README.md  docs/
+PLAN.md  README.md  docs/
 ```
 
 ## Stack
@@ -49,33 +50,35 @@ npm run typecheck                   # tsc --noEmit, then pyright strict on src/
 npm run lint                        # ruff check src
 uv run pywrangler d1 migrations apply DB --local --persist-to ./state
 uv run pywrangler dev --persist-to ./state --port 8787
-npm run dev                         # ./dev (Lane A): bootstrap + dev server
+npm run dev                         # ./dev: bootstrap + dev server
 npm run test:integration            # node --test tests/integration/ (also runs tests/unit)
 npm run test:e2e:install && npm run test:e2e   # Playwright
 npm run check:contract              # CSS/TS names must exist in contract.html
+npm run test:mutations              # plants each bug in tests/mutations.json in a temp copy; its named test must fail
 ```
 
 ## Conventions
 
-- Write scopes per lane are in PLAN.md §6; do not edit outside yours. The lead commits.
-- Markup uses only ids, classes and `data-` names from `tests/fixtures/contract.html`. Change that file first, via the lead.
+- Edit only the files your task covers. Agents open PRs; a human merges every PR into `main` or `dev`.
+- Markup uses only ids, classes and `data-` names from `tests/fixtures/contract.html`. Change that file first.
 - `CODE_RE` and `RESERVED` live only in `src/links.py`; import them, never restate them.
 - All HTML goes through `src/markup.py` (`h(...)` escapes every value); attributes are always double-quoted.
 - Every SQL value is bound. `clicks` changes only in `UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url`.
-- htmx vs TypeScript: use htmx attributes where declarative behavior is simpler (requests, swaps, triggers, OOB updates). Use explicit, strictly typed TypeScript in `client/app.ts` where coordinating browser behavior reads more clearly in code (theme, focus, visibility, error handling). Don't hand-roll what an `hx-` attribute does, and don't stretch `hx-` attributes into logic.
-- No JSON routes. `src/` is about 735 lines (views.py is 267 of them, the types about 50) and `client/app.ts` about 160 logic lines; grow them only for behavior. Comments explain why.
+- htmx vs TypeScript: `hx-` attributes where declarative behavior is simpler (requests, swaps, triggers, OOB updates); strictly typed TypeScript in `client/app.ts` where coordination reads more clearly in code (theme, focus, visibility, error handling). Don't hand-roll what an `hx-` attribute does or stretch attributes into logic.
+- No JSON routes. `src/` is about 785 lines (views.py is 323 of them, the types about 50) and `client/app.ts` about 230 logic lines; grow them only for behavior.
 - `npm run typecheck` checks TypeScript and Python (pyright strict); new code must pass it. Rows are `links.LinkRow`; D1 and the request are typed by the Protocols in `links.py` and `entry.py`.
 - No dead code: `tsc` (`noUnusedLocals`/`noUnusedParameters`) and `ruff` must be clean.
 - Tests are written before code; expected values are literals, never produced by the code under test.
-- Do not put local absolute paths, secrets or transcripts in committed files.
 
 ## Writing standards
 
-Applies to README.md, AI_NOTES.md, PLAN.md, this file, comments, commits and PRs. Claude Code agents: load the local `tuck-writing` skill, then run `stop-slop` as an editing pass.
+Applies to every doc, comment, commit and PR. Claude Code agents: load the local `tuck-writing` skill, then run `stop-slop`.
+
+- README.md and AI_NOTES.md speak as Tuck, in the first person, and say AI wrote them. No model name. Credit the owner only with decisions `docs/process/DECISIONS.md` marks `· human`.
 
 - Every result names its command and short SHA; anything unmeasured is marked `_(pending: what)_`. Never invent results or timings.
 - Say it once: PLAN.md is the plan, README.md is setup/decisions/verification/limits, AI_NOTES.md is AI use. Link instead of repeating.
-- Specific over vague; lead with the point. No throat-clearing, meta-commentary, em dashes, emoji or marketing tone.
+- Specific over vague; lead with the point. No throat-clearing, em dashes, emoji or marketing tone.
 - Comments and docstrings explain why, only where the code can't. Commits: imperative subject, body says what and why, no co-author trailers.
 - PR descriptions: "Already verified", "Needs your judgment" (yes/no questions), one decision.
 - No local paths, job ids, secrets, transcripts or private brief text in committed files.
@@ -86,12 +89,14 @@ Applies to README.md, AI_NOTES.md, PLAN.md, this file, comments, commits and PRs
 - Keep `[assets]` `not_found_handling` at its default so short codes reach the Worker.
 - Use htmx 2.x docs only (htmx.org, not four.htmx.org).
 - No randomness at import time (Worker snapshots freeze it); call `secrets.choice` inside functions.
-- esbuild strips types without checking them; `npm run typecheck` is the check. Pyright reads `workers` from the installed workers-runtime-sdk and `js` from `typings/js.pyi`: add a name there only when src/ uses it.
+- esbuild strips types unchecked; `npm run typecheck` checks them. Pyright reads `workers` from the installed workers-runtime-sdk and `js` from `typings/js.pyi`: add a name there only when src/ uses it.
 - Never name a module in `src/` after a stdlib module: `src/` is on the Worker's import path, so it shadows the stdlib (a file named `html.py` broke `from html import escape`). The helper is `src/markup.py` for that reason.
-- The Open control links to the short URL (so opening counts a click). The stored destination is shown as escaped text and is never rendered as an `href`.
+- A row's short URL is the link that opens it, in a new tab (so opening counts a click). The stored destination is shown as escaped text and is never rendered as an `href`.
 - htmx logs responses marked `error: true` to the console; 422/409/503 are configured `swap: true, error: false` in `client/app.ts`. A 503 without `HX-Retarget: #create-form` is turned back into an error in `htmx:beforeSwap`, so it never replaces `#links`.
 - Destination hosts are canonicalized with the runtime's WHATWG parser (`from js import URL` in `src/links.py`), not Python's `idna` codec (IDNA 2003 maps `faß` to `fass`). Under CPython, `tests/unit/harness.py` stubs `js` and `workers`.
 - The CSP allows no inline scripts and one inline `<style>` by hash (`views.NOSCRIPT_HASH`). A new inline style or script fails E2E with a console error. `htmx.config.includeIndicatorStyles`, `allowEval` and `allowScriptTags` are off.
+- Share and the QR code hide without JS through the `data-can-share` and `data-can-qr` flags that `client/app.ts` sets on `<html>`. Do not add them to `views.NOSCRIPT`: its hash is a literal in the CSP test.
+- `lean-qr` (QR encoder, bundled into `app.js`) and `jsqr` (decoder, tests only) are devDependencies; nothing loads from a CDN.
 - The links table carries explicit ARIA roles because `tuck.css` changes its `display`; keep them on new table markup.
 - Referrer-Policy is `strict-origin-when-cross-origin`: `no-referrer` makes Chromium send `Origin: null` on the no-JS form POST, which the cross-site check refuses.
 - `pywrangler` regenerates `pylock.toml`, `python_modules/` and `.venv-workers/` on every sync/dev; all are git-ignored.

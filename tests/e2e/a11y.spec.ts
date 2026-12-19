@@ -2,7 +2,7 @@
 // keeps the empty state empty; the theme comes from the cookie, as for a user.
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { create, expect, field, formError, shorten, test, uniqueUrl } from "./fixtures";
+import { aliasField, create, expect, field, formError, shorten, test, uniqueUrl } from "./fixtures";
 import { startOwnServer, type OwnServer } from "./own-server";
 
 const THEMES = ["light", "dark"] as const;
@@ -50,17 +50,28 @@ test.describe("accessibility", () => {
   });
 
   for (const theme of THEMES) {
-    test(`${theme}: the list, the error state and the 404 have no violations`, async ({ page }, info) => {
+    test(`${theme}: the list, the QR dialog, the error state and the 404 have no violations`, async ({ page }, info) => {
       await useTheme(page, theme);
       await page.goto(`${tuck.origin}/`);
       await expect(page.locator("html")).toHaveClass(`theme-${theme}`);
       await create(page, uniqueUrl(info));
       expect.soft(await violations(page), `with rows, ${theme}`).toEqual([]);
 
+      await page.getByRole("button", { name: /^QR code for/ }).first().click();
+      await expect(page.getByRole("dialog", { name: "QR code" })).toBeVisible();
+      expect.soft(await violations(page), `QR dialog, ${theme}`).toEqual([]);
+      await page.keyboard.press("Escape");
+
       await field(page).fill("not a url");
       await shorten(page).click();
       await expect(formError(page)).not.toBeEmpty();
       expect.soft(await violations(page), `error, ${theme}`).toEqual([]);
+
+      await field(page).fill(uniqueUrl(info));
+      await aliasField(page).fill("links");
+      await shorten(page).click();
+      await expect(formError(page)).toHaveText("That alias is reserved. Try another.");
+      expect.soft(await violations(page), `alias error, ${theme}`).toEqual([]);
 
       await page.goto(`${tuck.origin}/no-such-code`);
       await expect(page.locator("html")).toHaveClass(`theme-${theme}`);

@@ -1,5 +1,5 @@
 // PLAN.md §8 E2E: invalid input, taken alias, alias creation, 404 page.
-import { create, expect, field, formError, openAlias, rowFor, shorten, test, uniqueUrl } from "./fixtures";
+import { create, expect, field, formError, aliasField, rowFor, shorten, test, uniqueUrl } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -29,29 +29,31 @@ test("invalid input shows the server message, focuses the field, keeps the input
   await expect(page).toHaveURL(/\/$/);
 });
 
-test("a taken alias shows a 409 message; fixing it creates a row that shows /<alias>", async ({ page }, info) => {
+test("a taken alias shows a 409 message and clears the just-created mark; fixing it creates a row that shows /<alias>", async ({ page }, info) => {
   const alias = `t${Date.now().toString(36)}${info.workerIndex}${info.project.name.length}`;
-  await create(page, uniqueUrl(info), alias);
+  const first = await create(page, uniqueUrl(info), alias);
+  await expect(first).toHaveAttribute("data-state", "just-created");
+  await expect(first.getByText("Just created")).toBeVisible();
   await page.evaluate(() => ((window as unknown as { marker: number }).marker = 7));
 
   const second = uniqueUrl(info);
   await field(page).fill(second);
-  const aliasBox = await openAlias(page);
-  await aliasBox.fill(alias);
+  await aliasField(page).fill(alias);
   const [response] = await Promise.all([
     page.waitForResponse((r) => r.url().endsWith("/links") && r.request().method() === "POST"),
     shorten(page).click(),
   ]);
   expect(response.status()).toBe(409);
-  await expect(formError(page)).not.toBeEmpty();
-  await expect(formError(page)).not.toContainText("Could not reach Tuck");
+  await expect(formError(page)).toHaveText("That alias is taken. Try another.");
   await expect(field(page)).toHaveValue(second);
-  await expect(await openAlias(page)).toHaveValue(alias);
-  await expect(await openAlias(page)).toHaveAttribute("aria-invalid", "true");
+  await expect(aliasField(page)).toHaveValue(alias);
+  await expect(aliasField(page)).toHaveAttribute("aria-invalid", "true");
   await expect(rowFor(page, second)).toHaveCount(0);
+  await expect(first).not.toHaveAttribute("data-state", /.*/);
+  await expect(first.getByText("Just created")).toBeHidden();
   await oneFormOneList(page);
 
-  await (await openAlias(page)).fill(`${alias}-2`);
+  await aliasField(page).fill(`${alias}-2`);
   await shorten(page).click();
   const row = rowFor(page, second);
   await expect(row).toHaveCount(1);
