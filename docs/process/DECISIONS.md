@@ -206,3 +206,8 @@ Format: time · decision · why · who decided · alternatives rejected.
 - 13:19 · The error slot's no-shift guarantee holds at the default text size; at larger user font sizes the list may move but the error never clips, like the 0.12em spacing case · Growing the slot for every size leaves a gap under Shorten for everyone · lead
 - 13:30 · Merged /llms.txt (a8e7caa) and the web app manifest (6ea6219) into polish; removed a stray screenshot committed in bf2503a · Lead check of diff, CI and icons · lead
 - 13:30 · Fix all findings from the Opus and Codex reviews of c976cdf in one lane, with the stale-text sweep · No high findings; several tests could not fail as written · lead
+- 13:38 · Redeploy the preview only when Phase 1 merges into main; add its README link then · keep the public link in step with main · human
+- 13:38 · Set DEPLOY_TUCK_DEV after Phase 2 lands on dev · dev deploys only once it carries Phase 2 · human
+- 13:43 · Land Phase 2 on dev by merge once PR #4's blockers are fixed and CI is green, let #4 close as merged, and open a follow-up PR for remaining Phase 2 review · a stable dev with every feature, without delaying Phase 1 on main · human
+- 13:52 · Merge p1/review-fixes (0fbb19d) after checking its CI and screenshots of the ticket outline, footer and no-JS ticket · all 22 review findings and the human's UI items fixed, CI green · lead
+- 13:52 · Do not accept the page overflow at 150% text on a 360px phone as a known limit; trace and fix it in a follow-up · a page wider than a phone screen is a defect, not a limit · lead
