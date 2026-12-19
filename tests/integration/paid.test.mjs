@@ -111,6 +111,7 @@ describe("reservation", () => {
     const cookie = set.split(";")[0];
     const again = await c.post({ url: DEST, alias: "one-open-b" }, { cookie, "cf-connecting-ip": "203.0.113.4" });
     assert.equal(again.status, 429);
+    assert.match(again.body, /You already have an open checkout\./);
     assert.equal(again.headers.get("set-cookie"), null);
     const sameIp = await c.post({ url: DEST, alias: "one-open-c" }, { "cf-connecting-ip": "203.0.113.3" });
     assert.equal(sameIp.status, 303);
@@ -128,6 +129,7 @@ describe("reservation", () => {
     }
     const sixth = await c.post({ url: DEST, alias: "per-ip-5" }, ip);
     assert.equal(sixth.status, 429);
+    assert.match(sixth.body, /Too many checkouts from this network in the last hour\./);
     assert.equal(await c.row("per-ip-5"), undefined);
     const elsewhere = await c.post({ url: DEST, alias: "per-ip-5" }, { "cf-connecting-ip": "203.0.113.51" });
     assert.equal(elsewhere.status, 303);
