@@ -22,7 +22,7 @@ use cdk::nuts::{
 };
 use cdk::secp256k1::hashes::{sha256, Hash};
 use cdk::wallet::types::ProofInfo;
-use cdk::wallet::Wallet;
+use cdk::wallet::{ReceiveOptions, Wallet};
 use cdk::Amount;
 use cdk_sqlite::WalletSqliteDatabase;
 use wallet_contract::{
@@ -57,6 +57,8 @@ pub struct Config {
     /// then, "no signatures and inputs unspent" is reported as pending.
     pub reconcile_grace: Duration,
     pub change_ttl: Duration,
+    /// Unix seconds for every deadline the service sets or checks.
+    pub clock: Clock,
     /// Test hook: stop at this point as if the process died.
     #[cfg(feature = "test-hooks")]
     pub crash_at: Option<CrashPoint>,
@@ -74,6 +76,7 @@ impl Config {
             net_timeout: Duration::from_secs(10),
             reconcile_grace: Duration::from_secs(120),
             change_ttl: Duration::from_secs(7 * 24 * 3600),
+            clock: Clock::system(),
             #[cfg(feature = "test-hooks")]
             crash_at: None,
             #[cfg(feature = "test-hooks")]
@@ -141,6 +144,41 @@ pub struct Service {
     /// Test hook: SHA-256 of the change token computed at a crash point.
     #[cfg(feature = "test-hooks")]
     pub crash_change_hash: Mutex<Option<String>>,
+}
+
+/// Injectable so a test can cross the 7-day change window without waiting.
+#[derive(Clone)]
+pub struct Clock(Arc<dyn Fn() -> i64 + Send + Sync>);
+
+impl Clock {
+    pub fn system() -> Self {
+        Self(Arc::new(now))
+    }
+
+    pub fn new(f: impl Fn() -> i64 + Send + Sync + 'static) -> Self {
+        Self(Arc::new(f))
+    }
+
+    pub fn now(&self) -> i64 {
+        (self.0)()
+    }
+}
+
+impl std::fmt::Debug for Clock {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Clock")
+    }
+}
+
+/// What one [`Service::sweep_expired`] pass did.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Swept {
+    /// Expired changes swapped into merchant funds.
+    pub swept: usize,
+    /// Merchant value gained, after the sweep swaps' input fees.
+    pub swept_sat: u64,
+    /// Expired changes the payer had already redeemed; closed as spent.
+    pub redeemed: usize,
 }
 
 pub fn now() -> i64 {
@@ -439,7 +477,7 @@ impl Service {
             merchant_count,
             change_count,
             input_ys: ys_hex(&ys),
-            swap_started_at: now(),
+            swap_started_at: self.cfg.clock.now(),
         };
         let premints = self.premints(keyset, &plan, price, change, &fees_and_amounts)?;
         // The change Ys are known before the mint answers, so the obligation
@@ -636,7 +674,7 @@ impl Service {
             .await
             .map_err(internal)?;
 
-        let settled_at = now();
+        let settled_at = self.cfg.clock.now();
         let change_ys = ys_hex(&change.ys().map_err(internal)?);
         let planned = record
             .change
@@ -740,7 +778,8 @@ impl Service {
             // Spent, yet none of our outputs signed: someone else spent it.
             failure(SettleFailureCode::AlreadySpent, "token was already spent")
         } else if states.iter().any(|s| s.state != State::Unspent)
-            || now() - plan.swap_started_at < self.cfg.reconcile_grace.as_secs() as i64
+            || self.cfg.clock.now() - plan.swap_started_at
+                < self.cfg.reconcile_grace.as_secs() as i64
         {
             return to_result(&record);
         } else {
@@ -797,7 +836,9 @@ impl Service {
             .ok_or_else(|| internal("settled without change"))?;
         if change.status == ChangeStatus::Available {
             let expires_at = change.expires_at.unwrap_or(0);
-            if now() >= expires_at {
+            if self.cfg.clock.now() >= expires_at {
+                // If the mint is unreachable the change stays available and
+                // the next claim or sweep pass tries again.
                 self.sweep(&record, &change).await?;
             } else {
                 let ys = parse_ys(&change.ys)?;
@@ -846,36 +887,84 @@ impl Service {
         })
     }
 
-    /// The claim window ended: the change becomes merchant funds.
-    async fn sweep(&self, record: &OrderRecord, change: &Change) -> Result<(), ServiceError> {
+    /// Sweeps every change whose claim window has ended. The binary runs it
+    /// at start and then hourly; a claim past the deadline also sweeps.
+    pub async fn sweep_expired(&self) -> Result<Swept, ServiceError> {
+        let mut out = Swept::default();
+        for order_id in self.store.expired_changes(self.cfg.clock.now())? {
+            let lock = self.order_lock(&order_id);
+            let _held = lock.lock().await;
+            let Some(record) = self.store.get(&order_id)? else {
+                continue;
+            };
+            // A claim may have closed it while this pass waited for the lock.
+            let Some(change) = record.change.clone() else {
+                continue;
+            };
+            if change.status != ChangeStatus::Available {
+                continue;
+            }
+            match self.sweep(&record, &change).await? {
+                Some((ChangeStatus::Expired, sat)) => {
+                    out.swept += 1;
+                    out.swept_sat += sat;
+                }
+                Some(_) => out.redeemed += 1,
+                None => {}
+            }
+        }
+        Ok(out)
+    }
+
+    /// The claim window ended: the change token is swapped into fresh
+    /// merchant proofs, so a payer who kept a copy can no longer spend it.
+    /// Returns the status the change was closed with and the value gained,
+    /// or `None` if the mint could not be reached and it stays available.
+    async fn sweep(
+        &self,
+        record: &OrderRecord,
+        change: &Change,
+    ) -> Result<Option<(ChangeStatus, u64)>, ServiceError> {
         let token = change
             .token
             .as_ref()
             .ok_or_else(|| internal("no change token"))?;
-        let token = Token::from_str(token.expose()).map_err(internal)?;
-        let infos = keyset_infos(&self.wallet).await.map_err(internal)?;
-        let proofs = token.proofs(&infos).map_err(internal)?;
-        let added = proofs
-            .into_iter()
-            .map(|p| {
-                ProofInfo::new(
-                    p,
-                    self.cfg.mint_url.clone(),
-                    State::Unspent,
-                    CurrencyUnit::Sat,
-                )
-            })
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(internal)?;
+        // A seed restore may have stored these proofs under a hold. CDK's
+        // receive would refuse proofs it already holds; once swapped they
+        // are spent anyway.
         self.wallet
             .localstore
-            .update_proofs(added, vec![])
+            .update_proofs(vec![], parse_ys(&change.ys)?)
             .await
             .map_err(internal)?;
-        self.store
-            .close_change(&record.order_id, ChangeStatus::Expired)?;
-        tracing::info!(order_id = %record.order_id, "change expired; swept");
-        Ok(())
+        let order_id = record.order_id.as_str();
+        let (status, sat) = match self
+            .net(
+                self.wallet
+                    .receive(token.expose(), ReceiveOptions::default()),
+            )
+            .await
+        {
+            Net::Ok(amount) => {
+                tracing::info!(
+                    order_id,
+                    swept_sat = amount.to_u64(),
+                    "change expired; swept"
+                );
+                (ChangeStatus::Expired, amount.to_u64())
+            }
+            Net::Err(cdk::Error::TokenAlreadySpent) => {
+                tracing::info!(order_id, "change redeemed before the sweep");
+                (ChangeStatus::Spent, 0)
+            }
+            // CDK error texts are not logged: they could quote proof data.
+            Net::Err(_) | Net::Timeout => {
+                tracing::warn!(order_id, "sweep could not reach the mint; will retry");
+                return Ok(None);
+            }
+        };
+        self.store.close_change(order_id, status)?;
+        Ok(Some((status, sat)))
     }
 
     /// Merchant funds exclude change still owed, even if its proofs sit in

@@ -75,7 +75,27 @@ async fn run() -> Result<(), String> {
         %addr,
         "wallet listening"
     );
-    let app = wallet::http::router(Arc::new(service), secret);
+    let service = Arc::new(service);
+    // Change unclaimed after its 7-day window goes back to the merchant even
+    // if nobody asks for it again. The first tick fires at once.
+    let sweeper = Arc::clone(&service);
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(std::time::Duration::from_secs(3600));
+        loop {
+            every.tick().await;
+            match sweeper.sweep_expired().await {
+                Ok(s) if s.swept + s.redeemed > 0 => tracing::info!(
+                    swept = s.swept,
+                    swept_sat = s.swept_sat,
+                    redeemed = s.redeemed,
+                    "expired change swept"
+                ),
+                Ok(_) => {}
+                Err(e) => tracing::warn!("sweep: {e:?}"),
+            }
+        }
+    });
+    let app = wallet::http::router(service, secret);
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .map_err(|e| format!("bind: {e}"))?;

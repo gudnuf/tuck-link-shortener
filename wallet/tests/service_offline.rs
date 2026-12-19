@@ -221,3 +221,50 @@ fn debug_output_redacts_tokens_and_secrets() {
     assert!(shown.contains("<redacted>"));
     assert!(!shown.contains(&token));
 }
+
+/// The sweep picks change that is still unclaimed (`available`) at or after
+/// its deadline, and nothing else.
+#[test]
+fn expired_change_is_listed_from_its_deadline_on() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = Store::open(&dir.path().join("orders.sqlite")).expect("store");
+    let plan = Plan {
+        keyset_id: "00".into(),
+        counter_start: 0,
+        merchant_count: 2,
+        change_count: 2,
+        input_ys: vec![],
+        swap_started_at: 0,
+    };
+    let settle = |order: &str, status: ChangeStatus, expires_at: Option<i64>| {
+        assert!(store
+            .begin_swap(order, "h", PRICE, 16, 1, 5, &plan, &["y".into()])
+            .unwrap());
+        let change = Change {
+            status,
+            token: (status == ChangeStatus::Available).then(|| Redacted::new("t")),
+            ys: vec!["y".into()],
+            expires_at,
+        };
+        assert!(store.finish_settled(order, 100, &change).unwrap());
+    };
+    let (due, later, spent) = (order_id(), order_id(), order_id());
+    settle(&due, ChangeStatus::Available, Some(1_000));
+    settle(&later, ChangeStatus::Available, Some(2_000));
+    settle(&spent, ChangeStatus::Spent, Some(1_000));
+    // A swap still in flight owes change but has no deadline yet.
+    assert!(store
+        .begin_swap(&order_id(), "h", PRICE, 16, 1, 5, &plan, &["y".into()])
+        .unwrap());
+
+    assert!(store.expired_changes(999).unwrap().is_empty());
+    assert_eq!(
+        store.expired_changes(1_000).unwrap(),
+        std::slice::from_ref(&due)
+    );
+    let mut both = store.expired_changes(5_000).unwrap();
+    both.sort();
+    let mut want = vec![due, later];
+    want.sort();
+    assert_eq!(both, want);
+}
