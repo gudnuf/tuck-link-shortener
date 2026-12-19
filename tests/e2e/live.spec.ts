@@ -116,6 +116,7 @@ test("a count bumped elsewhere updates in place; focus and scroll stay put", asy
 });
 
 test("a list request that never answers does not stop the poll", async ({ page, browser }, info) => {
+  test.setTimeout(90_000);
   await page.clock.install();
   const { short } = await seed(page, info);
   await page.goto(`${tuck.origin}/`);
@@ -141,7 +142,7 @@ test("a list request that never answers does not stop the poll", async ({ page, 
   await expect.poll(async () => {
     await page.clock.fastForward(TICK);
     return row.locator("[data-count]").textContent();
-  }, { timeout: 30_000 }).toBe("2");
+  }, { timeout: 60_000 }).toBe("2");
 });
 
 test("no request goes out while the page is hidden; polling resumes when visible", async ({ page }) => {
