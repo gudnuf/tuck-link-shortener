@@ -4,10 +4,11 @@ import asyncio
 import contextlib
 import io
 import re
+import time
 import unittest
 from unittest import mock
 
-from harness import FakeDB, Request
+from harness import DBError, FakeDB, Request
 
 import entry
 import links
@@ -44,6 +45,27 @@ class CommittedCreate(unittest.TestCase):
         self.assertIn('hx-swap-oob="true"', res.body)
 
 
+class SlowListAfterCommit(unittest.TestCase):
+    """The client gives up after 10 s, so a committed save must answer first."""
+
+    def test_the_save_budget_leaves_room_inside_the_client_timeout(self):
+        self.assertLessEqual(entry.SAVE_BUDGET, 8.0)
+
+    def test_a_list_read_that_outlasts_the_budget_still_returns_the_saved_row(self):
+        db = FakeDB(slow={"list": 3.0})
+        with mock.patch.object(entry, "SAVE_BUDGET", 0.2, create=True), \
+                contextlib.redirect_stderr(io.StringIO()):
+            start = time.monotonic()
+            res = post(db, "url=https%3A%2F%2Fexample.com%2Fslow&alias=", HX)
+            elapsed = time.monotonic() - start
+        self.assertLess(elapsed, 1.0)
+        self.assertEqual(res.status, 201)
+        self.assertEqual(len(db.rows), 1)
+        self.assertIn('<code data-short-url>https://tuck.test/abc234</code>', res.body)
+        self.assertEqual(links_state(res.body), "unavailable")
+        self.assertIn("Short link created", res.body)
+
+
 class Outages(unittest.TestCase):
     def test_an_invalid_post_keeps_both_fields_and_its_message(self):
         db = FakeDB(fail={"list"})
@@ -65,7 +87,24 @@ class Outages(unittest.TestCase):
         res = post(FakeDB(fail={"insert", "list"}), "url=https%3A%2F%2Fexample.com%2Fx&alias=", {})
         self.assertEqual(res.status, 503)
         self.assertNotIn("aria-invalid", res.body)
-        self.assertNotIn(" autofocus", res.body)
+        self.assertEqual(res.body.count(" autofocus"), 1)
+        self.assertIn('<button class="button button-primary" type="submit" '
+                      'data-pending-label="Shortening…" aria-describedby="form-error" '
+                      'autofocus>Shorten</button>', res.body)
+
+    def test_a_failed_htmx_save_focuses_shorten_and_announces_the_error(self):
+        res = post(FakeDB(fail={"insert"}), "url=https%3A%2F%2Fexample.com%2Fx&alias=", HX)
+        self.assertEqual(res.status, 503)
+        self.assertEqual(res.headers["hx-retarget"], "#create-form")
+        self.assertIn('aria-describedby="form-error" autofocus>Shorten</button>', res.body)
+        self.assertIn('<div id="announce" hx-swap-oob="innerHTML">Something went wrong '
+                      'saving your link. Try again.</div>', res.body)
+
+    def test_an_invalid_htmx_post_announces_nothing_out_of_band(self):
+        res = post(FakeDB(), "url=example.com&alias=", HX)
+        self.assertEqual(res.status, 422)
+        self.assertNotIn("hx-swap-oob", res.body)
+        self.assertNotIn('aria-describedby="form-error" autofocus>Shorten', res.body)
 
     def test_the_home_page_renders_with_the_list_unavailable(self):
         res = get(FakeDB(fail={"list"}), "/")
@@ -75,7 +114,9 @@ class Outages(unittest.TestCase):
 
 
 class NoScriptCreate(unittest.TestCase):
-    SAVED = ('Saved: <code data-short-url>https://tuck.test/abc234</code>')
+    # ?created= is only a query parameter: nothing proves the save happened.
+    UNCONFIRMED = ('Tuck could not confirm this link was saved. Open it to check: '
+                   '<code data-short-url>https://tuck.test/abc234</code>')
 
     def test_a_saved_link_is_shown_when_the_page_cannot_read_the_list(self):
         db = FakeDB()
@@ -86,16 +127,24 @@ class NoScriptCreate(unittest.TestCase):
         page = get(db, res.headers["location"])
         self.assertEqual(page.status, 503)
         self.assertEqual(links_state(page.body), "unavailable")
-        self.assertIn(self.SAVED, page.body)
+        self.assertIn(self.UNCONFIRMED, page.body)
+        self.assertNotIn("Saved", page.body)
         self.assertIn('data-copy="https://tuck.test/abc234" aria-label="Copy https://tuck.test/abc234"', page.body)
         self.assertIn('href="https://tuck.test/abc234" target="_blank" rel="noopener" '
                       'aria-label="Open https://tuck.test/abc234" autofocus', page.body)
+
+    def test_a_made_up_code_is_never_reported_as_saved(self):
+        page = get(FakeDB(fail={"list"}), "/?created=made-up")
+        self.assertEqual(page.status, 503)
+        self.assertNotIn("Saved", page.body)
+        self.assertIn("Tuck could not confirm this link was saved. Open it to check: "
+                      "<code data-short-url>https://tuck.test/made-up</code>", page.body)
 
     def test_a_created_value_that_is_not_a_code_is_not_shown(self):
         for created in ["%3Cb%3Ex%3C%2Fb%3E", "ab", "abc234%0A", "links"]:
             page = get(FakeDB(fail={"list"}), f"/?created={created}")
             self.assertEqual(page.status, 503, created)
-            self.assertNotIn("Saved:", page.body, created)
+            self.assertNotIn("could not confirm", page.body, created)
             self.assertNotIn("<b>x", page.body, created)
 
 
@@ -109,9 +158,9 @@ class FailureLog(unittest.TestCase):
             res = asyncio.run(worker.fetch(Request("GET", f"{ORIGIN}/abc234?secret=1")))
         self.assertEqual(res.status, 503)
         log = err.getvalue()
-        self.assertIn("tuck: GET /abc234 failed", log)
-        self.assertIn("Traceback", log)
-        self.assertIn("D1_ERROR: redirect failed", log)
+        self.assertIn("tuck: GET /abc234 failed: DBError", log)
+        self.assertIn("Traceback (most recent call last):", log)
+        self.assertIn('entry.py", line', log)
         self.assertNotIn("secret", log)
 
     def test_a_failed_save_and_a_failed_list_read_are_logged(self):
@@ -120,9 +169,28 @@ class FailureLog(unittest.TestCase):
             post(FakeDB(fail={"insert"}), "url=https%3A%2F%2Fexample.com%2Fprivate&alias=", {})
             get(FakeDB(fail={"list"}), "/")
         log = err.getvalue()
-        self.assertIn("D1_ERROR: insert failed", log)
-        self.assertIn("D1_ERROR: list failed", log)
+        self.assertIn("tuck: save failed: DBError", log)
+        self.assertIn("tuck: list read failed: DBError", log)
         self.assertNotIn("example.com/private", log)
+
+    def test_an_exception_message_and_its_cause_never_reach_the_log(self):
+        # An adapter may echo bound values in its messages; Tuck cannot vet them.
+        try:
+            raise ValueError("cause https://example.com/private?token=CAUSE-SECRET")
+        except ValueError as cause:
+            error = DBError("D1_ERROR bound https://example.com/private?token=MSG-SECRET")
+            error.__cause__ = cause
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            res = post(FakeDB(fail={"insert"}, error=error),
+                       "url=https%3A%2F%2Fexample.com%2Fprivate%3Ftoken%3DMSG-SECRET&alias=", {})
+        self.assertEqual(res.status, 503)
+        log = err.getvalue()
+        self.assertIn("tuck: save failed: DBError", log)
+        self.assertIn("Traceback (most recent call last):", log)
+        self.assertNotIn("SECRET", log)
+        self.assertNotIn("example.com/private", log)
+        self.assertNotIn("ValueError", log)
 
 
 if __name__ == "__main__":
