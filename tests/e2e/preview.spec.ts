@@ -28,7 +28,7 @@ test.describe("alias preview line", () => {
     await expect(alias).toHaveAttribute("placeholder", "random");
     await expect(page.getByText("Your link", { exact: true })).toBeVisible();
     // Reads as one address: the slug starts where the prefix ends, on its line.
-    const prefix = (await page.getByText(`${host}/`, { exact: true }).boundingBox())!;
+    const prefix = (await page.locator("#create-form").getByText(`${host}/`, { exact: true }).boundingBox())!;
     const slug = (await alias.boundingBox())!;
     expect(slug.x - (prefix.x + prefix.width)).toBeLessThanOrEqual(8);
     expect(Math.abs(slug.y + slug.height / 2 - (prefix.y + prefix.height / 2))).toBeLessThan(4);

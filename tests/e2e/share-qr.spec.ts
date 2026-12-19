@@ -120,7 +120,6 @@ test.describe("QR code", () => {
       await expect(dialog.getByText(short, { exact: true })).toBeVisible();
       const code = dialog.getByRole("img", { name: `QR code for ${short}`, exact: true });
       await expect(code).toBeVisible();
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
       expect(await decode(page, code)).toBe(short);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     });

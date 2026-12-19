@@ -9,7 +9,7 @@ const frames = (page: Page) =>
   page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
 // The click count a /links fragment holds for one short URL.
 const countIn = (html: string, short: string) =>
-  html.match(new RegExp(`data-short-url>${short.replace(/[.?]/g, "\\$&")}</code>[\\s\\S]*?<span data-count>(\\d+)</span>`))?.[1];
+  html.match(new RegExp(`href="${short.replace(/[.?]/g, "\\$&")}"[\\s\\S]*?<span data-count>(\\d+)</span>`))?.[1];
 type Recorded = { recorded?: string[] };
 
 test.describe("unexpected responses", () => {

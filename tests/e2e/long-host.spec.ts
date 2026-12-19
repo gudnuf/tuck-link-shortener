@@ -19,12 +19,14 @@ const chars = (target: Locator, n: number) =>
     ctx.font = getComputedStyle(el).font;
     return ctx.measureText("0".repeat(n)).width;
   }, n);
-// The text is cut at its start: its end shows at the box's end, its start does not.
-async function cutFromStart(clip: Locator) {
+// The end of the host shows at the end of its box. Where the host does not
+// fit (always at 360px), the part cut off is its start.
+async function endShows(clip: Locator, width: number) {
   const outer = await box(clip);
   const text = await box(clip.locator("bdi"));
-  expect(text.x).toBeLessThan(outer.x - 1);
   expect(Math.abs(text.x + text.width - (outer.x + outer.width))).toBeLessThanOrEqual(1);
+  if (width === 360) expect(text.x).toBeLessThan(outer.x - 1);
+  else expect(text.x).toBeLessThanOrEqual(outer.x + 0.5);
 }
 
 for (const width of [360, 1280]) {
@@ -41,10 +43,9 @@ for (const width of [360, 1280]) {
       const alias = page.locator("#alias");
       await expect(prefix).toHaveText(`${HOST}/`);
       expect(await fits(page)).toBe(true);
-      if (width === 360) await cutFromStart(prefix);
-      else expect((await box(prefix.locator("bdi"))).x).toBeGreaterThanOrEqual((await box(prefix)).x - 0.5);
+      await endShows(prefix, width);
       const before = [await box(prefix), await box(alias)];
-      expect(before[1].width).toBeGreaterThanOrEqual((await chars(alias, 12)) - 0.5);
+      expect(before[1].width).toBeGreaterThanOrEqual((await chars(alias, 11)) - 0.5);
       // The slug starts where the host ends.
       expect(before[1].x - (before[0].x + before[0].width)).toBeLessThanOrEqual(8);
       await expect(alias).toBeInViewport({ ratio: 1 });
@@ -62,8 +63,7 @@ for (const width of [360, 1280]) {
       await expect(row.locator(".short-host")).toHaveText(`${HOST}/`);
       // The scheme is in the text for a manual copy, but takes no room.
       expect((await box(row.getByText("https://", { exact: true }))).width).toBeLessThanOrEqual(1);
-      if (width === 360) await cutFromStart(row.locator(".short-host"));
-      else expect((await box(row.locator(".short-host bdi"))).x).toBeGreaterThanOrEqual((await box(link)).x - 0.5);
+      await endShows(row.locator(".short-host"), width);
       for (const part of [code, page.locator("#link-2 .short-code")]) {
         await expect(part).toBeInViewport({ ratio: 1 });
         expect(await part.evaluate((el) => el.scrollWidth <= el.clientWidth || el.clientWidth === 0)).toBe(true);
@@ -80,3 +80,13 @@ for (const width of [360, 1280]) {
     });
   });
 }
+
+test("localhost and a four-digit port show in full beside the slug at 360px", async ({ page, baseURL }) => {
+  const host = new URL(baseURL!).host;
+  test.skip(host.length > "localhost:8787".length, `the test server's port makes ${host} longer`);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  const prefix = page.locator(".field-prefix");
+  await expect(prefix).toHaveText(`${host}/`);
+  expect((await box(prefix.locator("bdi"))).x).toBeGreaterThanOrEqual((await box(prefix)).x - 0.5);
+});

@@ -56,6 +56,7 @@ The full spec, routes and validation table are in [PLAN.md](PLAN.md).
 - One global list with no accounts or pagination, because the challenge asks for a page showing every link. Deployed, that exposes every destination to every visitor. Next step: a signed, HTTP-only session cookie, an owner hash on each link, and the list scoped to its owner.
 - Counts include prefetch and chat unfurlers.
 - Without JS, a fast double submit can create two rows; the fix is client-side.
+- Share and the QR code need JS, and Share shows only where the browser has a share sheet (`navigator.share`).
 - IDN hosts show as punycode on purpose, to defeat look-alike hosts.
 - `nix run` passes a create, redirect, count and restart check on x86_64 Ubuntu in the non-blocking `nix.yml` workflow (`6c28f37`); aarch64-linux, NixOS and a Linux desktop are untried. CI covers the npm scripts on Ubuntu.
 

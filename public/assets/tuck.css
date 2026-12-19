@@ -295,9 +295,16 @@ a {
 /* Icon buttons: a 44px circle. */
 .theme-toggle,
 #refresh,
-.copy {
+.link-actions .button {
   width: 2.75rem;
   padding: 0;
+}
+
+/* Share needs the Web Share API and the QR code needs the script; app.ts sets
+   a flag on <html> for each. */
+html:not([data-can-share]) .share,
+html:not([data-can-qr]) .qr-open {
+  display: none;
 }
 
 /* A half-filled disc that turns over when dark is on. */
@@ -439,15 +446,21 @@ a {
   font: var(--text-md)/1.75rem var(--font-code);
 }
 
-.field-prefix {
-  /* A long host is cut short before the slug gives up any room, but keeps
-     9 characters (see .slug); past that the alias scrolls in its field. */
-  flex: 0 9999 auto;
+/* A host too long for its line loses its start, so the end that meets the
+   slug or the code stays in view. The right-to-left box puts the ellipsis on
+   the left; the bdi inside keeps the text itself left to right. */
+.field-prefix,
+.short-host {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  color: var(--ink-muted);
+  direction: rtl;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.field-prefix {
+  color: var(--ink-muted);
 }
 
 /* The editable part: a dashed rule to write on and a pencil, so it reads as
@@ -456,9 +469,9 @@ a {
 .slug {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
-  min-width: 0;
-  max-width: calc(100% - 9ch);
+  /* A fixed width, whatever is typed: the host gives way, not the slug, and a
+     longer alias scrolls in its field. */
+  flex: none;
   /* Room for the focus edge between the slash and the slug. */
   margin-inline-start: 0.25rem;
   padding-inline: 0.25rem;
@@ -478,15 +491,13 @@ a {
   background-size: 100% 2px;
 }
 
-/* Aliases are saved in lowercase; show them that way while typing. The field
-   is as wide as its text where the browser can size it (not yet Firefox,
-   which keeps the default 20 characters). */
+/* Aliases are saved in lowercase; show them that way while typing. Eleven
+   characters leave room for "localhost:8787/" in full at 360px. */
 #alias {
-  min-width: 6ch;
+  width: 11ch;
   height: 1.75rem;
   font: 700 var(--text-md)/1.75rem var(--font-code);
   text-transform: lowercase;
-  field-sizing: content;
 }
 
 /* Muted and regular weight, so "random" never reads as a typed alias. */
@@ -543,14 +554,15 @@ a {
 }
 
 .links-title,
-.about-title {
+.about-title,
+.qr-title {
   font-size: var(--text-lg);
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
 #refresh .icon,
-.copy .icon {
+.link-actions .icon {
   width: 1.25rem;
   height: 1.25rem;
 }
@@ -575,9 +587,11 @@ a {
   margin: 0.5rem -0.75rem 0;
 }
 
+/* On a phone the three actions share the count's line, so the destination
+   keeps the row's full width. */
 .link {
   display: grid;
-  grid-template: "short short" "dest act" "count act" / minmax(0, 1fr) auto;
+  grid-template: "short short" "dest dest" "count act" / minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.125rem 0.75rem;
   position: relative;
@@ -611,6 +625,8 @@ a {
    so a list of them stays calm and a touch screen still shows a link. */
 .short {
   display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
   /* A 40px target for a thumb; the row gives up the same space. */
   padding-block: 0.75rem 0.25rem;
   border-radius: 0.5rem;
@@ -623,9 +639,15 @@ a {
   text-decoration-color: currentColor;
 }
 
-/* A short URL has no spaces; on a phone it breaks anywhere, in a row or in
-   the unavailable note. */
+/* Host then code on one line. Only the host is cut (see .field-prefix); a
+   code wider than the row, at a large text size, wraps instead. */
 [data-short-url] {
+  display: flex;
+}
+
+.short-code {
+  flex: none;
+  max-width: 100%;
   overflow-wrap: anywhere;
 }
 
@@ -699,6 +721,45 @@ a {
 
 .link-actions {
   grid-area: act;
+  display: flex;
+  gap: 0.25rem;
+}
+
+/* ---------------------------------------------------------------- QR code
+   A native modal dialog: Esc and Close dismiss it and focus returns to the
+   row's button with no script. */
+.qr {
+  width: min(20rem, calc(100% - 2 * var(--pad)));
+  padding: 1.25rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow);
+}
+
+.qr[open] {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+}
+
+.qr-title {
+  justify-self: start;
+}
+
+/* The code brings its own white ground, so it scans in the dark theme too. */
+.qr-code {
+  width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+}
+
+.qr-url {
+  max-width: 100%;
+  font: var(--text-sm)/1.4 var(--font-code);
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 /* A failed refresh is shown as well as announced: the live region itself
@@ -758,7 +819,8 @@ a {
   }
 }
 
-.about::backdrop {
+.about::backdrop,
+.qr::backdrop {
   background: #0b123066;
 }
 
@@ -809,6 +871,11 @@ a {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     gap: 0.75rem;
+  }
+
+  /* Room for a longer alias where the line has it. */
+  #alias {
+    width: 20ch;
   }
 
   /* Short link over its destination, then the count, then the actions. */

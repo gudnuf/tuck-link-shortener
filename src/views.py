@@ -81,7 +81,7 @@ data-pending-label="Shortening…"{submit_focus}>Shorten</button>
 <label class="preview" for="alias">
 <span class="preview-label">Your link</span>
 <span class="preview-url">
-<span class="field-prefix">{host}/</span>
+<span class="field-prefix"><bdi>{host}/</bdi></span>
 <span class="visually-hidden">custom alias (optional, empty for a random code)</span>
 <span class="slug">
 <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
@@ -112,6 +112,9 @@ def icon(box: int, path: str, width: float) -> Markup:
 ERROR_ICON = icon(16, "M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5", 1.5)
 PENCIL_ICON = icon(16, "M10.5 2.5l3 3L6 13l-3.5.5L3 10z M9 4l3 3", 1.5)
 COPY_ICON = icon(16, "M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3", 1.5)
+SHARE_ICON = icon(16, "M8 10V1.5 M5 4.5l3-3 3 3 M5 7.5H3.5v7h9v-7H11", 1.5)
+QR_ICON = icon(16, "M2.5 2.5h4v4h-4z M9.5 2.5h4v4h-4z M2.5 9.5h4v4h-4z "
+               "M9.5 9.5v4 M13.5 9.5v4 M11.5 11.5v.01", 1.5)
 REFRESH_ICON = icon(24, "M21 4v6h-6 M19.4 15a8 8 0 1 1-1.74-8.66L21 10", 2)
 
 # tuck.css lays the table out as blocks and grids, which drops table semantics
@@ -121,16 +124,35 @@ style="view-transition-name: link-{id}">
 <td class="link-short" role="cell">{link}{badge}</td>
 <td class="link-dest" role="cell"><span class="link-url" title="{url}">{url}</span></td>
 <td class="link-count" role="cell"><span data-count>{count}</span></td>
-<td class="link-actions" role="cell">{copy}</td>
+<td class="link-actions" role="cell">{copy}
+{more}</td>
 </tr>
 """
 # The short URL is the link that opens it, so opening counts a click. The
-# stored destination is only ever text.
+# stored destination is only ever text. The scheme stays in the text for a
+# manual copy but is not shown; the bdi keeps the slash after a host that
+# tuck.css cuts from its start.
 SHORT = """<a class="short" href="{short}" target="_blank" rel="noopener noreferrer" \
 aria-label="{short} (opens in a new tab)"{focus}>\
-<code data-short-url>{short}</code></a>"""
+<code data-short-url><span class="visually-hidden">{scheme}://</span>\
+<span class="short-host"><bdi>{host}/</bdi></span>\
+<span class="short-code">{code}</span></code></a>"""
 COPY = """<button class="button copy" type="button" data-copy="{short}" \
 aria-label="Copy {short}" title="Copy"{focus}>{icon}</button>"""
+# Both need JS: tuck.css shows each only under a flag that app.ts sets.
+MORE = """<button class="button share" type="button" data-share="{short}" \
+aria-label="Share {short}" title="Share">{share}</button>
+<button class="button qr-open" type="button" data-qr="{short}" \
+aria-label="QR code for {short}" title="QR code">{qr}</button>"""
+# app.ts draws the code and opens this as a modal; the form closes it.
+QR_DIALOG = Markup("""<dialog id="qr" class="qr" aria-labelledby="qr-title" \
+closedby="any">
+<h2 id="qr-title" class="qr-title">QR code</h2>
+<svg id="qr-code" class="qr-code" role="img"></svg>
+<code id="qr-url" class="qr-url"></code>
+<form method="dialog"><button class="button">Close</button></form>
+</dialog>
+""")
 
 TABLE = """<table class="links-table" role="table">
 <thead role="rowgroup">
@@ -220,8 +242,11 @@ def form(origin: str, url: str = "", alias: str = "",
 
 
 def controls(short: str, focus: str) -> dict[str, Markup]:
+    scheme, _, rest = short.partition("://")
+    host, _, code = rest.partition("/")
     return {
-        "link": h(SHORT, short=short, focus=AUTOFOCUS if focus == "link" else ""),
+        "link": h(SHORT, short=short, scheme=scheme, host=host, code=code,
+                  focus=AUTOFOCUS if focus == "link" else ""),
         "copy": h(COPY, short=short, icon=COPY_ICON,
                   focus=AUTOFOCUS if focus == "copy" else ""),
     }
@@ -230,8 +255,10 @@ def controls(short: str, focus: str) -> dict[str, Markup]:
 def row(origin: str, link: LinkRow, created: str | None, focus: str) -> Markup:
     is_new = link["code"] == created
     state, badge = JUST_CREATED if is_new else ("", "")
+    short = f"{origin}/{link['code']}"
     return h(ROW, id=int(link["id"]), state=state, badge=badge,
-             **controls(f"{origin}/{link['code']}", focus if is_new else ""),
+             **controls(short, focus if is_new else ""),
+             more=h(MORE, short=short, share=SHARE_ICON, qr=QR_ICON),
              url=link["url"], count=int(link["clicks"]))
 
 
@@ -262,7 +289,8 @@ def home(origin: str, links: list[LinkRow] | None, cookie: str | None,
     main = h(
         '<main class="workspace">\n<h1 class="lede">Tuck a long link into a short '
         'one.</h1>\n{form}{links}</main>\n<div id="announce" '
-        'class="visually-hidden" role="status" aria-live="polite"></div>\n',
+        'class="visually-hidden" role="status" aria-live="polite"></div>\n{qr}',
+        qr=QR_DIALOG,
         form=form_html or form(origin),
         links=links_section(origin, links or [], created, unavailable=links is None),
     )
