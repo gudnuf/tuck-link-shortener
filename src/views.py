@@ -81,7 +81,7 @@ Check your connection and try again.">{message}</p>
 autocapitalize="none" autocorrect="off" spellcheck="false"
 value="{alias}"{alias_invalid}>
 </label>
-<p class="field-hint">3–32 lowercase letters, digits or hyphens; \
+{price}<p class="field-hint">3–32 lowercase letters, digits or hyphens; \
 starts and ends with a letter or digit.</p>
 </details>
 </form>
@@ -139,6 +139,11 @@ Check the address, or make a new one.</p>
 </main>
 """)
 
+# Paid mode only (PLAN.md §9): said before the submit that leads to checkout.
+PRICE = """<p class="field-hint">A custom alias costs {price} sat, paid with a Cashu \
+token on the next page. Random links stay free.</p>
+"""
+
 INVALID = Markup(' aria-invalid="true" aria-describedby="form-error"')
 # autofocus hands focus to the new row's Copy: htmx focuses it after the swap,
 # and the browser does on the no-JS ?created= page.
@@ -157,8 +162,8 @@ def page(main: Markup, cookie: str | None) -> Markup:
     return h(PAGE, theme=theme, pressed=pressed, main=main)
 
 
-def form(origin: str, url: str = "", alias: str = "",
-         error: Rejected | None = None, *, oob: bool = False) -> Markup:
+def form(origin: str, url: str = "", alias: str = "", error: Rejected | None = None,
+         *, oob: bool = False, price: int | None = None) -> Markup:
     field = error.field if error else None
     return h(
         FORM,
@@ -172,6 +177,7 @@ def form(origin: str, url: str = "", alias: str = "",
         host=origin.partition("://")[2],
         alias=alias,
         alias_invalid=INVALID if field == "alias" else "",
+        price=h(PRICE, price=price) if price else "",
         message=join([ERROR_ICON, str(error)]) if error else "",
     )
 
@@ -197,22 +203,24 @@ def links_section(origin: str, links: list[dict[str, Any]],
 
 
 def home(origin: str, links: list[dict[str, Any]] | None, cookie: str | None,
-         created: str | None = None, form_html: Markup | None = None) -> Markup:
+         created: str | None = None, form_html: Markup | None = None,
+         price: int | None = None) -> Markup:
     main = h(
         '<main class="workspace">\n<h1 class="lede">Tuck a long link into a short '
         'one.</h1>\n{form}{links}</main>\n<div id="announce" '
         'class="visually-hidden" role="status" aria-live="polite"></div>\n',
-        form=form_html or form(origin),
+        form=form_html or form(origin, price=price),
         links="" if links is None else links_section(origin, links, created),
     )
     return page(main, cookie)
 
 
-def created_fragment(origin: str, links: list[dict[str, Any]], code: str) -> Markup:
+def created_fragment(origin: str, links: list[dict[str, Any]], code: str,
+                     price: int | None = None) -> Markup:
     # htmx swaps the list; the fresh form and the announcement ride along out of
     # band, and innerHTML keeps the existing live region so it speaks once.
     return join([
         links_section(origin, links, code),
-        form(origin, oob=True),
+        form(origin, oob=True, price=price),
         Markup('<div id="announce" hx-swap-oob="innerHTML">Short link created</div>\n'),
     ])

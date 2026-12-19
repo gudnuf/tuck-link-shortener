@@ -19,6 +19,12 @@
                                  set by client/app.ts with aria-busy="true")
     button.copy[data-state]      copied            (set by client/app.ts)
     main[data-state]             404               (not-found page only)
+    #checkout[data-state]        reserved | paying | uncertain | paid | active |
+                                 expired | unavailable   (paid mode, PLAN.md §9:
+                                 the order's state; unavailable is a D1 failure)
+    #change[data-state]          available | none | spent | expired | pending |
+                                 unreachable       (the change claim page)
+    #pay-form[data-state]        pending | error   (as #create-form)
 
   Other hooks:
     #create-form #url #alias #form-error #links #announce
@@ -49,6 +55,31 @@
                                  the list in place (counts, plus new rows at
                                  the top); the same update runs every 15 s
                                  while the tab is visible.
+
+  Paid mode (the checkout snapshots at the end; header, footer and #announce
+  are as on the other pages):
+    #checkout, #change           the page's <main class="checkout">. While the
+                                 state is paying, uncertain or paid, #checkout
+                                 carries hx-get (its own path) with
+                                 hx-trigger="every 3s"; the server answers 204
+                                 until the state moves, then the new <main>.
+    .order                       the alias as a list row: .link-short (with
+                                 [data-short-url] and a .badge; .badge-live
+                                 while checking), .link-dest, and .link-actions
+                                 once the alias is live.
+    #pay-form #token #pay-error  the token form. A refusal sets aria-invalid,
+                                 aria-describedby="pay-error" and autofocus on
+                                 #token; the posted token is never echoed.
+    #change-token                the change token, readonly, with [data-short-url]
+                                 so a failed copy selects it; its Copy carries
+                                 the token in [data-copy].
+    .token-field                 a .composer in a column: label, textarea, action.
+    .checkout-text .checkout-actions   a paragraph, and a row of link buttons.
+    autofocus                    on #token after a refusal, on Copy when the
+                                 alias is live or the change token is shown, and
+                                 on the h1 (tabindex="-1") of the states reached
+                                 by a swap (checking, expired, unavailable).
+    The home form adds one .field-hint with the price in paid mode.
 
   Theme (class-based):
     html.theme-light | html.theme-dark   explicit choice; no class = follow
@@ -354,6 +385,90 @@
   <a class="button button-primary home-link" href="/">Make a short link</a>
 </main>
 <footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></footer>
+</section>
+
+<!-- ============================================================ checkout: reserved, with a refusal -->
+<section class="contract-state" data-contract="checkout-reserved">
+<p class="contract-label">paid mode: GET or POST /checkout/&lt;capability&gt;, reserved, after a refused token (422 or a failed settle). Without a refusal: no data-state on the form, no aria-invalid or autofocus, #pay-error empty.</p>
+<main id="checkout" class="checkout" data-state="reserved" hx-history="false">
+  <h1 class="lede">Pay 10 sat for this alias.</h1>
+  <div class="order">
+    <p class="link-short"><code data-short-url>http://localhost:8787/demo-day</code> <span class="badge">Held until <time datetime="2026-12-18T14:32Z">14:32 UTC</time></span></p>
+    <p class="link-dest"><span class="link-url" title="https://example.com/talks/2026/demo-day">https://example.com/talks/2026/demo-day</span></p>
+  </div>
+  <form id="pay-form" class="pay" action="/checkout/CAPABILITY" method="post" data-state="error"
+        hx-post="/checkout/CAPABILITY" hx-target="#checkout" hx-select="main" hx-swap="outerHTML"
+        hx-sync="this:drop" hx-disabled-elt="find button[type=submit]" hx-request="&quot;timeout&quot;:30000">
+    <div class="composer token-field">
+      <label class="field-label" for="token">Cashu token</label>
+      <textarea id="token" name="token" rows="4" autocomplete="off" autocapitalize="none"
+                autocorrect="off" spellcheck="false" placeholder="cashuB…" aria-invalid="true" aria-describedby="pay-error" autofocus></textarea>
+      <button class="button button-primary" type="submit" data-pending-label="Paying…">Pay 10 sat</button>
+    </div>
+    <p id="pay-error" class="form-error" data-network-error="Could not reach Tuck. Reload this page to see whether the payment went through."><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>The token is worth less than the price and fees. Nothing was spent. Paste a larger one.</p>
+    <p class="field-hint">Paste a token from the Testnut mint, in sat. If it is worth more than 10 sat, Tuck holds the change for you to claim on this page.</p>
+  </form>
+  <p class="field-hint">Save this page's address. It is the only way back to this checkout and to any change.</p>
+</main>
+<div id="announce" class="visually-hidden" role="status" aria-live="polite"></div>
+</section>
+
+<!-- ============================================================ checkout: checking -->
+<section class="contract-state" data-contract="checkout-checking">
+<p class="contract-label">paid mode: paying, uncertain or paid. The page polls itself; "Check now" is the same request without JS.</p>
+<main id="checkout" class="checkout" data-state="uncertain" hx-history="false" hx-get="/checkout/CAPABILITY" hx-trigger="every 3s" hx-target="this" hx-select="main" hx-swap="outerHTML">
+  <h1 class="lede" tabindex="-1" autofocus>Checking with the mint.</h1>
+  <div class="order">
+    <p class="link-short"><code data-short-url>http://localhost:8787/demo-day</code> <span class="badge badge-live">Checking</span></p>
+    <p class="link-dest"><span class="link-url" title="https://example.com/talks/2026/demo-day">https://example.com/talks/2026/demo-day</span></p>
+  </div>
+  <p class="checkout-text">Tuck sent your token to the mint and is waiting for a clear answer. A token is settled at most once. This page checks every 3 seconds and updates itself.</p>
+  <div class="checkout-actions">
+    <a class="button" href="/checkout/CAPABILITY">Check now</a>
+  </div>
+</main>
+</section>
+
+<!-- ============================================================ checkout: active -->
+<section class="contract-state" data-contract="checkout-active">
+<p class="contract-label">paid mode: active. The change paragraph and its link appear only when change is owed. Expired and unavailable use the same pieces: h1, .checkout-text, one link (Start again is .button-primary.home-link).</p>
+<main id="checkout" class="checkout" data-state="active" hx-history="false">
+  <h1 class="lede">Paid. Your alias is live.</h1>
+  <div class="order">
+    <p class="link-short"><code data-short-url>http://localhost:8787/demo-day</code> <span class="badge">Paid</span></p>
+    <p class="link-dest"><span class="link-url" title="https://example.com/talks/2026/demo-day">https://example.com/talks/2026/demo-day</span></p>
+    <div class="link-actions">
+      <button class="button copy" type="button" data-copy="http://localhost:8787/demo-day" autofocus>Copy</button>
+      <a class="button open" href="http://localhost:8787/demo-day" target="_blank" rel="noopener noreferrer">Open</a>
+    </div>
+  </div>
+  <p class="checkout-text">It redirects to your destination and counts every click.</p>
+  <p class="checkout-text">Your change of 5 sat is held for you. Claim it within 7 days; this page's address is the only way back to it.</p>
+  <div class="checkout-actions">
+    <a class="button" href="/checkout/CAPABILITY/change">Claim your change</a>
+    <a class="button" href="/">All links</a>
+  </div>
+</main>
+</section>
+
+<!-- ============================================================ change -->
+<section class="contract-state" data-contract="change">
+<p class="contract-label">paid mode: GET /checkout/&lt;capability&gt;/change, available. The other states (none, spent, expired, pending 409, unreachable 503) drop the token; unreachable adds a "Try again" link.</p>
+<main id="change" class="checkout" data-state="available" hx-history="false">
+  <h1 class="lede">Your change is 5 sat.</h1>
+  <div class="order">
+    <p class="link-short"><code>http://localhost:8787/demo-day</code></p>
+  </div>
+  <p class="checkout-text">Redeem this token in a Cashu wallet soon. Tuck holds it for you, custodially, until it is redeemed or until <time datetime="2026-12-25T14:32Z">2026-12-25 14:32 UTC</time>. Anyone who has the token can spend it.</p>
+  <div class="composer token-field">
+    <label class="field-label" for="change-token">Cashu token, 5 sat</label>
+    <textarea id="change-token" rows="4" data-short-url readonly>cashuBexample</textarea>
+    <button class="button copy" type="button" data-copy="cashuBexample" autofocus>Copy</button>
+  </div>
+  <div class="checkout-actions">
+    <a class="button" href="/checkout/CAPABILITY">Back to checkout</a>
+  </div>
+</main>
 </section>
 
 </body>

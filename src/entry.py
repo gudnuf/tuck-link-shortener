@@ -73,10 +73,12 @@ async def create(request: Any, db: Any, origin: str, cookie: str | None,
     else:
         if not is_htmx:
             return redirect(f"/?created={code}", 303)
-        fragment = views.created_fragment(origin, await links.all_links(db), code)
+        fragment = views.created_fragment(origin, await links.all_links(db), code,
+                                          checkout.price(wallet))
         return html(fragment, 201)
 
-    form = views.form(origin, raw_url, raw_alias, refusal)
+    form = views.form(origin, raw_url, raw_alias, refusal,
+                      price=checkout.price(wallet))
     if is_htmx:
         # The form failed, not the list: swap it in place, without a transition.
         return html(form, refusal.status, RETARGET)
@@ -98,7 +100,8 @@ async def route(request: Any, db: Any, wallet: Any = None) -> Response:
         return plain("Method not allowed\n", 405, {"allow": ", ".join(ALLOW[key])})
     if key == "/":
         created = parse_qs(parts.query).get("created", [None])[0]
-        page = views.home(origin, await links.all_links(db), cookie, created)
+        page = views.home(origin, await links.all_links(db), cookie, created,
+                          price=checkout.price(wallet))
         return html(page, head=method == "HEAD")
     if key == "/links" and method == "GET":
         if not is_htmx:
