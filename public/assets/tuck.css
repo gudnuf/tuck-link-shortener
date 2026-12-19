@@ -863,6 +863,17 @@ html:not([data-can-qr]) .qr-open {
   color: var(--ink-muted);
 }
 
+/* A code this long fills a phone's line, so its count joins the destination. */
+@media (max-width: 39.99rem) {
+  .link[data-long-code] {
+    grid-template-areas: "short short short" "dest count act";
+  }
+
+  .link[data-long-code] .link-count {
+    padding-block: 0;
+  }
+}
+
 /* ---------------------------------------------------------------- wide */
 @media (min-width: 40rem) {
   :root {

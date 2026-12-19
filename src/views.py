@@ -124,7 +124,7 @@ REFRESH_ICON = icon(24, "M21 4v6h-6 M19.4 15a8 8 0 1 1-1.74-8.66L21 10", 2)
 
 # tuck.css lays the table out as blocks and grids, which drops table semantics
 # in some browsers (Safari), so every element states its role.
-ROW = """<tr id="link-{id}" class="link" role="row"{state} \
+ROW = """<tr id="link-{id}" class="link" role="row"{state}{long} \
 style="view-transition-name: link-{id}">
 <td class="link-short" role="cell">{link}{badge}</td>
 <td class="link-dest" role="cell"><span class="link-url" title="{url}">{url}</span></td>
@@ -264,6 +264,8 @@ def row(origin: str, link: LinkRow, created: str | None, focus: str) -> Markup:
              **controls(short, focus if is_new else ""),
              more=h(MORE, short=short, share=SHARE_ICON, qr=QR_ICON),
              clicks=CLICKS_ICON,
+             # Past this length a phone row has no room for the count beside it.
+             long=Markup(" data-long-code" if len(link["code"]) > 28 else ""),
              url=link["url"], count=int(link["clicks"]))
 
 
