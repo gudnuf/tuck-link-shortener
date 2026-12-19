@@ -62,8 +62,8 @@ export function tsNames(ts) {
   const strings = [...ts.matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)]
     .map((m) => (m[1] ?? m[2] ?? m[3]).replace(/\$\{[^}]*\}/g, "0"));
   for (const s of strings) {
-    // Selector-like strings: no spaces-only prose, no URLs.
-    if (/[.#[]/.test(s) && /^[\w\s\-.#[\]="'^$*~|:>+,()]+$/.test(s)) {
+    // Selector-like strings: no spaces-only prose, no URLs, no file names.
+    if (/[.#[]/.test(s) && /^[\w\s\-.#[\]="'^$*~|:>+,()]+$/.test(s) && !/^[\w-]+\.png$/.test(s)) {
       out.push(...selectorNames(s.replace(/\[[^\]]*\]/g, " ")), ...attrNames(s));
     }
     if (/^data-[\w-]+$/.test(s)) out.push(["data", s]);

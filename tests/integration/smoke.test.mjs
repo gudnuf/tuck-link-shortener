@@ -447,7 +447,7 @@ describe("security headers", () => {
       // <style> is allowed by hash; no style attribute is allowed.
       assert.equal(
         res.headers.get("content-security-policy"),
-        "default-src 'self'; img-src 'self' data:; " +
+        "default-src 'self'; " +
           "style-src 'self' 'sha256-N5na0Ltcz/eR3n0iF80/TvRadXVNYoCKKYFM5IyaDSA='; " +
           "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       );

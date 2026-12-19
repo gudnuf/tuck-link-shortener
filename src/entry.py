@@ -25,14 +25,14 @@ ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD"
 # Counts change on every click, one URL answers htmx and plain browsers
 # differently, and pages follow the theme cookie, so nothing may be reused.
 NO_STORE = {"cache-control": "no-store", "vary": "HX-Request"}
-# Scripts come only from Tuck. The one inline <style> (hiding Copy without JS)
-# is allowed by its hash, and the one data: image is a CSS mask.
+# Scripts, styles and images come only from Tuck. The one inline <style>
+# (hiding Copy without JS) is allowed by its hash.
 # no-referrer makes Chromium send `Origin: null` on the no-JS form POST, which
 # cross_site() refuses (variants.spec.ts fails with it).
 SECURITY = {
     "x-content-type-options": "nosniff",
     "referrer-policy": "strict-origin-when-cross-origin",
-    "content-security-policy": "default-src 'self'; img-src 'self' data:; "
+    "content-security-policy": "default-src 'self'; "
     f"style-src 'self' '{views.NOSCRIPT_HASH}'; "
     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 }
