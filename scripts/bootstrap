@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# The one launch path for Tuck. `./dev` and `nix run` both end here.
+# Installs the pinned toolchain, builds the client, migrates local D1, then
+# serves on TUCK_PORT (default 8787) with state in TUCK_STATE.
+# Kept bash 3.2 compatible because `./dev` may run under macOS /bin/bash.
+set -euo pipefail
+
+log() { printf 'tuck: %s\n' "$*" >&2; }
+die() { log "error: $*"; exit 1; }
+
+# Microseconds since the epoch; whole seconds where EPOCHREALTIME is missing.
+now_us() {
+  if [ -n "${EPOCHREALTIME:-}" ]; then echo "${EPOCHREALTIME//[.,]/}"; else echo "$((SECONDS * 1000000))"; fi
+}
+START=$(now_us)
+step_start=$START
+elapsed() { local d=$(( $(now_us) - $1 )); printf '%d.%01ds' $((d / 1000000)) $((d % 1000000 / 100000)); }
+step() { step_start=$(now_us); log "$*"; }
+done_step() { log "  done in $(elapsed "$step_start")"; }
+
+# State is resolved to an absolute path before we cd, so a relative TUCK_STATE
+# means "relative to where you ran the command", not to the source tree.
+STATE="${TUCK_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/tuck}"
+mkdir -p "$STATE"
+STATE="$(cd "$STATE" && pwd -P)"
+PORT="${TUCK_PORT:-8787}"
+case "$PORT" in '' | *[!0-9]*) die "TUCK_PORT must be a number, got '$PORT'" ;; esac
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+port_in_use() {
+  (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null || (exec 3<>"/dev/tcp/::1/$1") 2>/dev/null
+}
+if port_in_use "$PORT"; then
+  other=$((PORT < 65535 ? PORT + 1 : PORT - 1))
+  die "port $PORT is already in use. Stop whatever is listening there, or choose another port by setting TUCK_PORT (e.g. TUCK_PORT=$other)."
+fi
+log "state: $STATE"
+log "port:  $PORT"
+
+hash_file() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi
+}
+# The stamp lives inside node_modules, which `npm ci` deletes first, so a
+# half-finished install never leaves a matching stamp behind. The checkout
+# path is hashed too: a copied tree has a venv that points at the original.
+STAMP=node_modules/.tuck-deps-stamp
+want="$( { hash_file uv.lock package-lock.json pyproject.toml package.json; node --version; uv --version; pwd -P; } | hash_file | cut -c1-64)"
+# TUCK_SKIP_INSTALL=1 uses the installed toolchain as is. The integration
+# test sets it: an `npm ci` there would delete wrangler under the other test
+# files that run at the same time.
+if [ "${TUCK_SKIP_INSTALL:-}" = 1 ]; then
+  log "TUCK_SKIP_INSTALL=1; skipping uv sync and npm ci"
+elif [ -d .venv ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$want" ]; then
+  log "dependencies unchanged since last run; skipping uv sync and npm ci"
+else
+  step "uv sync --locked"
+  uv sync --locked >&2
+  done_step
+  step "npm ci"
+  npm ci --no-audit --no-fund >&2
+  echo "$want" >"$STAMP"
+  done_step
+fi
+
+step "npm run build"
+npm run --silent build >&2
+done_step
+
+# In a terminal Wrangler asks before migrating, and closed stdin aborts that
+# prompt, so the server would start on an empty database. --force is for this
+# local database only; remote migrations keep the prompt.
+step "applying D1 migrations"
+uv run pywrangler d1 migrations apply DB --local --persist-to "$STATE" --force >&2
+done_step
+
+# The server runs in its own process group (job control on), so one signal to
+# that group reaches pywrangler, wrangler and workerd together. stdin is
+# detached because a background group may not read the terminal.
+step "starting dev server"
+set -m
+uv run pywrangler dev --persist-to "$STATE" --port "$PORT" </dev/null &
+server=$!
+set +m
+
+# shellcheck disable=SC2329  # invoked from the traps below
+stop() {
+  trap - INT TERM EXIT
+  if kill -0 "$server" 2>/dev/null; then
+    log "stopping (process group $server)"
+    kill -TERM -- "-$server" 2>/dev/null || true
+    # Give workerd a moment, then make sure nothing outlives us.
+    for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 -- "-$server" 2>/dev/null || break; sleep 0.3; done
+    kill -KILL -- "-$server" 2>/dev/null || true
+  fi
+}
+trap 'stop; exit 130' INT
+trap 'stop; exit 143' TERM
+trap stop EXIT
+
+URL="http://localhost:$PORT/"
+while kill -0 "$server" 2>/dev/null; do
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "$URL" || true)
+  if [ -n "$code" ] && [ "$code" != 000 ]; then
+    done_step
+    log "ready in $(elapsed "$START") total"
+    printf '\n  Tuck is running at %s\n  Data: %s\n  Press Ctrl-C to stop.\n\n' "$URL" "$STATE" >&2
+    break
+  fi
+  sleep 0.25
+done
+
+status=0
+wait "$server" || status=$?
+exit "$status"

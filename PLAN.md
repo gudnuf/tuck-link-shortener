@@ -28,30 +28,31 @@ Tuck turns a long URL into a short link, redirects visitors, counts each redirec
 | Out | Accounts, wallet or Nostr code, JSON API, deployment, Docker, Rust | Accounts, real funds, public broadcasts or deployment without approval, a rewrite of the web app |
 | Never | AI in the product, RMP or native apps, analytics beyond the click count, fake stats or marketing hero | Same |
 
-## 3. Visual direction: "Folded paper"
+## 3. Visual direction: "Shorthand"
 
-The direction was set with Impeccable.
+The direction was set with Impeccable. It replaced the first direction, "Folded paper", after the human found that one too boxy and stacked.
 
-**Rationale.** The brief asks for precise, quiet and a little playful, and the product's single idea is something long tucked into something small. Folded paper carries that idea with almost no ornament: a warm sheet, crisp ink, and one bright fold where the action happens. It stays legible and calm when someone uses it many times a day.
+**Rationale.** Tuck is a quick tool used many times a day, so it should read like a steno pad. The page is calm, the one live action is obvious, and the list is easy to scan.
+- **Palette.** An eye-ease green ground and blue-black ink in light mode; carbon-paper indigo in dark mode.
+- **Color roles.** Cobalt marks only the live action: Shorten, then the new row's Copy. Red is reserved for errors and the mark's hook.
 
-| Token group | Content (named now; values set in Lane C) |
+| Token group | Content |
 |---|---|
-| Type | `--font-ui`: a precise grotesque. A system stack is acceptable, or a self-hosted subset; never a CDN. `--font-code`: monospace, used for codes and URLs only. A step scale `--step--1` to `--step-3`, with tabular numerals for counts. |
-| Color | `--paper` (warm off-white), `--ink` (near-black), `--ink-muted`, `--rule`, `--accent` (saturated tangerine/vermilion), `--accent-ink`. Errors use a darker shade of the accent hue plus text and an icon, never color alone. |
-| Space | `--space-1` to `--space-6` on one ratio. Tight inside groups, generous between them. |
-| Radius | `--radius-s` (inputs, buttons) and `--radius-m` (list surface). Paper-like and nearly square. |
-| Focus | `--focus-ring`: accent, offset, at least 3:1 against paper, on every control. |
-| Motion | `--dur-fast` and `--dur-base` (140–220 ms), `--ease-out` (exponential). All set to 0 under reduced motion. |
+| Type | System UI stack for text, monospace for codes and URLs. No webfonts. Tabular numerals for counts. |
+| Color | Ground, ink, muted ink, rule, cobalt action, red error, defined once per theme with `light-dark()`. Errors use text and an icon, never color alone. |
+| Shape | One rounded composer line holds the label, the URL field and Shorten. Pills and hairlines replace bordered boxes. |
+| Focus | A visible ring on every control, at least 3:1 against the ground. |
+| Motion | A CSS-only first-paint entrance that ends by about 300 ms; row transitions on create. All of it is off under reduced motion. |
 
-- **Mark and favicon.** A long horizontal stroke that folds back on itself into a short loop, drawn as one SVG path in `currentColor` with the fold in accent. The favicon uses the same path.
-- **Signature motion.** After a create succeeds, the new row settles into the top of the list while existing rows slide down to make room, echoing the fold in the mark. It uses htmx `hx-swap="outerHTML transition:true"` on `#links` with per-row `view-transition-name: link-<id>`. Only one mechanism runs per swap. The input, header and scroll position stay still. Count refreshes, redirects and failures never animate.
-- **Microinteractions.** Copy changes to a check mark, the alias field reveals, and a changed count gets a brief accent tick. These use opacity and small transforms only.
+- **Layout.** A one-line headline sits above the composer. The custom alias is a disclosure below it. The list is one grid at every width: the short link as the display line, the destination under it, the count, then Copy and Open.
+- **About and footer.** A native `popover` "About" card, which is a bottom sheet at 360px. A footer link goes to the source on GitHub.
+- **Signature motion.** After a create succeeds, the new row settles into the top of the list (`hx-swap="outerHTML transition:true"` on `#links`). Count refreshes, redirects and failures never animate. There are no cross-document view transitions, because they broke no-JS form posts.
 
 **Checkable visual goals**
 - [ ] All text meets WCAG AA contrast, and the focus ring is at least 3:1. Check: the Impeccable audit plus an axe scan in E2E.
 - [ ] The URL field and the Shorten button are visible without scrolling at 360×640 and at 1440×900. Check: Playwright `toBeInViewport`.
 - [ ] A 2,000-character URL causes no horizontal overflow at 360px. Check: E2E asserts `scrollWidth <= clientWidth`.
-- [ ] Only one chromatic hue appears. Check: in the CSS, only `--accent*` tokens have chroma.
+- [ ] Color has one role per hue: cobalt for the live action, red for errors. Check: the Impeccable audit.
 - [ ] Motion lasts 140–220 ms with ease-out, and none runs under reduced motion. Check: the reduced-motion E2E finds `document.getAnimations()` empty after a create.
 - [ ] Every interactive element shows visible focus. Check: a keyboard-only E2E and the hands-on pass.
 
@@ -67,7 +68,7 @@ migrations/0001_links.sql
 src/entry.py      # fetch handler, explicit dispatch, HTTP only
 src/links.py      # normalize_url, code/alias rules, SQL
 src/views.py      # pages and fragments
-src/html.py       # escape-by-default helper
+src/markup.py     # escape-by-default helper (not html.py: it would shadow the stdlib)
 public/assets/    # htmx.min.js (2.0.11), app.js (built), tuck.css, mark.svg
 public/favicon.svg
 tests/integration/  tests/e2e/  tests/fixtures/destination/   # second-origin page on :8788
@@ -82,8 +83,8 @@ Lane 0 also commits `tests/fixtures/contract.html`: one static page showing ever
 ### Routes
 | Method | Path | Without `HX-Request` | With `HX-Request` | Notes |
 |---|---|---|---|---|
-| GET, HEAD | `/` | 200, full workspace, newest first (`ORDER BY created_at DESC, id DESC`). `?created=<code>` marks that row "Just created". | n/a | |
-| POST | `/links` | Success: 303 to `/?created=<code>`. Error: 422 (invalid) or 409 (taken or reserved) re-renders the full page with the input preserved. | 201 with the `#links` fragment plus an out-of-band form reset. 422/409 send the form fragment with `HX-Retarget: #create-form` and `HX-Reswap: outerHTML`. | `htmx.config.responseHandling` swaps 422/409 only. Those rules come before the defaults. |
+| GET, HEAD | `/` | 200, full workspace, newest first (`ORDER BY created_at DESC, id DESC`). `?created=<code>` marks that row "Just created" and autofocuses its Open. If the list cannot be read: 503 with `#links` unavailable (§4 Failures after a commit). | n/a | |
+| POST | `/links` | Success: 303 to `/?created=<code>`. Error: 422 (invalid), 409 (taken or reserved) or 503 (no free code, or D1 failed) re-renders the full page with the input preserved. | 201 with the `#links` fragment (the new row's Copy autofocused) plus an out-of-band form reset. 422/409/503 send the form fragment with `HX-Retarget: #create-form` and `HX-Reswap: outerHTML`; a 503 also announces its message out of band in `#announce`. | `htmx.config.responseHandling` swaps 422, 409 and 503, ahead of the defaults. A 503 without `HX-Retarget: #create-form` (the outer handler's plain text) is not swapped and shows the form's own error. |
 | GET | `/links` | 303 to `/` | 200 with the list fragment | `Vary: HX-Request` and `Cache-Control: no-store` |
 | GET | `/:code` | 302 with `Location: <stored url>` and `Cache-Control: no-store`. Unknown code: designed HTML 404 with a home link. | Same | Prefetch is not special-cased (§4 Clicks) |
 | HEAD | `/:code` | Lookup only: 302 or 404, empty body, **no increment** | Same | |
@@ -114,8 +115,8 @@ CREATE TABLE links (
 4. Require the `http` or `https` scheme. A missing scheme gets "Add https:// to the start".
 5. Require a hostname whose labels are all non-empty and which contains a dot or is `localhost`.
 6. Reject userinfo (`user:pass@`).
-7. IDNA-encode the host. Percent-encode non-ASCII characters elsewhere, keeping existing `%XX` sequences. If encoding fails, reject.
-8. Reject a destination that loops back to Tuck: the request origin, or any loopback host (`localhost`, `127.0.0.0/8`, `[::1]`, `0.0.0.0`, trailing-dot and case variants) on the app's port. Other local ports (the `:8788` fixture) stay allowed.
+7. Canonicalize the host with the runtime's WHATWG URL parser, so it is the host a browser visits: UTS-46 IDNA (`faß` becomes `xn--fa-hia`), numeric IPv4 forms (`127.1`, `0x7f.0.0.1`), IPv6 literals, default port dropped. A trailing dot is kept (`example.com.` is its own browser origin) and ignored only when comparing hosts. Reject what that parser refuses (`999.999.999.999`, an IPv6 scope id), and DNS names it accepts but RFC 1035 does not (a label over 63 octets, a name over 253). Percent-encode non-ASCII characters elsewhere, keeping existing `%XX` sequences; the path, query and fragment are otherwise kept exactly as typed. The result must be ASCII and parse again.
+8. Reject a destination that loops back to Tuck: Tuck's own hostname on any scheme or port, or any loopback host (`localhost`, `*.localhost`, `127.0.0.0/8` in any numeric spelling, `[::1]`, `0.0.0.0`, trailing-dot and case variants) on the app's port. Other local ports (the `:8788` fixture) stay allowed.
 9. Require a length of 2048 characters or less after normalization.
 10. Store exactly the normalized string and emit it verbatim in `Location`. Never fetch destinations.
 
@@ -130,10 +131,15 @@ CREATE TABLE links (
 | `ftp://example.com`, `javascript:alert(1)` | 422 "Use an http or https link" |
 | `https://a.com/a\tb`, `https://a.com/a b` | 422 (inner whitespace or control character) |
 | `http://[x`, `https://[broken.example/path` | 422, never 500 |
-| `https://example.com:99999/path`, `https://example.com:abc/path` | 422, never 500 |
+| `https://example.com:99999/path`, `https://example.com:abc/path`, `https://example.com:0/path` | 422, never 500 |
+| `https:example.com/path` | 422 "Add // after https: in the link" |
 | `http://.com`, `http://./` | 422 (empty host label) |
 | `https://u:p@a.com/`, `https://bank.com@evil.example/` | 422 (credentials not allowed) |
-| `<own origin>/loop`, `http://127.0.0.1:8787/x`, `http://[::1]:8787/x`, `http://LOCALHOST.:8787/x` | 422 "That link points back to Tuck" |
+| `<own origin>/loop`, `http://127.0.0.1:8787/x`, `http://127.1:8787/x`, `http://tuck.localhost:8787/x`, `http://[::1]:8787/x`, `http://LOCALHOST.:8787/x`, own hostname on another scheme or port | 422 "That link points back to Tuck" |
+| `https://faß.example/doc` | Created as `https://xn--fa-hia.example/doc` (browser IDNA, not IDNA 2003) |
+| `https://example.com./doc`, `https://example.com%2E/doc`, `https://example.com。/doc` | Created as `https://example.com./doc` (the trailing dot is part of the origin) |
+| A 64-octet label, a 254-octet name | 422 "Use a real domain name: 63 characters or fewer between dots, 253 in all." (63 and 253 are created) |
+| `https://999.999.999.999/`, `https://[fe80::1%25eth0]/` | 422 (browsers refuse the host) |
 | `https://a.com/?`, `https://a.com/100%`, `https://Bücher.example/` | Created; `Location` round-trips exactly (no dropped `?`, no double encoding), host lowercased and IDNA-encoded |
 | 2,049-character URL, empty input | 422 with a specific message |
 
@@ -148,9 +154,10 @@ Every 422 inserts no row and preserves the input. The format rule (`CODE_RE`) an
 
 ### Clicks, success hand-off, refresh
 - **Click definition.** Every GET redirect counts, including repeat visits and browser prefetch (skipping prefetch would undercount when the prefetched redirect is later used). HEAD, static files and unknown codes do not. Chat unfurlers that send a GET will count, and the README says so. The column is labeled "Clicks".
-- **Success hand-off.** Rows show and copy the **absolute** short URL, built from the request origin. With htmx: focus moves to the new row's Copy button, the row scrolls into view, and `#announce` says "Short link created" once. Without JS: the 303 to `/?created=<code>` renders that row marked "Just created".
+- **Success hand-off.** Rows show and copy the **absolute** short URL, built from the request origin. With htmx: focus moves to the new row's Copy button, the row scrolls into view, and `#announce` says "Short link created" once. Without JS: the 303 to `/?created=<code>` renders that row marked "Just created" with its Open autofocused (Copy is hidden). Each response autofocuses one element. While a create is in flight, the form shows a pending control: the button reads "Shortening…", is disabled and the form is `aria-busy`; it is restored on success or failure. No row or code is shown until the server confirms it.
 - **Clipboard fallback.** If copying fails, the full URL is shown as selected text. This is a first-class path because phones on a LAN address are in a non-secure context.
-- **Refresh.** On `visibilitychange` and `pageshow`, the page re-fetches `GET /links` and swaps `#links` without a view transition. It is skipped while focus is inside the list or a create is in flight (`hx-sync` on one queue), so it never steals focus or races a create. The form uses `hx-sync="this:drop"` and disables its button during a submit, so a rapid double submit creates exactly one row. Without JS, a double submit can create two rows; this is a documented limitation.
+- **Refresh.** The Refresh button, a 15 s poll while the tab is visible, `visibilitychange` and `pageshow` fetch `GET /links` and update `#links` in place: counts change without motion (an unchanged count is not rewritten), rows the page lacks are inserted in server order, and nothing else moves, so focus, scroll and selection stay put even with focus inside the list. Clearing "Just created" drops Copy's accent without a transition. When the table replaces the unavailable note, focus on the note's Open or Copy moves to the same control in the new row. Only pages that have `#links` poll. An update is skipped while a create is pending, and its response is discarded if a newer update or a create started meanwhile (a generation counter), so an older response never moves a count back. A poll, `visibilitychange` or `pageshow` update is skipped while another update is in flight, so a server slower than the poll still lands one; Refresh and creates supersede. Only a Refresh press that fetched is announced. The form uses `hx-sync="this:drop"` and disables its button during a submit, so a rapid double submit creates exactly one row. Without JS, a double submit can create two rows; this is a documented limitation.
+- **Failures after a commit.** The insert is the commit point. If reading the list fails after it, or takes longer than `SAVE_BUDGET` (6 s from the POST's start, inside the client's 10 s timeout), the htmx response is still 201: the new row alone, focused, with `#links` in the `unavailable` state; Refresh restores the full list. Without JS, the 303 lands on `/?created=<code>`; if that page cannot read the list, it shows "Tuck could not confirm this link was saved. Open it to check: <short URL>" with Copy and Open, for a value that matches `CODE_RE` only. A query parameter proves no save, so the page never says "Saved". Any page that cannot read the list keeps the form and its input and renders `#links` as `unavailable`. A failed save marks no field invalid: Shorten takes focus, described by `#form-error`, and the htmx response announces the message in `#announce`. Every caught failure logs the step or method and path, the exception type and its traceback frames; never the exception message or its chained causes, which may echo submitted URLs. A response the form does not expect (a 403, a 503 without `HX-Retarget`, another 5xx) restores the control and shows "Tuck could not save that link. Try again."
 
 ## 5. Launch and reproducibility
 
@@ -238,7 +245,7 @@ Human review waits and reviewer queue time are logged separately. Any overrun is
 - [ ] Alias creation works, and the row shows `/<alias>`.
 - [ ] An unknown code shows the 404 page, and its home link returns to the workspace.
 - [ ] A long URL causes no overflow at 360px. Keyboard-only submission works. A rapid double submit creates exactly one row.
-- [ ] When a request fails (route aborted), an error is shown, no row appears, and a retry succeeds.
+- [ ] A slow create shows the pending control. When a request fails (route aborted), the pending control is restored, an error is shown, no row appears, and a retry succeeds.
 - [ ] Returning to the tab after clicking a link elsewhere shows the new count without a reload or focus loss.
 - [ ] No page errors or console errors occur in any test.
 - [ ] Variant, JS disabled: the POST redirects to `/?created=` with the row marked. Loading `/links` after an error lands on `/` with the form.
@@ -248,12 +255,12 @@ Human review waits and reviewer queue time are logged separately. Any overrun is
 **AI-risk guardrails** (from a pre-build pitfall review; every worker gets these as rules)
 - [ ] **Tests can fail.** Before M8, the lead breaks the increment, the `Location` header and the scheme check one at a time; each must turn a test red.
 - [ ] **Tests before code.** Lane D commits the validation table as literal fixtures before Lane B writes `normalize_url`. Expected values are never produced by running the code under test. A milestone counts only after the lead sees its suite red, then green.
-- [ ] **Small enough to explain.** `src/` stays under about 400 lines and `client/app.ts` under about 80. Comments explain why, not what.
+- [ ] **Small enough to explain.** `src/` stays under about 550 lines (revised from 400: about 185 lines are readable markup in `views.py`) and `client/app.ts` under about 110 logic lines (revised from 80 after the theme toggle, timeout and count refresh). Comments explain why, not what.
 - [ ] **No dead code.** `tsc` with `noUnusedLocals`/`noUnusedParameters`, and `ruff check`, both clean.
-- [ ] **Escaping beyond the form.** The Open control's `href` is rechecked for `^https?://` at render time; `?created=` only selects a row and is never echoed; the 404 page does not echo the path. Tests send `?created=<script>` and `/<svg onload=x>`.
+- [ ] **Escaping beyond the form.** The Open control links to the short URL, and the stored destination is shown as escaped text, never rendered as an `href`; `?created=` selects a row, and with the list unavailable it is shown only as a well-formed code, escaped, under wording that claims no save; the 404 page does not echo the path. Tests send `?created=<script>` and `/<svg onload=x>`.
 - [ ] **Cross-site POST rejected.** `POST /links` with a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) returns 403.
 - [ ] **Single counter writer.** A grep shows `clicks` is changed only by the one `UPDATE … RETURNING` statement.
-- [ ] **Stack rules:** never pass Python `None` to `.bind()` (it becomes JS `undefined`); keep assets `not_found_handling` at its default so slugs reach the Worker; use htmx 2.x docs only (htmx.org, not four.htmx.org); no randomness at import time (snapshots freeze it); `tsc --noEmit` is the only type check (esbuild does not type-check).
+- [ ] **Stack rules:** never pass Python `None` to `.bind()` (it becomes JS `undefined`); keep assets `not_found_handling` at its default so slugs reach the Worker; use htmx 2.x docs only (htmx.org, not four.htmx.org); no randomness at import time (snapshots freeze it); `npm run typecheck` (tsc, then pyright strict) is the only type check (esbuild does not type-check).
 
 **Hands-on computer-use pass** (a clean browser session and the mission only; no source, test scripts, DOM inspection, API calls or database edits)
 - [ ] The mission, paraphrased: you need a memorable link for a talk. Make one, paste it into a new tab, confirm where it lands, come back and check the count. Make a mistake, hit a taken alias, open a missing link, and recover without help. Redo the main flow at phone width and with the keyboard only. Report where you hesitated.
@@ -356,7 +363,7 @@ Every reviewer saw the same synthetic candidate plan, with no source, no challen
 ## 11. Verified facts vs assumptions
 
 **Verified** locally on macOS arm64 with a throwaway probe (workers-py 1.17.10, compatibility date 2026-12-17, `python_workers` flag):
-- D1 `UPDATE … RETURNING url` via `.bind(code).first()` with `.to_py()` returns a dict. A missing row returns `None`.
+- D1 `UPDATE … RETURNING url` via `.bind(code).first()` returns the row as a Python dict (the SDK wrapper converts it; no `.to_py()` needed). A missing row returns `None`.
 - The redirect is a 302 with the exact `Location` (query and fragment preserved) and `Cache-Control: no-store`.
 - A HEAD can be handled as a lookup with no increment. An unknown code returns 404. `public/` assets are served before the Worker by default.
 - 1 + 20 concurrent + 1 GETs leave exactly 22 clicks. A restart on the same `--persist-to` directory continues at 23.

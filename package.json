@@ -1,0 +1,27 @@
+{
+  "name": "tuck",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tuck: a link shortener on a Python Cloudflare Worker with local D1.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "esbuild client/app.ts --bundle --minify --target=es2022 --outfile=public/assets/app.js",
+    "typecheck": "tsc --noEmit && uv run pyright",
+    "lint": "uv run ruff check src",
+    "dev": "./dev",
+    "test:integration": "node --test 'tests/integration/*.test.mjs'",
+    "test:e2e": "playwright test",
+    "test:e2e:install": "playwright install chromium webkit",
+    "check:contract": "node tests/contract-check.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "22.20.8",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2",
+    "wrangler": "4.176.0"
+  }
+}

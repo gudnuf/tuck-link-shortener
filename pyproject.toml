@@ -1,0 +1,29 @@
+[project]
+name = "tuck"
+version = "0.1.0"
+description = "Tuck: a link shortener on a Python Cloudflare Worker with local D1."
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "workers-py==1.17.10",
+    "workers-runtime-sdk",
+    "ruff",
+    "pyright==1.1.414",
+]
+
+[tool.ruff]
+target-version = "py312"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.pyright]
+include = ["src"]
+extraPaths = ["src"]
+pythonVersion = "3.14"
+typeCheckingMode = "strict"
+# js exists only in the Worker; typings/js.pyi stands in for it.
+reportMissingModuleSource = "none"

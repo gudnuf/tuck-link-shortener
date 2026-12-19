@@ -1,0 +1,57 @@
+# Tuck: how the build was run
+
+The lead agent's checkpoints, condensed and kept to show how the build was orchestrated: one Claude Code session as meta-agent, subagent lanes doing the hands-on work, the human owning every merge.
+Each decision and its reason is in [DECISIONS.md](DECISIONS.md). Times are PST on 2026-12-18, taken from `git log` where an older checkpoint disagreed.
+
+## Planning and Gate 1 (13:50 to 14:53)
+
+- **13:50 to 14:29, planning.** A separate Codex session turned the challenge into a private kickoff brief. 14:05: agent-native repo skeleton (`4059c43`). 14:31: build clock starts with an empty commit (`c951bc6`).
+- **~14:36, meta-agent mode.** Human directive: the lead orchestrates and reviews artifacts; Claude subagents write the code.
+- **Runtime probe.** Before choosing Python Workers the lead proved the risky parts: `UPDATE … RETURNING` through D1, exact 302 `Location`, 22/22 counts under 20 concurrent GETs, persistence across restart, HEAD not counted.
+- **Plan review, four reviewers.** The same candidate plan, with no private brief text, went to the lead, Codex (gpt-6.3-astra), Fable and Neon; 0 sats spent. The lead accepted all 8 Codex findings and Fable's F1 to F5. The human rejected Neon's Phase 1 scope cuts and answered time risk with parallel lanes instead.
+- **Gate 1.** PR #1 "Plan Tuck and define acceptance checks" (PLAN.md only, head `a2557f0`). The human approved the custom alias as the extra feature, the visual direction and the lane plan, chose real TypeScript over `@ts-check` JS, and approved eleven AI-risk guardrails. Merged at 14:53 (`5e0b25e`).
+
+## Phase 1 build (14:53 to 15:47)
+
+- **Contract freeze, 15:01** (`9113be6`). Lane 0 froze config, schema, route stubs and `tests/fixtures/contract.html`; validation fixtures landed before any code (`33f63c9`).
+- **Parallel lanes A to D**, disjoint write scopes, lead commits after review. A: launch (`73db425`). B: core (`ab94755`) and D1 503s (`1a9c7c1`). C: design, theme and first-paint entrance (`d69305a`, `2c457e3`, `d85a7d3`). D: integration and E2E suites (`a7b55a1`, `bb75e10`). At the 15:16 checkpoint the lead reran integration 60/60, ruff, typecheck, contract check.
+- **Human redirects during the build:** a class-based light/dark toggle; a fast first paint with no webfonts; docs drafted early on their own branch (PR #3, merged 15:39 as `87cea81`); the htmx-vs-TypeScript rule; live list updates from the PR #2 review (`d43fd1e`); a full redesign; a workers.dev preview (`04d604d`).
+- **Process log moved into the repo, 15:19** (`25e8750`), scrubbed of job ids and local paths, at the human's request.
+
+## Incident: accidental session end
+
+During tmux pane cleanup, a grep for a lane name matched the lead's own pane and ended the lead session. Lanes D, F and the design lane stopped with it. The restart was checkpointed at 15:47 (`dc18e69`): Lane D's uncommitted tests were finished by a new test lane and the redesign started over. Pane cleanup now kills by explicit pane id only.
+
+## Phase 2 starts in parallel, 15:47
+
+The human stepped away and asked for Phase 1 to be finished for their review and Phase 2 to start meanwhile. `phase-2/nostr-cashu` branched from `dc18e69` with its own clock. Phase 1 is merged forward into it, never rebased.
+
+## Phase 1 finish (16:12 to 18:11)
+
+- **Test lane, 16:12** (`f9c382b`). Fixed a fresh-clone race that cancelled 58/62 integration tests (now 67/67) and a restart flake (10/10). Found a real double-submit race (4/40), fixed at 16:23 (`a90d396`, 80/80 on repeat).
+- **Redesign "Shorthand", 16:13** (`c534a33`). A Fable lane using Impeccable replaced the layout the human found boxy and stacked. With the human away, the lead dropped the comp-review gate; the branch kept it reversible.
+- **Lighthouse and hands-on pass at `05e3403`.** Lighthouse 13.9.0: home 100/100/100/100 on mobile and desktop, both themes, CLS 0. The hands-on pass found no blockers and 13 findings, fixed in the polish round (`bc3112a`, 16:48).
+- **Break-it at `05e3403`.** All 15 hand-made mutations turned tests red; one gap closed test-first (`c1ba66a`).
+- **Docs pass 2**, 16:52 (`26a79b0`).
+- **Simplification, 17:19** (`ccf27e4`). `/simplify`, then code-simplifier, then a test audit, with a keep list. app.ts 134 to 113 logic lines; E2E 84 to 72 with mutation evidence for each folded test. Lead reran integration 67/67, E2E 72/72.
+- **Release review at `964c821`**, the same four-reviewer mix with Codex on high. Codex said don't ship (3 blockers); the other three said ship with fixes. Every finding fixed test-first and merged at 18:09 (`766d350`): lead reran integration 96/96, E2E 100/100.
+
+## Release follow-up (21:23 to 22:10)
+
+- **Follow-up review.** Codex re-reviewed the fixes: 9 of 13 fixed, 4 partly, ship with fixes. The first run hung on stdin for three hours and was rerun. Demo rehearsal at `e3fcd2b` passed every step at 1280 and 360 px, with and without JS.
+- **Fix round 2, 21:46** (`383bb90`). The human first trimmed the round to reachable findings; the lane had already finished all 14 test-first, so the human kept them. Two trim commits on the lane branch were never merged.
+- **Human launch finding, 21:52** (`4261622`). In a real terminal, launch stopped at Wrangler's migration prompt, which the non-TTY tests never saw; with stdin closed the server started on an empty database. Local migrations are now noninteractive.
+- **Types, 21:52** (`f41d5e0`). The human asked that contributors not break things unnoticed: pyright strict on `src/`, a `LinkRow` TypedDict and boundary Protocols. Lead-verified at `763cd4f`: typecheck 0 errors, integration 106/106, E2E 112/112.
+- **Docs trim, 22:04** (`a767a91`). The human found the docs too long: README cut to 703 words, AI_NOTES to 489.
+- **First-run failure, 22:09** (`ed4d678`). `wrangler: command not found` after a fresh `npm ci`: the bootstrap test reinstalled `node_modules` while parallel tests started wrangler. 106/106 on 5 fresh runs.
+- **Design pass (in flight).** The human asked for fewer words and buttons: a live "Your link" alias preview replacing the disclosure, icon Copy and Refresh, the short link itself opening in a new tab, no dark-mode glow, and a full audit against the challenge's frontend criteria.
+
+- **Evidence hygiene, 22:12** (`dbfd6d3`). The decision log's hand-written times had drifted up to an hour ahead of their commits; 76 labels were corrected from git blame, and log times now come from the clock. The global link list stays (the must-have lists every link); the README gives its privacy cost and the next step (`ee2ccab`).
+
+## Open
+
+- Design pass to merge, then a second simplification pass and `npm run test:mutations` in CI.
+- WebKit (desktop Safari and an iPhone-sized project) added to the E2E suite and CI; Safari product bugs are fixed after the design merge.
+- Then README results at the final SHA, CI green, the deck, the preview redeploy and Gate 2 (PR #2 ready, demo script, app on :8787).
+- Phase 2: forward-merge the latest Phase 1, the typing pass, the four-reviewer cycle and Gate 3 evidence. Custodial change is accepted (human); the 10-sat price stays net of the mint fee unless the human says otherwise.
+- Settled by the human at 23:1x: the preview stays open for the interview and comes down after; this file stays in the repo.
