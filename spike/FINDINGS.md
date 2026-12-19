@@ -1,6 +1,6 @@
 # Workers feasibility probe: wallet and bot
 
-**Verdict: port.** CDK 0.18.8 and nostr 0.45.11 build for `wasm32-unknown-unknown` and run in a Durable Object under local `wrangler dev`. No blocker was found. The cost is one storage adapter (51 methods) and three fixes, all listed below. Nothing was deployed.
+**Verdict: port.** CDK 0.18.8 and nostr 0.45.11 build for `wasm32-unknown-unknown` and run in a Durable Object under local `wrangler dev`. No blocker was found. Cost: one 51-method storage adapter and three fixes. Nothing was deployed.
 
 ## What builds and runs
 
@@ -20,7 +20,7 @@ Probe: [`wasm-probe/`](wasm-probe/) on `d0deac9`, workers-rs 0.9.0, worker-build
 2. **CDK's wasm transport sends `redirect: "error"`.** workerd threw `Invalid redirect value`. Fix: `compatibility_flags = ["fetch_redirect_error"]`. No connector swap needed. The seam exists if wanted: `HttpClient::with_transport` takes any `cdk_http_client::Transport` (6 methods).
 3. **nostr's clock is a null function on wasm32.** `Timestamp::now()` trapped with `RuntimeError: null function` inside `universal-time`. Fix: `define_time_provider!` over `worker::Date::now()` (20 lines in the probe).
 
-getrandom needed nothing beyond the `wasm_js` feature CDK already sets. NIP-17 sending needs nostr's `os-rng` feature, which also built.
+getrandom needed only the `wasm_js` feature CDK already sets.
 
 ## Size of the wallet port
 
@@ -41,4 +41,4 @@ About 6 days. _(pending: a full `Wallet` link and real receive/send in workerd; 
 
 ## Recommendation
 
-Port, in this order: bot tick first (smallest, proven end to end above), then the wallet DO. Keep the Tunnel fallback until a Testnut receive settles inside workerd. A TypeScript bot is not needed: the Rust `nostr` crate ran NIP-17 and a relay poll in the probe.
+Port, in this order: bot tick first (smallest, proven end to end above), then the wallet DO. Keep the Tunnel fallback until a Testnut receive settles inside workerd. No TypeScript bot needed: Rust `nostr` ran NIP-17 and a relay poll above.
