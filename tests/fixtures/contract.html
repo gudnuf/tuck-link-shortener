@@ -28,7 +28,8 @@
     #refresh[data-state]         pending           (set by client/app.ts from a
                                  press until its icon finishes the turn it is
                                  on; absent otherwise)
-    button.copy[data-state]      copied            (set by client/app.ts)
+    button.copy[data-state]      copied            (set by client/app.ts, which
+                                 swaps the icon for a check for 1.6 s)
     main[data-state]             404               (not-found page only)
 
   Other hooks:
@@ -37,13 +38,19 @@
     [data-count]                 the click count cell's number
     [data-short-url]             absolute short URL text; selected as the
                                  clipboard fallback when copying fails
-    [data-copy]                  on the Copy button: the absolute short URL
+    a.short                      the short URL is the link that opens it, in a
+                                 new tab, so opening counts a click. Its
+                                 aria-label adds "(opens in a new tab)". The
+                                 stored destination is never an href.
+    [data-copy]                  on the Copy button, an icon named by aria-label
+                                 ("Copy <short url>") with a title tooltip: the
+                                 absolute short URL
     [data-pending-label]         on the submit button: its text while pending
     [data-network-error]         on #form-error: the message shown when the
                                  request fails before any response
     style="view-transition-name: link-<id>" on each row (signature motion)
     autofocus                    one per response: the just-created row's Copy
-                                 in the htmx fragment, its Open on a full page
+                                 in the htmx fragment, its short link on a full page
                                  (Copy is hidden without JS); the invalid field
                                  of an error-state form; or Shorten when a save
                                  failed with no field at fault. Each carries
@@ -224,30 +231,27 @@
       </thead>
       <tbody>
         <tr id="link-3" class="link" style="view-transition-name: link-3">
-          <td class="link-short"><code data-short-url>http://localhost:8787/demo-day</code></td>
+          <td class="link-short"><a class="short" href="http://localhost:8787/demo-day" target="_blank" rel="noopener noreferrer" aria-label="http://localhost:8787/demo-day (opens in a new tab)"><code data-short-url>http://localhost:8787/demo-day</code></a></td>
           <td class="link-dest"><span class="link-url" title="https://example.com/talks/2026/demo-day?utm_source=slides#agenda">https://example.com/talks/2026/demo-day?utm_source=slides#agenda</span></td>
           <td class="link-count"><span data-count>12</span></td>
           <td class="link-actions">
-            <button class="button copy" type="button" data-copy="http://localhost:8787/demo-day">Copy</button>
-            <a class="button open" href="http://localhost:8787/demo-day" target="_blank" rel="noopener">Open</a>
+            <button class="button copy" type="button" data-copy="http://localhost:8787/demo-day" aria-label="Copy http://localhost:8787/demo-day" title="Copy"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           </td>
         </tr>
         <tr id="link-2" class="link" data-state="just-created" style="view-transition-name: link-2">
-          <td class="link-short"><code data-short-url>http://localhost:8787/k3m9q2</code> <span class="badge">Just created</span></td>
+          <td class="link-short"><a class="short" href="http://localhost:8787/k3m9q2" target="_blank" rel="noopener noreferrer" aria-label="http://localhost:8787/k3m9q2 (opens in a new tab)"><code data-short-url>http://localhost:8787/k3m9q2</code></a> <span class="badge">Just created</span></td>
           <td class="link-dest"><span class="link-url" title="https://example.com/%E4%BD%A0%E5%A5%BD">https://example.com/%E4%BD%A0%E5%A5%BD</span></td>
           <td class="link-count"><span data-count>0</span></td>
           <td class="link-actions">
-            <button class="button copy" type="button" data-copy="http://localhost:8787/k3m9q2" data-state="copied" autofocus><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Copied</button>
-            <a class="button open" href="http://localhost:8787/k3m9q2" target="_blank" rel="noopener">Open</a>
+            <button class="button copy" type="button" data-copy="http://localhost:8787/k3m9q2" aria-label="Copy http://localhost:8787/k3m9q2" title="Copy" data-state="copied" autofocus><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           </td>
         </tr>
         <tr id="link-1" class="link" style="view-transition-name: link-1">
-          <td class="link-short"><code data-short-url>http://localhost:8787/x7p4rw</code></td>
+          <td class="link-short"><a class="short" href="http://localhost:8787/x7p4rw" target="_blank" rel="noopener noreferrer" aria-label="http://localhost:8787/x7p4rw (opens in a new tab)"><code data-short-url>http://localhost:8787/x7p4rw</code></a></td>
           <td class="link-dest"><span class="link-url" title="http://localhost:8788/landing?x=1#y">http://localhost:8788/landing?x=1#y</span></td>
           <td class="link-count"><span data-count>1</span></td>
           <td class="link-actions">
-            <button class="button copy" type="button" data-copy="http://localhost:8787/x7p4rw">Copy</button>
-            <a class="button open" href="http://localhost:8787/x7p4rw" target="_blank" rel="noopener">Open</a>
+            <button class="button copy" type="button" data-copy="http://localhost:8787/x7p4rw" aria-label="Copy http://localhost:8787/x7p4rw" title="Copy"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           </td>
         </tr>
       </tbody>
@@ -366,12 +370,11 @@
       </thead>
       <tbody>
         <tr id="link-3" class="link" style="view-transition-name: link-3">
-          <td class="link-short"><code data-short-url>http://localhost:8787/demo-day</code></td>
+          <td class="link-short"><a class="short" href="http://localhost:8787/demo-day" target="_blank" rel="noopener noreferrer" aria-label="http://localhost:8787/demo-day (opens in a new tab)"><code data-short-url>http://localhost:8787/demo-day</code></a></td>
           <td class="link-dest"><span class="link-url" title="https://example.com/talks/2026/demo-day?utm_source=slides#agenda">https://example.com/talks/2026/demo-day?utm_source=slides#agenda</span></td>
           <td class="link-count"><span data-count>12</span></td>
           <td class="link-actions">
-            <button class="button copy" type="button" data-copy="http://localhost:8787/demo-day">Copy</button>
-            <a class="button open" href="http://localhost:8787/demo-day" target="_blank" rel="noopener">Open</a>
+            <button class="button copy" type="button" data-copy="http://localhost:8787/demo-day" aria-label="Copy http://localhost:8787/demo-day" title="Copy"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           </td>
         </tr>
       </tbody>
@@ -384,7 +387,7 @@
 
 <!-- ============================================================ unavailable -->
 <section class="contract-state" data-contract="unavailable">
-<p class="contract-label">state: unavailable (the link was saved, then reading the list failed. The full page shows the note without a table; after a no-JS create, ?created= adds "Tuck could not confirm this link was saved. Open it to check: &lt;short url&gt;" with Copy and Open (Open autofocused) inside .unavailable, since the query proves no save)</p>
+<p class="contract-label">state: unavailable (the link was saved, then reading the list failed. The full page shows the note without a table; after a no-JS create, ?created= adds "Tuck could not confirm this link was saved. Open it to check: &lt;short url&gt;" as a link (autofocused) with Copy inside .unavailable, since the query proves no save)</p>
 <section id="links" class="links" data-state="unavailable" aria-labelledby="links-title">
   <div class="links-head">
     <h2 id="links-title" class="links-title">Links</h2>
@@ -404,12 +407,11 @@
     </thead>
     <tbody>
       <tr id="link-3" class="link" data-state="just-created" style="view-transition-name: link-3">
-        <td class="link-short"><code data-short-url>http://localhost:8787/p7rt4w</code> <span class="badge">Just created</span></td>
+        <td class="link-short"><a class="short" href="http://localhost:8787/p7rt4w" target="_blank" rel="noopener noreferrer" aria-label="http://localhost:8787/p7rt4w (opens in a new tab)"><code data-short-url>http://localhost:8787/p7rt4w</code></a> <span class="badge">Just created</span></td>
         <td class="link-dest"><span class="link-url" title="https://example.com/saved">https://example.com/saved</span></td>
         <td class="link-count"><span data-count>0</span></td>
         <td class="link-actions">
-          <button class="button copy" type="button" data-copy="http://localhost:8787/p7rt4w" autofocus>Copy</button>
-          <a class="button open" href="http://localhost:8787/p7rt4w" target="_blank" rel="noopener">Open</a>
+          <button class="button copy" type="button" data-copy="http://localhost:8787/p7rt4w" aria-label="Copy http://localhost:8787/p7rt4w" title="Copy" autofocus><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </td>
       </tr>
     </tbody>
