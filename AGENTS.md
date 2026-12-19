@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Canonical instructions for AI coding agents working in this repo.
-`CLAUDE.md` and `GEMINI.md` are symlinks to this file — edit **only** `AGENTS.md`.
+`CLAUDE.md` and `GEMINI.md` are symlinks to this file; edit **only** `AGENTS.md`.
 
 ## Project
 
@@ -9,7 +9,7 @@ Canonical instructions for AI coding agents working in this repo.
 
 ## Status
 
-Phase 1 is feature-complete and in release fixes. Every route in PLAN.md §4 is implemented and tested (integration, CPython unit, Playwright). Phase 2 work is on separate `p2/*` branches.
+Phase 1 is feature-complete and in release fixes. Every route in PLAN.md §4 is implemented and tested (integration, CPython unit, Playwright). Phase 2 and experiments live on the `dev` branch, never on `main`.
 
 ## Repo layout
 
@@ -50,17 +50,17 @@ npm run typecheck                   # tsc --noEmit, then pyright strict on src/
 npm run lint                        # ruff check src
 uv run pywrangler d1 migrations apply DB --local --persist-to ./state
 uv run pywrangler dev --persist-to ./state --port 8787
-npm run dev                         # ./dev (Lane A): bootstrap + dev server
+npm run dev                         # ./dev: bootstrap + dev server
 npm run test:integration            # node --test tests/integration/ (also runs tests/unit)
 npm run test:e2e:install && npm run test:e2e   # Playwright
 npm run check:contract              # CSS/TS names must exist in contract.html
-npm run test:mutations              # each bug in tests/mutations.json must fail its named test
+npm run test:mutations              # plants each bug in tests/mutations.json in a temp copy; its named test must fail
 ```
 
 ## Conventions
 
-- Write scopes per lane are in PLAN.md §6; do not edit outside yours. The lead commits.
-- Markup uses only ids, classes and `data-` names from `tests/fixtures/contract.html`. Change that file first, via the lead.
+- Edit only the files your task covers. Agents open PRs; a human merges every PR into `main` or `dev`.
+- Markup uses only ids, classes and `data-` names from `tests/fixtures/contract.html`. Change that file first.
 - `CODE_RE` and `RESERVED` live only in `src/links.py`; import them, never restate them.
 - All HTML goes through `src/markup.py` (`h(...)` escapes every value); attributes are always double-quoted.
 - Every SQL value is bound. `clicks` changes only in `UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url`.
