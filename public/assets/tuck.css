@@ -190,7 +190,6 @@ a {
 }
 
 .site-footer,
-.site-tools,
 .brand,
 .links-head,
 .ticket-nav {
@@ -262,27 +261,26 @@ a {
   transform-origin: 40.625% 87.5%;
 }
 
-/* The footer: the GitHub mark, then About and the theme toggle. The toggle
-   comes last, so About stays put when app.ts unhides it. */
-.site-tools {
-  gap: 0.25rem;
-}
-
+/* The footer: the theme toggle, then the GitHub mark at the column's right
+   edge. The mark comes last, so it stays put when app.ts unhides the
+   toggle, and stands alone without JS. */
 .site-footer {
+  justify-content: flex-end;
   gap: 0.25rem;
   padding-block: 1.5rem;
   color: var(--ink-muted);
   font-size: var(--text-sm);
 }
 
-/* The mark alone, in a 44px target whose icon lines up with the text above. */
+/* The mark alone, in a 44px target whose icon lines up with the column's
+   right edge. */
 .source-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-width: 2.75rem;
   min-height: 2.75rem;
-  margin-inline-start: -0.625rem;
+  margin-inline-end: -0.625rem;
   border-radius: 0.5rem;
 }
 
@@ -326,7 +324,6 @@ a {
   scale: 0.97;
 }
 
-.about-toggle,
 .theme-toggle,
 #refresh,
 #back,
@@ -334,7 +331,6 @@ a {
   background: none;
 }
 
-.about-toggle,
 #refresh,
 .ticket-open {
   color: var(--ink-muted);
@@ -556,8 +552,7 @@ html:not([data-can-copy-image]) #copy-image {
   margin-top: 0;
 }
 
-.links-title,
-.about-title {
+.links-title {
   font-size: var(--text-lg);
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -1014,63 +1009,21 @@ html:not([data-can-copy-image]) #copy-image {
   text-wrap: balance;
 }
 
-/* ---------------------------------------------------------------- about
-   A native popover: Esc, a click outside and Close all dismiss it with no
-   script. A sheet from the bottom edge on a phone; on wider screens a card
-   above its button in the footer. */
-.about {
-  inset: auto 0 0;
-  width: 100%;
-  margin: 0;
-  padding: 1.5rem 1.25rem 1.25rem;
-  border: 0;
-  border-radius: var(--radius) var(--radius) 0 0;
-  background: var(--paper-raised);
-  color: var(--ink);
-  box-shadow: 0 0 0 1px var(--rule), var(--shadow);
-  opacity: 0;
-  translate: 0 1rem;
-  transition: var(--dur-base) var(--ease-out) allow-discrete;
-  transition-property: opacity, translate, overlay, display;
-}
-
-.about:popover-open {
-  display: grid;
-  gap: 0.75rem;
-  opacity: 1;
-  translate: 0 0;
-}
-
-@starting-style {
-  .about:popover-open {
-    opacity: 0;
-    translate: 0 1rem;
-  }
-}
-
-/* The scrim behind the About sheet and the QR code: ink-tinted on the light
-   paper, plain black on the dark one. Set per theme, because a ::backdrop
-   does not take the page's color-scheme in every engine. */
-.about::backdrop,
+/* The scrim behind the QR code: ink-tinted on the light paper, plain black
+   on the dark one. Set per theme, because a ::backdrop does not take the
+   page's color-scheme in every engine. */
 .qr-dialog::backdrop {
   background: #0b123066;
 }
 
-.theme-dark .about::backdrop,
 .theme-dark .qr-dialog::backdrop {
   background: #000000a6;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not(.theme-light) .about::backdrop,
   :root:not(.theme-light) .qr-dialog::backdrop {
     background: #000000a6;
   }
-}
-
-.about-close {
-  justify-self: start;
-  margin-top: 0.25rem;
 }
 
 /* ---------------------------------------------------------------- QR code
@@ -1240,33 +1193,6 @@ html:not([data-can-copy-image]) #copy-image {
     padding: 1.25rem var(--inset);
   }
 
-  /* Without anchor positioning: the bottom of the screen, on the column's
-     left edge, where the footer is when its button can be pressed. */
-  .about {
-    inset: auto auto var(--pad) max(var(--pad), calc(50vw - 21rem));
-    width: 22rem;
-    border-radius: var(--radius);
-    translate: 0 0.5rem;
-  }
-
-  @supports (anchor-name: --about) {
-    .about-toggle {
-      anchor-name: --about;
-    }
-
-    .about {
-      position-anchor: --about;
-      inset: auto auto anchor(top) anchor(left);
-      margin: 0 0 0.5rem;
-      position-try-fallbacks: flip-block;
-    }
-  }
-
-  @starting-style {
-    .about:popover-open {
-      translate: 0 0.5rem;
-    }
-  }
 }
 
 /* ---------------------------------------------------------------- motion */

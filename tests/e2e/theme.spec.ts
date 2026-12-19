@@ -1,7 +1,7 @@
 // Theme toggle (contract.html "theme"): the cookie carries an explicit choice,
 // the server sets the <html> class from it, and the toggle's label never
 // changes; aria-pressed alone says whether dark is on.
-import { expect, test } from "./fixtures";
+import { expect, seed, test, uniqueUrl } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 const html = (page: Page) => page.locator("html");
@@ -53,10 +53,10 @@ test.describe("system prefers dark", () => {
   });
 });
 
-// The scrim behind About is plain black in dark, by system or by choice: a
-// navy one turns the green-black paper purple. getComputedStyle does not
-// report ::backdrop in every engine, so this reads one pixel of the page,
-// before and after About opens.
+// The scrim behind the QR code is plain black in dark, by system or by
+// choice: a navy one turns the green-black paper purple. getComputedStyle
+// does not report ::backdrop in every engine, so this reads one pixel of the
+// page, before and after the code opens full size.
 const pixel = async (page: Page) => {
   const png = await page.screenshot({ clip: { x: 2, y: 2, width: 1, height: 1 } });
   // Decoded in a blank page: Tuck's CSP refuses data: images.
@@ -75,8 +75,8 @@ const pixel = async (page: Page) => {
 const scrim = async (page: Page) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const paper = await pixel(page);
-  await page.getByRole("button", { name: "About" }).click();
-  await expect(page.locator("#about")).toBeVisible();
+  await page.locator(".qr-link").click();
+  await expect(page.locator("#qr-dialog")).toBeVisible();
   const behind = await pixel(page);
   await page.keyboard.press("Escape");
   return { paper, behind };
@@ -95,8 +95,8 @@ test.describe("dark scrim", () => {
   // screenshot; the page itself adds none.
   test.use({ colorScheme: "dark", allowedConsoleErrors: /^Refused to apply a stylesheet\b/ });
 
-  test("by system or by choice, About's backdrop keeps the paper's green, not blue", async ({ page, context, baseURL }) => {
-    await page.goto("/");
+  test("by system or by choice, the QR code's backdrop keeps the paper's green, not blue", async ({ page, context, baseURL }, info) => {
+    await page.goto(`/links/${await seed(page, uniqueUrl(info))}`);
     neutralDarkening(await scrim(page));
     await context.addCookies([{ name: "theme", value: "dark", url: baseURL! }]);
     await page.emulateMedia({ colorScheme: "light" });

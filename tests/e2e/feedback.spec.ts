@@ -56,14 +56,14 @@ test.describe("first paint", () => {
     });
     // Deferred scripts hold back DOMContentLoaded, so measure before it.
     await page.goto("/", { waitUntil: "commit" });
-    const about = page.getByRole("button", { name: "About" });
-    await expect(about).toBeVisible();
+    const source = page.getByRole("link", { name: "Source on GitHub", exact: true });
+    await expect(source).toBeVisible();
     // A box read before the stylesheet arrives is the unstyled layout.
-    await expect(about).toHaveCSS("min-height", "44px");
+    await expect(source).toHaveCSS("min-height", "44px");
     await expect(page.locator("#theme-toggle")).toBeHidden();
-    const before = (await about.boundingBox())!.x;
+    const before = (await source.boundingBox())!.x;
     await expect(page.locator("#theme-toggle")).toBeVisible();
-    expect((await about.boundingBox())!.x).toBe(before);
+    expect((await source.boundingBox())!.x).toBe(before);
   });
 
   test("the header uses the favicon and tap targets are at least 44px", async ({ page }, info) => {
@@ -77,13 +77,12 @@ test.describe("first paint", () => {
     await expect(page.locator('.mark use[href="/favicon.svg#ink"]')).toBeVisible();
     await expect(page.locator('.mark use[href="/favicon.svg#stem"]')).toBeVisible();
     await expect(page.locator('.mark use[href="/favicon.svg#corner"]')).toBeVisible();
-    // The header is the brand alone. The footer holds the GitHub mark, named
-    // for screen readers, then About and the theme toggle.
+    // The header is the brand alone. The footer holds the theme toggle, then
+    // the GitHub mark, named for screen readers.
     await expect(page.locator(".site-header").locator("a, button")).toHaveCount(1);
     const footer = page.locator(".site-footer");
-    expect(await footer.locator(":scope > a, .site-tools > button").evaluateAll((els) =>
-      els.map((el) => el.getAttribute("aria-label") ?? el.textContent!.trim()))).toEqual(
-      ["Source on GitHub", "About", "Dark theme"]);
+    expect(await footer.locator("a, button").evaluateAll((els) =>
+      els.map((el) => el.getAttribute("aria-label")))).toEqual(["Dark theme", "Source on GitHub"]);
     const source = page.getByRole("link", { name: "Source on GitHub", exact: true });
     await expect(source).toHaveAttribute("href", "https://github.com/gudnuf/tuck-link-shortener");
     await expect(source).toHaveText("");
@@ -122,39 +121,32 @@ test("focus is on the field at fault on the first frame that shows the error", a
   expect(await seen()).toBe("alias");
 });
 
-// About opens from the footer: whole on screen on a phone and on a desktop,
-// close to its button; Close shuts it, and Esc returns focus to the button.
-for (const width of [360, 1280]) {
-  test(`at ${width}px About opens from the footer, fully on screen and next to its button`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 720 });
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/links");
-    const about = page.getByRole("button", { name: "About" });
-    await about.scrollIntoViewIfNeeded();
-    await about.click();
-    const card = page.locator("#about");
-    await expect(card).toBeVisible();
-    const box = (await card.boundingBox())!;
-    const button = (await about.boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.y).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(width + 0.5);
-    expect(box.y + box.height).toBeLessThanOrEqual(720 + 0.5);
-    // A sheet on the bottom edge on a phone; above the button on a desktop.
-    if (width === 360) expect(box.y + box.height).toBeCloseTo(720, 0);
-    else {
-      expect(box.y + box.height).toBeLessThanOrEqual(button.y);
-      expect(button.y - (box.y + box.height)).toBeLessThanOrEqual(16);
+// The footer: the theme toggle, then the GitHub mark, whose icon ends at the
+// column's right edge on a phone and a desktop. Without JS the toggle stays
+// hidden and the mark stands alone in the same place. There is no About.
+for (const javaScriptEnabled of [true, false]) {
+  test.describe(`${javaScriptEnabled ? "with" : "without"} JS`, () => {
+    test.use({ javaScriptEnabled });
+    for (const width of [360, 1280]) {
+      test(`at ${width}px the footer holds the theme toggle, then the GitHub mark, on the right`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 720 });
+        await page.goto("/links");
+        const footer = page.locator(".site-footer");
+        expect(await footer.locator("a, button").evaluateAll((els) => els
+          .filter((el) => el.checkVisibility())
+          .map((el) => el.getAttribute("aria-label")))).toEqual(
+          javaScriptEnabled ? ["Dark theme", "Source on GitHub"] : ["Source on GitHub"]);
+        await expect(page.getByRole("button", { name: "About" })).toHaveCount(0);
+        const edge = await footer.evaluate((el) =>
+          el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight));
+        const mark = (await footer.locator(".github-mark").boundingBox())!;
+        expect(Math.abs(mark.x + mark.width - edge), "the mark ends at the column's edge").toBeLessThanOrEqual(1);
+        if (javaScriptEnabled) {
+          const toggle = (await page.locator("#theme-toggle").boundingBox())!;
+          expect(toggle.x + toggle.width).toBeLessThanOrEqual(mark.x);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      });
     }
-    await card.getByRole("button", { name: "Close" }).click();
-    await expect(card).toBeHidden();
-    // From the keyboard, Esc returns focus to About (WebKit does not focus a
-    // clicked button, so the pointer path has no focus to return).
-    await about.focus();
-    await page.keyboard.press("Enter");
-    await expect(card).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(card).toBeHidden();
-    await expect(about).toBeFocused();
   });
 }

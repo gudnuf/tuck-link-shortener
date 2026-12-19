@@ -53,27 +53,14 @@ content="Tuck turns long URLs into short links and counts every click.">
 <use class="corner" href="/favicon.svg#corner"></use></g></svg>\
 <span class="brand-name">Tuck</span></a>
 </header>
-{main}<footer class="site-footer"><a class="source-link" \
-href="https://github.com/gudnuf/tuck-link-shortener" aria-label="Source on GitHub" \
-title="Source on GitHub">{github}</a>
-<div class="site-tools">
-<button class="button about-toggle" type="button" popovertarget="about">About</button>
-<div id="about" class="about" popover>
-<h2 class="about-title">About Tuck</h2>
-<p>Tuck turns long URLs into short links and counts every click.</p>
-<p>It was built for a fullstack interview challenge as a Python Cloudflare Worker \
-with D1 and htmx, by a human directing a team of AI agents.</p>
-<p>The <a href="https://github.com/gudnuf/tuck-link-shortener">source and AI notes</a> \
-are on GitHub.</p>
-<button class="button about-close" type="button" popovertarget="about" \
-popovertargetaction="hide">Close</button>
-</div>
+{main}<footer class="site-footer">\
 <button id="theme-toggle" class="theme-toggle" type="button" hidden \
 aria-pressed="{pressed}" aria-label="Dark theme"><svg class="theme-icon" \
 aria-hidden="true" focusable="false" viewBox="0 0 24 24">\
 <circle cx="12" cy="12" r="8"></circle><path d="M12 4a8 8 0 0 1 0 16z"></path>\
-</svg></button>
-</div>
+</svg></button><a class="source-link" \
+href="https://github.com/gudnuf/tuck-link-shortener" aria-label="Source on GitHub" \
+title="Source on GitHub">{github}</a>
 </footer>
 </body>
 </html>

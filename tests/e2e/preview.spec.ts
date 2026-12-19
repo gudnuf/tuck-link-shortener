@@ -296,7 +296,7 @@ test("a focused field in error shows one ring, in the error colour", async ({ pa
     expect(await style(ringed, "boxShadow")).not.toContain(red);
     expect(await style(input, "outlineStyle")).toBe("none");
     // Not focused: the error edge alone, no ring.
-    await page.getByRole("button", { name: "About" }).focus();
+    await page.getByRole("button", { name: "Shorten" }).focus();
     expect(await style(ringed, "outlineStyle")).toBe("none");
     await page.keyboard.press("Escape");
   }

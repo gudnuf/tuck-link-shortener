@@ -111,7 +111,7 @@ async function tabUntil(page: Page, last: string) {
 }
 
 // Seeds its own link, so it passes alone or after the flow above.
-test("keyboard: every stop shows a focus indicator, on the list, the ticket and About", async ({ page }) => {
+test("keyboard: every stop shows a focus indicator, on the list and the ticket", async ({ page }) => {
   // Zero-length transitions, so the focused and blurred looks compare at once.
   await page.emulateMedia({ reducedMotion: "reduce" });
   // Share shows only where the browser has a share sheet; leave it out here.
@@ -121,7 +121,7 @@ test("keyboard: every stop shows a focus indicator, on the list, the ticket and 
   const rows = await page.locator("#links tbody").getByRole("row").count();
   expect(rows).toBeGreaterThan(0);
 
-  expect(await tabUntil(page, "theme-toggle")).toEqual([
+  expect(await tabUntil(page, "a.source-link")).toEqual([
     "a.brand",
     "url",
     "alias",
@@ -129,15 +129,14 @@ test("keyboard: every stop shows a focus indicator, on the list, the ticket and 
     "a.button.all-links",
     "refresh",
     ...Array.from({ length: rows }, () => ["a.short", "button.button.copy"]).flat(),
-    "a.source-link",
-    "button.button.about-toggle",
     "theme-toggle",
+    "a.source-link",
   ]);
 
   await page.goto(`${tuck.origin}/links/${code}`);
   // The save menu's arrow is for a mouse: a fine pointer only.
   const menu = await page.locator(".save-more").isVisible();
-  expect(await tabUntil(page, "theme-toggle")).toEqual([
+  expect(await tabUntil(page, "a.source-link")).toEqual([
     "a.brand",
     "back",
     "a.button.ticket-open",
@@ -145,14 +144,7 @@ test("keyboard: every stop shows a focus indicator, on the list, the ticket and 
     "a.qr-link",
     "save-image",
     ...(menu ? ["button.button.save-more"] : []),
-    "a.source-link",
-    "button.button.about-toggle",
     "theme-toggle",
+    "a.source-link",
   ]);
-
-  await page.goto(`${tuck.origin}/`);
-  await tabUntil(page, "button.button.about-toggle");
-  await page.keyboard.press("Enter");
-  await expect(page.locator("#about")).toBeVisible();
-  expect(await tabUntil(page, "theme-toggle")).toEqual(["a", "button.button.about-close", "theme-toggle"]);
 });
