@@ -471,9 +471,9 @@ markdown-it-py (pinned) on the server, `commonmark` preset with `html` off, the 
 |---|---|
 | WebCrypto PBKDF2, 100,000 iterations | 27–118 ms per derive (3 runs) |
 | WebCrypto PBKDF2, 600,000 iterations | 239–733 ms per derive (3 runs) |
-| markdown-it-py first import, dev server | 2,941 ms once |
-| Rendering about 7,500 characters (500 paragraphs) | 125–391 ms |
-| Worst-case 20,000-character render, cold start with the import | _(pending: measured on the implementation SHA)_ |
+| markdown-it-py imported inside a request (throwaway probe) | 2,941 ms once |
+| Dev start with the import at module top, `a4cbd62` vs `9bb07a8` (2 runs each) | Ready in 3.7–3.9 s vs 3.7–5.7 s; first `GET /` 25–29 ms vs 33–37 ms: no measurable cost |
+| `POST /notes/preview`, 20,000 characters, 3 runs each, `a4cbd62` | Open brackets 212–227 ms (the slowest found); paragraphs 55–66 ms; emphasis 42–52 ms; links 33–36 ms; nested quotes or lists 8–11 ms |
 
 ### Security notes
 - The body is stored in plain text: the password gates the app, not the database. Encrypting the body with a key derived from the password is the next step if a database reader must not see notes.
@@ -484,6 +484,8 @@ markdown-it-py (pinned) on the server, `commonmark` preset with `html` off, the 
 `#note-form`, `#body`, `#password`, `#note-error`, `#unlock-form`, `#note`, `.note-body`, `#note-preview`; existing `.button`, `.button-primary`, `.form-error`, `.field`, `.field-label`, `.visually-hidden` and `ERROR_ICON` are reused.
 
 ### Checks
-- [ ] Unit (CPython, real SQLite with the migrations): create, alias, shared namespace in both directions, unlock, wrong password, lockout and expiry, view counting, markdown safety rows, size limits, preview, cross-site refusal. `npm run test:integration` runs them.
-- [ ] Integration (real Worker): the same flows over HTTP, the 405 for a link code, `notes` reserved, and every Phase 1 test unchanged.
-- [ ] E2E: the existing suite passes unchanged.
+- [x] Unit (CPython, real SQLite with the migrations): create, alias, shared namespace in both directions, unlock, wrong password, lockout and expiry, view counting, markdown safety rows, size limits, preview, cross-site refusal. `python -m unittest discover -s tests/unit` on `a4cbd62`: 60 passed (28 of them notes).
+- [x] Integration (real Worker): the same flows over HTTP, a PBKDF2 known vector computed by Node's crypto, the 405 for a link code, `notes` reserved, and every Phase 1 test unchanged. `npm run test:integration` on `a4cbd62`: 116 passed.
+- [x] The tests can fail: `npm run test:mutations` on `a4cbd62`: all 22 mutations caught, 5 of them in `notes.py`.
+- [x] E2E: the existing suite passes unchanged. `npx playwright test` on `a4cbd62`: 216 passed, 8 skipped (WebKit-only skips in the suite), Chromium and WebKit.
+- [x] `npm run typecheck` (tsc, pyright strict), `npm run lint` and `npm run check:contract` on `a4cbd62`: clean.
