@@ -10,7 +10,9 @@ adds no names to the UI contract: web checkout is designed in P3.
 from __future__ import annotations
 
 import re
+import secrets
 import time
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -29,6 +31,7 @@ CAPABILITY = re.compile(r"[A-Za-z0-9_-]{43}")  # secrets.token_urlsafe(32)
 HEADERS = {"cache-control": "no-store", "referrer-policy": "no-referrer",
            "x-robots-tag": "noindex"}  # fmt: skip
 HTML = {"content-type": "text/html; charset=utf-8", **HEADERS}
+REQUESTER = re.compile(r"(?:^|;)\s*tuck_requester=([A-Za-z0-9_-]{22})\s*(?:;|$)")
 
 PAGE = """<main>
 <h1>Pay for {short}</h1>
@@ -74,19 +77,31 @@ def now() -> int:
     return int(time.time())
 
 
+def requester(request: Any) -> tuple[str, dict[str, str]]:
+    """The browser's requester id from its cookie, or a new one and its
+    Set-Cookie. A random id, so people behind one shared IP stay apart."""
+    found = REQUESTER.search(request.headers.get("cookie") or "")
+    if found:
+        return found[1], {}
+    value = secrets.token_urlsafe(16)
+    secure = "; Secure" if request.url.startswith("https:") else ""
+    return value, {"set-cookie": f"tuck_requester={value}; Path=/; Max-Age=86400; "
+                                 f"HttpOnly; SameSite=Lax{secure}"}  # fmt: skip
+
+
 async def start(request: Any, db: Any, alias: str, url: str,
                 is_htmx: bool) -> Response:
     """Reserve `alias` and send the browser to its checkout; raises `Rejected`.
 
-    The web requester is the client IP that Cloudflare's edge sets in
-    cf-connecting-ip ("local" without one); the bot passes "npub:<hex>"."""
-    who = request.headers.get("cf-connecting-ip") or "local"
-    _, capability = await orders.reserve(db, alias, url, who, now())
-    if is_htmx:
-        return Response("", status=200, headers={"hx-redirect": PREFIX + capability,
-                                                 **HEADERS})  # fmt: skip
-    return Response("", status=303, headers={"location": PREFIX + capability,
-                                             **HEADERS})  # fmt: skip
+    The rate limit counts by client IP, which Cloudflare's edge sets in
+    cf-connecting-ip ("local" without one), so clearing the cookie that
+    names the requester does not reset it."""
+    who, set_cookie = requester(request)
+    ip = request.headers.get("cf-connecting-ip") or "local"
+    _, capability = await orders.reserve(db, alias, url, who, now(), ip)
+    target = {"hx-redirect" if is_htmx else "location": PREFIX + capability}
+    return Response("", status=200 if is_htmx else 303,
+                    headers={**target, **HEADERS, **set_cookie})  # fmt: skip
 
 
 def page(origin: str, capability: str, order: dict[str, Any], state: str,
@@ -106,17 +121,19 @@ def page(origin: str, capability: str, order: dict[str, Any], state: str,
     return views.page(main, cookie)
 
 
-async def route(request: Any, db: Any, wallet: orders.Wallet, origin: str,
-                cookie: str | None, cross_site: bool) -> Response:
-    """Answer any request under /checkout/."""
+async def route(request: Any, db: Any, wallet: orders.Wallet,
+                cross_site: Callable[[Any, str], bool]) -> Response:
+    """Answer any request under /checkout/; `cross_site` is entry's check."""
     method = request.method.upper()
+    parts = urlsplit(request.url)
+    origin, cookie = f"{parts.scheme}://{parts.netloc}", request.headers.get("cookie")
     plain = {"content-type": "text/plain; charset=utf-8", **HEADERS}
     if method not in ("GET", "POST"):
         return Response("Method not allowed\n", status=405,
                         headers={"allow": "GET, POST", **plain})  # fmt: skip
-    if method == "POST" and cross_site:
+    if method == "POST" and cross_site(request, origin):
         return Response("Cross-site request refused\n", status=403, headers=plain)
-    capability = urlsplit(request.url).path.removeprefix(PREFIX)
+    capability = parts.path.removeprefix(PREFIX)
     body, status = await _answer(request, db, wallet, origin, capability, cookie)
     return Response(body, status=status, headers=HTML)
 

@@ -29,10 +29,14 @@ after(async () => {
   await wallet?.stop();
 });
 
-// A web requester is the client IP that Cloudflare's edge puts in
-// cf-connecting-ip (passed through by local wrangler). Each reservation here
-// uses its own address: one open order per requester.
-const requester = () => `198.51.100.${++requesters}`;
+// A web requester is the random id in the tuck_requester cookie (one open
+// order each); the rate limit counts by the client IP that Cloudflare's edge
+// puts in cf-connecting-ip (local wrangler passes it through). Each
+// reservation here gets its own of both.
+function requester() {
+  const n = ++requesters;
+  return { cookie: `tuck_requester=${String(n).padStart(22, "r")}`, "cf-connecting-ip": `198.51.100.${n}` };
+}
 const CHECKOUT_HEADERS = { "referrer-policy": "no-referrer", "cache-control": "no-store", "x-robots-tag": "noindex" };
 
 function assertCheckoutHeaders(res) {
@@ -40,7 +44,7 @@ function assertCheckoutHeaders(res) {
 }
 
 async function reserve(alias, headers = {}) {
-  const res = await c.post({ url: DEST, alias }, { "cf-connecting-ip": requester(), ...headers });
+  const res = await c.post({ url: DEST, alias }, { ...requester(), ...headers });
   assert.equal(res.status, 303, res.body.slice(0, 300));
   const path = res.headers.get("location");
   assert.match(path, /^\/checkout\/[A-Za-z0-9_-]{43}$/);
@@ -83,7 +87,7 @@ describe("reservation", () => {
     assert.equal((await c.request("/held-alias")).status, 404);
     assert.equal((await c.request("/held-alias", { method: "HEAD" })).status, 404);
     assert.equal(await c.row("held-alias"), undefined);
-    assert.equal((await c.post({ url: DEST, alias: "held-alias" }, { "cf-connecting-ip": requester() })).status, 409);
+    assert.equal((await c.post({ url: DEST, alias: "held-alias" }, requester())).status, 409);
   });
 
   test("random links stay free", async () => {
@@ -94,25 +98,43 @@ describe("reservation", () => {
 
   test("htmx gets HX-Redirect to the checkout", async () => {
     const res = await c.post({ url: DEST, alias: "htmx-alias" },
-      { "cf-connecting-ip": requester(), "hx-request": "true" });
+      { ...requester(), "hx-request": "true" });
     assert.equal(res.status, 200);
     assert.match(res.headers.get("hx-redirect"), /^\/checkout\/[A-Za-z0-9_-]{43}$/);
   });
 
-  test("one open reservation per requester; only its hash is stored", async () => {
-    const ip = { "cf-connecting-ip": "203.0.113.3" };
-    const first = await c.post({ url: DEST, alias: "one-open-a" }, ip);
+  test("one open reservation per cookie; the IP does not decide it", async () => {
+    const first = await c.post({ url: DEST, alias: "one-open-a" }, { "cf-connecting-ip": "203.0.113.3" });
     assert.equal(first.status, 303);
-    assert.equal(first.headers.get("set-cookie"), null);
-    assert.equal((await c.post({ url: DEST, alias: "one-open-b" }, ip)).status, 429);
-    const other = { "cf-connecting-ip": "203.0.113.4" };
-    assert.equal((await c.post({ url: DEST, alias: "one-open-b" }, other)).status, 303);
-    const stored = d1("SELECT requester FROM orders WHERE alias = 'one-open-a'")[0].requester;
-    assert.match(stored, /^[0-9a-f]{64}$/);
+    const set = first.headers.get("set-cookie");
+    assert.match(set, /^tuck_requester=[A-Za-z0-9_-]{22}; Path=\/; Max-Age=86400; HttpOnly; SameSite=Lax$/);
+    const cookie = set.split(";")[0];
+    const again = await c.post({ url: DEST, alias: "one-open-b" }, { cookie, "cf-connecting-ip": "203.0.113.4" });
+    assert.equal(again.status, 429);
+    assert.equal(again.headers.get("set-cookie"), null);
+    const sameIp = await c.post({ url: DEST, alias: "one-open-c" }, { "cf-connecting-ip": "203.0.113.3" });
+    assert.equal(sameIp.status, 303);
+    const [row] = d1("SELECT requester, source FROM orders WHERE alias = 'one-open-a'");
+    assert.match(row.requester, /^[0-9a-f]{64}$/);
+    assert.match(row.source, /^[0-9a-f]{64}$/);
   }, { timeout: 60_000 });
 
+  test("a new cookie from the same IP hits 429 after 5 reservations in an hour", async () => {
+    const ip = { "cf-connecting-ip": "203.0.113.50" };
+    for (let i = 0; i < 5; i++) {
+      // No cookie: every request is a new requester, as after clearing cookies.
+      const res = await c.post({ url: DEST, alias: `per-ip-${i}` }, ip);
+      assert.equal(res.status, 303, `reservation ${i + 1}`);
+    }
+    const sixth = await c.post({ url: DEST, alias: "per-ip-5" }, ip);
+    assert.equal(sixth.status, 429);
+    assert.equal(await c.row("per-ip-5"), undefined);
+    const elsewhere = await c.post({ url: DEST, alias: "per-ip-5" }, { "cf-connecting-ip": "203.0.113.51" });
+    assert.equal(elsewhere.status, 303);
+  });
+
   test("checkout responses are no-referrer, no-store, noindex and first-party only", async () => {
-    const created = await c.post({ url: DEST, alias: "hdr-alias" }, { "cf-connecting-ip": requester() });
+    const created = await c.post({ url: DEST, alias: "hdr-alias" }, requester());
     assert.equal(created.headers.get("referrer-policy"), "no-referrer");
     const path = created.headers.get("location");
     const page = await c.request(path);
