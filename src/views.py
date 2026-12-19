@@ -1,7 +1,7 @@
 """Pages and fragments. Every id, class and data- name is in contract.html.
 
 Values go through `h`, so they are escaped. The stored destination is only
-text or a `title`; the Open control links to the short URL instead.
+text or a `title`; the short URL itself is the link that opens it.
 """
 
 from __future__ import annotations
@@ -111,23 +111,26 @@ def icon(box: int, path: str, width: float) -> Markup:
 
 ERROR_ICON = icon(16, "M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5", 1.5)
 PENCIL_ICON = icon(16, "M10.5 2.5l3 3L6 13l-3.5.5L3 10z M9 4l3 3", 1.5)
+COPY_ICON = icon(16, "M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3", 1.5)
 REFRESH_ICON = icon(24, "M21 4v6h-6 M19.4 15a8 8 0 1 1-1.74-8.66L21 10", 2)
 
 # tuck.css lays the table out as blocks and grids, which drops table semantics
 # in some browsers (Safari), so every element states its role.
 ROW = """<tr id="link-{id}" class="link" role="row"{state} \
 style="view-transition-name: link-{id}">
-<td class="link-short" role="cell"><code data-short-url>{short}</code>{badge}</td>
+<td class="link-short" role="cell">{link}{badge}</td>
 <td class="link-dest" role="cell"><span class="link-url" title="{url}">{url}</span></td>
 <td class="link-count" role="cell"><span data-count>{count}</span></td>
-<td class="link-actions" role="cell">
-<button class="button copy" type="button" data-copy="{short}" \
-aria-label="Copy {short}"{copy_focus}>Copy</button>
-<a class="button open" href="{short}" target="_blank" rel="noopener" \
-aria-label="Open {short}"{open_focus}>Open</a>
-</td>
+<td class="link-actions" role="cell">{copy}</td>
 </tr>
 """
+# The short URL is the link that opens it, so opening counts a click. The
+# stored destination is only ever text.
+SHORT = """<a class="short" href="{short}" target="_blank" rel="noopener noreferrer" \
+aria-label="{short} (opens in a new tab)"{focus}>\
+<code data-short-url>{short}</code></a>"""
+COPY = """<button class="button copy" type="button" data-copy="{short}" \
+aria-label="Copy {short}" title="Copy"{focus}>{icon}</button>"""
 
 TABLE = """<table class="links-table" role="table">
 <thead role="rowgroup">
@@ -160,11 +163,8 @@ UNAVAILABLE = """<div class="unavailable">
 # parameter, so it claims no save; it is shown only as a well-formed code,
 # escaped, so a crafted link can show nothing else.
 SAVED = """<p>Tuck could not confirm this link was saved. Open it to check: \
-<code data-short-url>{short}</code>
-<button class="button copy" type="button" data-copy="{short}" \
-aria-label="Copy {short}">Copy</button>
-<a class="button open" href="{short}" target="_blank" rel="noopener" \
-aria-label="Open {short}" autofocus>Open</a></p>
+{link}
+{copy}</p>
 """
 
 EMPTY = Markup(
@@ -219,24 +219,31 @@ def form(origin: str, url: str = "", alias: str = "",
     )
 
 
+def controls(short: str, focus: str) -> dict[str, Markup]:
+    return {
+        "link": h(SHORT, short=short, focus=AUTOFOCUS if focus == "link" else ""),
+        "copy": h(COPY, short=short, icon=COPY_ICON,
+                  focus=AUTOFOCUS if focus == "copy" else ""),
+    }
+
+
 def row(origin: str, link: LinkRow, created: str | None, focus: str) -> Markup:
     is_new = link["code"] == created
     state, badge = JUST_CREATED if is_new else ("", "")
-    short = f"{origin}/{link['code']}"
-    return h(ROW, id=int(link["id"]), state=state, short=short, badge=badge,
-             copy_focus=AUTOFOCUS if is_new and focus == "copy" else "",
-             open_focus=AUTOFOCUS if is_new and focus == "open" else "",
+    return h(ROW, id=int(link["id"]), state=state, badge=badge,
+             **controls(f"{origin}/{link['code']}", focus if is_new else ""),
              url=link["url"], count=int(link["clicks"]))
 
 
 def links_section(origin: str, links: list[LinkRow], created: str | None = None,
-                  *, unavailable: bool = False, focus: str = "open") -> Markup:
+                  *, unavailable: bool = False, focus: str = "link") -> Markup:
     # One autofocus per page: htmx focuses Copy after the swap; a full page
-    # (the no-JS hand-off, where Copy is hidden) focuses Open.
+    # (the no-JS hand-off, where Copy is hidden) focuses the short link.
     rows = join(row(origin, link, created, focus) for link in links)
     state = "unavailable" if unavailable else "list" if links else "empty"
     saved = not links and created and CODE_RE.match(created) and created not in RESERVED
-    note = h(UNAVAILABLE, saved=h(SAVED, short=f"{origin}/{created}") if saved else "")
+    link = h(SAVED, **controls(f"{origin}/{created}", "link")) if saved else ""
+    note = h(UNAVAILABLE, saved=link)
     return h(
         '<section id="links" class="links" data-state="{state}" '
         'aria-labelledby="links-title">\n'

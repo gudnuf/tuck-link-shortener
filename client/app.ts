@@ -113,9 +113,9 @@ document.addEventListener("click", async (e) => {
   try {
     await navigator.clipboard.writeText(button.dataset.copy ?? "");
     button.dataset.state = "copied";
-    button.innerHTML = icon("M3 8.5l3 3 7-7", 2) + "Copied";
+    button.innerHTML = icon("M3 8.5l3 3 7-7", 2);
     announce("Copied");
-    setTimeout(() => { delete button.dataset.state; button.textContent = "Copy"; }, 1600);
+    setTimeout(() => { delete button.dataset.state; button.innerHTML = icon("M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3", 1.5); }, 1600);
   } catch {
     const text = $("[data-short-url]", button.closest(".link, .unavailable") ?? document);
     if (text) getSelection()?.selectAllChildren(text);
@@ -153,7 +153,7 @@ const update = async (auto = false): Promise<number | null | undefined> => {
       // No table yet (empty or unavailable): the fresh table or message takes
       // the note's place, and the heading and Refresh (which may hold focus) stay.
       const next = $("table, .empty", fresh), old = $(".empty, .unavailable", list);
-      // Open or Copy in the note may hold focus: the same control in the new
+      // The link or Copy in the note may hold focus: the same control in the new
       // row (same aria-label) takes it, or else Refresh.
       const label = old?.contains(document.activeElement) ? document.activeElement!.getAttribute("aria-label") : undefined;
       if (next) old?.replaceWith(next);
