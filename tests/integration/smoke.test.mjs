@@ -3,6 +3,7 @@
 // Expected values are literals or come from tests/fixtures/validation.json.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { after, before, describe, test } from "node:test";
 import { client, escapeHtml, parseRows, seenContentTypes } from "../support/http.mjs";
 import { ROOT, removeState, startTuck } from "../support/tuck.mjs";
@@ -144,6 +145,48 @@ describe("validation table (tests/fixtures/validation.json)", () => {
       assert.equal((await c.rows()).length, before, "no row inserted");
     });
   }
+});
+
+// The same server reached by another hostname, as on a LAN address or a
+// preview deploy. fetch() cannot set Host, so this uses node:http.
+function postAs(host, fields) {
+  const body = new URLSearchParams({ url: "", alias: "", ...fields }).toString();
+  return new Promise((ok, fail) => {
+    const req = httpRequest({
+      host: "localhost",
+      port: tuck.port,
+      path: "/links",
+      method: "POST",
+      headers: {
+        host,
+        origin: `http://${host}`,
+        "content-type": "application/x-www-form-urlencoded",
+        "content-length": Buffer.byteLength(body),
+      },
+    }, (res) => {
+      let text = "";
+      res.on("data", (d) => (text += d));
+      res.on("end", () => ok({ status: res.statusCode, body: text }));
+    });
+    req.on("error", fail);
+    req.end(body);
+  });
+}
+
+describe("self-loop on Tuck's own hostname", () => {
+  test("the own hostname is refused on any scheme or port", async () => {
+    const host = `tuck.test:${tuck.port}`;
+    for (const url of ["https://tuck.test/x", "http://tuck.test/x", "http://tuck.test:9/x", "https://TUCK.test.:8443/x"]) {
+      const res = await postAs(host, { url });
+      assert.equal(res.status, 422, url);
+      assert.ok(res.body.includes("That link points back to Tuck"), url);
+    }
+  });
+
+  test("another host on the same server is still allowed", async () => {
+    const res = await postAs(`tuck.test:${tuck.port}`, { url: "https://other.test/x" });
+    assert.equal(res.status, 303);
+  });
 });
 
 describe("routes and 404", () => {
