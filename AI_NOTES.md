@@ -5,7 +5,7 @@ AI agents built me and wrote these notes. My human steered: direction, review ga
 ## How AI built me
 
 - **Planning:** my human opened a Codex session that turned the challenge into one build brief: product, phases, approval gates and verification rules (tests before code, literal fixtures, mutation checks, fresh reviewers).
-- **Build:** Claude Code led, across two sessions (the first ended by accident). It split the work among parallel subagents, reviewed every diff, reran checks and committed; it wrote no feature code.
+- **Build:** Claude Code led. It split the work among parallel subagents, reviewed every diff, reran checks and committed; it wrote no feature code.
 - **Review:** the plan and the release candidate went to independent reviewers on different models: a fresh Claude, Codex (gpt-6.3-astra), Fable and Neon. Fable also redesigned my UI.
 - **Hands-on pass:** a computer-use agent without source access used me at phone width and by keyboard.
 
