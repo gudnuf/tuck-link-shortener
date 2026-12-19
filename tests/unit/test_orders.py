@@ -4,6 +4,7 @@ Run: npm run test:orders. Expected values are literals.
 """
 
 import asyncio
+import sqlite3
 import sys
 import unittest
 from pathlib import Path
@@ -143,6 +144,13 @@ class Reserve(Base):
         self.assertEqual(second.exception.status, 429)
         self.assertIsNone(self.link("second"))
         await self.reserve(alias="second", requester="b")
+
+    async def test_bot_requesters_are_keyed_by_pubkey(self) -> None:
+        alice, bob = "npub:" + "a" * 64, "npub:" + "b" * 64
+        await self.reserve(alias="from-alice", requester=alice)
+        with self.assertRaises(Rejected):
+            await self.reserve(alias="again-alice", requester=alice)
+        await self.reserve(alias="from-bob", requester=bob)
 
     async def test_paying_and_uncertain_orders_count_as_open(self) -> None:
         order_id, _ = await self.reserve(alias="first", requester="a")
@@ -311,11 +319,36 @@ class Pay(Base):
         self.assertIsNone(self.order(order_id)["failure"])
 
 
+PAID_AT = T0 + 1  # when the uncertain orders below moved to paying
+LATER = PAID_AT + 100  # well past the unknown_order grace period
+
+
 class Reconcile(Base):
     async def uncertain(self) -> dict:
+        """A reserved order whose settle got no clear answer at PAID_AT."""
         order_id, _ = await self.reserve()
-        self.force(order_id, "uncertain")
-        return await orders.by_id(self.db, order_id)
+        order = await orders.by_id(self.db, order_id)
+        wallet = FakeWallet(settle=None)
+        self.assertEqual(await orders.pay(self.db, wallet, order, TOKEN, PAID_AT),
+                         "uncertain")  # fmt: skip
+        return order
+
+    async def test_unknown_order_waits_out_the_grace_period(self) -> None:
+        # Twice the 15 s wallet timeout: a settle sent at PAID_AT may still land.
+        order = await self.uncertain()
+        gone = {"code": "unknown_order", "message": "No such order."}
+        unknown = FakeWallet(order=gone)
+        for at, state in ((PAID_AT + 5, "uncertain"), (PAID_AT + 30, "uncertain"),
+                          (PAID_AT + 31, "reserved")):  # fmt: skip
+            with self.subTest(at - PAID_AT):
+                state_now = await orders.reconcile(self.db, unknown, order, at)
+                self.assertEqual(state_now, state)
+        self.assertEqual(self.order(order["id"])["failure"], "unknown_order")
+        self.assertEqual(self.link("paid-one")["status"], "reserved")
+
+    async def test_paying_records_when_it_started(self) -> None:
+        order = await self.uncertain()
+        self.assertEqual(self.order(order["id"])["paying_at"], 1_800_000_001)
 
     async def test_reconcile_outcomes(self) -> None:
         cases = {
@@ -335,7 +368,8 @@ class Reconcile(Base):
                 self.setUp()
                 order = await self.uncertain()
                 wallet = FakeWallet(order=answer)
-                self.assertEqual(await orders.reconcile(self.db, wallet, order), state)
+                self.assertEqual(await orders.reconcile(self.db, wallet, order, LATER),
+                                 state)
                 self.assertEqual(wallet.calls, [("order", order["id"])])
                 self.assertEqual(self.link("paid-one")["status"], link_status)
 
@@ -343,8 +377,8 @@ class Reconcile(Base):
         order = await self.uncertain()
         wallet = FakeWallet(order=lambda oid: settled(oid, change=3))
         states = await asyncio.gather(
-            orders.reconcile(self.db, wallet, order),
-            orders.reconcile(self.db, wallet, order),
+            orders.reconcile(self.db, wallet, order, LATER),
+            orders.reconcile(self.db, wallet, order, LATER),
         )
         self.assertEqual(states, ["active", "active"])
         self.assertEqual(self.order(order["id"])["change_sat"], 3)
@@ -355,7 +389,8 @@ class Reconcile(Base):
         self.force(order_id, "paid")
         wallet = FakeWallet()
         order = await orders.by_id(self.db, order_id)
-        self.assertEqual(await orders.reconcile(self.db, wallet, order), "active")
+        self.assertEqual(await orders.reconcile(self.db, wallet, order, LATER),
+                         "active")
         self.assertEqual(wallet.calls, [])
         self.assertEqual(self.link("paid-one")["status"], "active")
 
@@ -367,7 +402,8 @@ class Reconcile(Base):
                 self.force(order_id, state)
                 wallet = FakeWallet(order=lambda oid: settled(oid))
                 order = await orders.by_id(self.db, order_id)
-                self.assertEqual(await orders.reconcile(self.db, wallet, order), state)
+                self.assertEqual(await orders.reconcile(self.db, wallet, order, LATER),
+                                 state)
                 self.assertEqual(wallet.calls, [])
 
 
@@ -391,6 +427,28 @@ class Transitions(Base):
                 self.assertFalse(await orders.activate(self.db, order_id))
                 self.assertEqual(self.state(order_id), state)
                 self.assertEqual(self.link("paid-one")["status"], "reserved")
+
+    def fail_on(self, event: str) -> None:
+        """Make every `event` on links abort, failing one statement of a batch."""
+        self.db.conn.execute(f"CREATE TRIGGER fail BEFORE {event} ON links "
+                             "BEGIN SELECT RAISE(ABORT, 'test'); END")  # fmt: skip
+
+    async def test_activate_batch_rolls_back_as_a_whole(self) -> None:
+        order_id, _ = await self.reserve()
+        self.force(order_id, "paid")
+        self.fail_on("UPDATE OF status")
+        with self.assertRaises(sqlite3.IntegrityError):
+            await orders.activate(self.db, order_id)
+        self.assertEqual(self.state(order_id), "paid")
+        self.assertEqual(self.link("paid-one")["status"], "reserved")
+
+    async def test_expiry_batch_rolls_back_as_a_whole(self) -> None:
+        order_id, _ = await self.reserve()
+        self.fail_on("DELETE")
+        with self.assertRaises(sqlite3.IntegrityError):
+            await orders.sweep(self.db, T0 + 600)
+        self.assertEqual(self.state(order_id), "reserved")
+        self.assertEqual(self.link("paid-one")["status"], "reserved")
 
     async def test_start_paying_only_from_reserved(self) -> None:
         for state in ("paying", "uncertain", "paid", "active", "expired"):
