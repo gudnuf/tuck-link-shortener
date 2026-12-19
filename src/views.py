@@ -34,8 +34,11 @@ content="Tuck turns long URLs into short links and counts every click.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#e7f0e3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#131715" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Tuck">
 <title>Tuck</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/assets/tuck.css">
 <script src="/assets/htmx.min.js" defer></script>
 <script src="/assets/app.js" defer></script>
