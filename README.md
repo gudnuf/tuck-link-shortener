@@ -23,7 +23,7 @@ Both run `scripts/bootstrap`: locked toolchain, build, D1 migration, then `http:
 uv sync --locked && npm ci                     # once per clone; with Nix, inside `nix develop`
 npm run test:integration                       # unit tests, then HTTP against real Wrangler + local D1
 npm run test:e2e:install && npm run test:e2e   # Playwright, with axe
-npm run test:mutations                         # plants 20 bugs; each must turn its named test red
+npm run test:mutations                         # plants 21 bugs; each must turn its named test red
 npm run typecheck && npm run lint && npm run check:contract
 ```
 
@@ -49,6 +49,7 @@ CI (`.github/workflows/ci.yml`) runs everything on every push: pinned actions, r
 - **What counts as a click.** Every GET of a short link, prefetch and chat unfurlers included; not HEAD or unknown codes.
 - **`/llms.txt` for AI agents.** A static Markdown file ([llmstxt.org](https://llmstxt.org)) gives the curl call that creates a link, the status codes, and the warning that a GET on a short link counts a click. A test runs its curl lines against the Worker. No JSON route.
 - **Wrangler, not `cf`.** Python Workers run through `pywrangler`, which wraps Wrangler and bundles `segno`. `cf` 1.0 shipped in December 2026 and its docs do not cover Python Workers, so the Wrangler warning that recommends it is ignored.
+- **Installable as a web app, from a manifest alone.** `/manifest.webmanifest` and its PNG icons let a phone or desktop add Tuck to the home screen, so no native client is needed. No service worker: creating links and counting clicks need the server, and a cache could serve a stale release.
 - **Polling over websockets**, which on Workers need a Durable Object hub.
 - **One global list, no accounts.** The challenge asks for one page of every link, not accounts. Per-user lists would show each person only their own links, which means recording who made each and, with accounts, sign-in. The human weighed per-browser lists and kept the global one.
 - **Home shows the five newest; `/links` lists every link.** The form stays near the top of a short page, and the brief's one page of every link is `/links`, one tap away through All links. Each page's Refresh and 15 s poll update its own list.

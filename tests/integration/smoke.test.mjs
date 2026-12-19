@@ -591,6 +591,75 @@ describe("llms.txt", () => {
   });
 });
 
+describe("web app manifest", () => {
+  // Fetched directly, not through c.request: the manifest is a static file,
+  // not a route, so it stays out of the "no route answered JSON" record.
+  async function get(path) {
+    const res = await fetch(tuck.origin + path);
+    return { res, bytes: Buffer.from(await res.arrayBuffer()) };
+  }
+
+  // Width and height from a PNG's IHDR chunk.
+  function pngSize(bytes) {
+    assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", "PNG signature");
+    assert.equal(bytes.subarray(12, 16).toString("latin1"), "IHDR");
+    return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+  }
+
+  test("GET /manifest.webmanifest is application/manifest+json with Tuck's fields", async () => {
+    const { res, bytes } = await get("/manifest.webmanifest");
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), "application/manifest+json");
+    assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+    const m = JSON.parse(bytes.toString("utf8"));
+    assert.equal(m.name, "Tuck");
+    assert.equal(m.short_name, "Tuck");
+    assert.equal(m.description, "Turn long URLs into short links and count every click.");
+    assert.equal(m.start_url, "/");
+    assert.equal(m.scope, "/");
+    assert.equal(m.display, "standalone");
+    assert.equal(m.background_color, "#e7f0e3");
+    assert.equal(m.theme_color, "#e7f0e3");
+    assert.deepEqual(m.icons, [
+      { src: "/assets/icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/assets/icon-512.png", sizes: "512x512", type: "image/png" },
+      { src: "/assets/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ]);
+  });
+
+  test("every manifest icon and the apple-touch-icon is a PNG of its stated size", async () => {
+    for (const [path, size] of [
+      ["/assets/icon-192.png", 192],
+      ["/assets/icon-512.png", 512],
+      ["/assets/icon-maskable-512.png", 512],
+      ["/apple-touch-icon.png", 180],
+    ]) {
+      const { res, bytes } = await get(path);
+      assert.equal(res.status, 200, path);
+      assert.equal(res.headers.get("content-type"), "image/png", path);
+      assert.deepEqual(pngSize(bytes), [size, size], path);
+    }
+  });
+
+  test("the page head links the manifest and the touch icon and names the app", async () => {
+    for (const path of ["/", "/links"]) {
+      const { body } = await c.request(path);
+      assert.ok(body.includes('<link rel="manifest" href="/manifest.webmanifest">'), path);
+      assert.ok(body.includes('<link rel="apple-touch-icon" href="/apple-touch-icon.png">'), path);
+      assert.ok(body.includes('<meta name="apple-mobile-web-app-title" content="Tuck">'), path);
+      assert.ok(body.includes('<meta name="theme-color" content="#e7f0e3" media="(prefers-color-scheme: light)">'), path);
+      assert.ok(body.includes('<meta name="theme-color" content="#131715" media="(prefers-color-scheme: dark)">'), path);
+    }
+  });
+
+  test("the manifest and icon names can never be short codes", async () => {
+    for (const alias of ["manifest.webmanifest", "apple-touch-icon.png"]) {
+      const res = await c.post({ url: DEST, alias });
+      assert.equal(res.status, 422, alias);
+    }
+  });
+});
+
 describe("escaping and guardrails", () => {
   test("a hostile destination renders escaped, never as an href", async () => {
     const evil = 'https://a.com/?q="><script>x</script>';
