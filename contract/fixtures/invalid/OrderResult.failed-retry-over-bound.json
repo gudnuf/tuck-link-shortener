@@ -1,0 +1,7 @@
+{
+  "status": "failed",
+  "order_id": "ord_01jf8z6q3v4k9m2n5p7r8s0t1w",
+  "code": "mint_unavailable",
+  "message": "Mint did not answer before the swap. The token was not spent.",
+  "retry_after_s": 3601
+}

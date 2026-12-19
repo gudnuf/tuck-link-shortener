@@ -16,10 +16,12 @@ from urllib.parse import parse_qs, urlsplit
 
 from workers import Response, WorkerEntrypoint
 
+import checkout
 import links
 import views
 from links import CODE_RE, RESERVED, D1Database, LinkRow, Rejected
 from markup import join
+from wallet_client import WalletClient
 
 ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD")}
 
@@ -31,18 +33,6 @@ RETARGET = {"hx-retarget": "#create-form", "hx-reswap": "outerHTML"}
 # create that looks failed gets resent, so the list read after the insert
 # stops in time to send the saved row alone.
 SAVE_BUDGET = 6.0
-# Scripts come only from Tuck. The one inline <style> (hiding Copy without JS)
-# is allowed by its hash. Style attributes carry only per-row
-# view-transition-name values, and the one data: image is the mark's CSS mask.
-# no-referrer makes Chromium send `Origin: null` on the no-JS form POST, which
-# cross_site() refuses (variants.spec.ts fails with it).
-SECURITY = {
-    "x-content-type-options": "nosniff",
-    "referrer-policy": "strict-origin-when-cross-origin",
-    "content-security-policy": "default-src 'self'; img-src 'self' data:; "
-    f"style-src 'self' '{views.NOSCRIPT_HASH}'; style-src-attr 'unsafe-inline'; "
-    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-}
 
 
 class Headers(Protocol):
@@ -65,7 +55,7 @@ class Env(Protocol):
 
 def html(body: str, status: int = 200, extra: dict[str, str] | None = None,
          *, head: bool = False) -> Response:
-    headers = {"content-type": "text/html; charset=utf-8", **NO_STORE, **SECURITY,
+    headers = {"content-type": "text/html; charset=utf-8", **NO_STORE, **views.SECURITY,
                **(extra or {})}
     return Response("" if head else body, status=status, headers=headers)
 
@@ -118,14 +108,18 @@ async def rows_or_none(db: D1Database, timeout: float | None = None
 
 
 async def post_link(request: Request, db: D1Database, origin: str, cookie: str | None,
-                    is_htmx: bool) -> Response:
+                    is_htmx: bool, wallet: WalletClient | None) -> Response:
     start = time.monotonic()
     fields = parse_qs(await request.text(), keep_blank_values=True)
     raw_url = fields.get("url", [""])[0]
     raw_alias = fields.get("alias", [""])[0]
     try:
         url = links.normalize_url(raw_url, own_origin=origin)
-        link = await links.create(db, url, links.parse_alias(raw_alias))
+        alias = links.parse_alias(raw_alias)
+        if alias and wallet:  # paid mode: an alias is held for checkout, never free
+            return await checkout.start(request, db, wallet, alias, url,
+                                        fields.get("requester", [""])[0], is_htmx)
+        link = await links.create(db, url, alias)
     except Rejected as error:
         refusal = error
     except Exception:
@@ -137,10 +131,11 @@ async def post_link(request: Request, db: D1Database, origin: str, cookie: str |
             return redirect(f"/?created={link['code']}", 303)
         # The row is committed: a failed list read must not report a failure.
         rows = await rows_or_none(db, SAVE_BUDGET - (time.monotonic() - start))
-        fragment = views.created_fragment(origin, rows, link)
+        fragment = views.created_fragment(origin, rows, link, checkout.price(wallet))
         return html(fragment, 201)
 
-    form = views.form(origin, raw_url, raw_alias, refusal)
+    form = views.form(origin, raw_url, raw_alias, refusal,
+                      price=checkout.price(wallet))
     if is_htmx:
         # The form failed, not the list: swap it in place, without a transition.
         # A failed save marks no field, so the live region says what happened.
@@ -151,7 +146,8 @@ async def post_link(request: Request, db: D1Database, origin: str, cookie: str |
     return html(views.home(origin, rows, cookie, form_html=form), refusal.status)
 
 
-async def route(request: Request, db: D1Database) -> Response:
+async def route(request: Request, db: D1Database,
+                wallet: WalletClient | None = None) -> Response:
     method = request.method.upper()
     parts = urlsplit(request.url)
     origin = f"{parts.scheme}://{parts.netloc}"
@@ -165,7 +161,7 @@ async def route(request: Request, db: D1Database) -> Response:
     if key == "/":
         created = parse_qs(parts.query).get("created", [None])[0]
         rows = await rows_or_none(db)
-        page = views.home(origin, rows, cookie, created)
+        page = views.home(origin, rows, cookie, created, price=checkout.price(wallet))
         return html(page, 200 if rows is not None else 503, head=method == "HEAD")
     if key == "/links" and method == "GET":
         if not is_htmx:
@@ -174,7 +170,9 @@ async def route(request: Request, db: D1Database) -> Response:
     if key == "/links":
         if cross_site(request, origin):
             return plain("Cross-site request refused\n", 403)
-        return await post_link(request, db, origin, cookie, is_htmx)
+        return await post_link(request, db, origin, cookie, is_htmx, wallet)
+    if wallet and parts.path.startswith(checkout.PREFIX):
+        return await checkout.route(request, db, wallet, cross_site)
     if code:
         # Only a GET counts; HEAD looks the code up without changing it.
         url = await links.destination(db, code, count=method == "GET")
@@ -188,10 +186,11 @@ class Default(WorkerEntrypoint):
 
     async def fetch(self, request: Request) -> Response:
         try:
-            return await route(request, self.env.DB)
+            return await route(request, self.env.DB, checkout.wallet(self.env))
         except Exception:
             log_failure(f"{request.method.upper()} {urlsplit(request.url).path}")
             # A D1 error answers 503: the traceback goes to the log, never to the
-            # visitor, and a failed count is never a 302.
+            # visitor, and a failed count is never a 302. Checkout headers
+            # (no-store and more): it may answer a checkout URL.
             return plain("Tuck could not reach its database. Try again.\n", 503,
-                         {"cache-control": "no-store"})
+                         checkout.HEADERS)

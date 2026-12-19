@@ -34,8 +34,16 @@ class Response:
         self.body, self.status, self.headers = body, status, dict(headers or {})
 
 
-sys.modules["js"] = types.SimpleNamespace(URL=FakeURL)
-sys.modules["workers"] = types.SimpleNamespace(Response=Response, WorkerEntrypoint=object)
+async def no_fetch(*_args, **_kwargs):
+    raise AssertionError("a unit test reached the wallet; inject a fake instead")
+
+
+# AbortSignal and fetch are imported by wallet_client (paid mode); unit tests
+# inject a fake wallet, so they are never called.
+sys.modules["js"] = types.SimpleNamespace(URL=FakeURL, AbortSignal=object)
+sys.modules["workers"] = types.SimpleNamespace(
+    Response=Response, WorkerEntrypoint=object, fetch=no_fetch
+)
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 

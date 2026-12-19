@@ -23,7 +23,8 @@ function stringLiterals(text) {
 
 test("clicks is changed only by the one UPDATE … RETURNING statement", () => {
   const sql = pythonSources().flatMap((s) => stringLiterals(s.text));
-  const writer = "UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url";
+  // Phase 2 (PLAN.md §4 Data) adds the status filter; it is still one statement.
+  const writer = "UPDATE links SET clicks = clicks + 1 WHERE code = ? AND status = 'active' RETURNING url";
   assert.equal(sql.filter((s) => s.includes(writer)).length, 1, "the redirect statement appears exactly once");
   const writes = sql.filter((s) => /\b(UPDATE|INSERT|REPLACE|UPSERT)\b/i.test(s) && /\bclicks\b/i.test(s));
   assert.deepEqual(writes, [writer], "no other statement writes clicks");

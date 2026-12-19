@@ -13,11 +13,24 @@ import re
 from links import CODE_RE, RESERVED, LinkRow, Rejected
 from markup import Markup, h, join
 
-# Without JS, Copy cannot copy. The CSP in entry.py allows this by hash.
+# Without JS, Copy cannot copy. The CSP below allows this by hash.
 NOSCRIPT = Markup(".copy{display:none}")
 NOSCRIPT_HASH = "sha256-" + base64.b64encode(
     hashlib.sha256(NOSCRIPT.encode()).digest()
 ).decode()
+# Headers for every page rendered here, checkout's included; they live beside
+# the markup they describe. Scripts come only from Tuck. The one inline <style>
+# (hiding Copy without JS) is allowed by its hash. Style attributes carry only
+# per-row view-transition-name values, and the one data: image is the mark's
+# CSS mask. no-referrer makes Chromium send `Origin: null` on the no-JS form
+# POST, which cross_site() refuses (variants.spec.ts fails with it).
+SECURITY = {
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "content-security-policy": "default-src 'self'; img-src 'self' data:; "
+    f"style-src 'self' '{NOSCRIPT_HASH}'; style-src-attr 'unsafe-inline'; "
+    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+}
 
 PAGE = """<!doctype html>
 <html lang="en"{theme}>
@@ -89,7 +102,7 @@ Check your connection and try again.">{message}</p>
 autocapitalize="none" autocorrect="off" spellcheck="false"
 value="{alias}"{alias_invalid}>
 </label>
-<p class="field-hint">3–32 letters, digits or hyphens; starts and ends with \
+{price}<p class="field-hint">3–32 letters, digits or hyphens; starts and ends with \
 a letter or digit. Saved in lowercase.</p>
 </details>
 </form>
@@ -166,6 +179,11 @@ Check the address, or make a new one.</p>
 </main>
 """)
 
+# Paid mode only (PLAN.md §9): said before the submit that leads to checkout.
+PRICE = """<p class="field-hint">A custom alias costs {price} sat, paid with a Cashu \
+token on the next page. Random links stay free.</p>
+"""
+
 # autofocus moves focus to the field at fault, which reads out its description.
 INVALID = Markup(' aria-invalid="true" aria-describedby="form-error" autofocus')
 JUST_CREATED = (
@@ -184,8 +202,8 @@ def page(main: Markup, cookie: str | None) -> Markup:
     return h(PAGE, theme=theme, pressed=pressed, main=main, noscript=NOSCRIPT)
 
 
-def form(origin: str, url: str = "", alias: str = "",
-         error: Rejected | None = None, *, oob: bool = False) -> Markup:
+def form(origin: str, url: str = "", alias: str = "", error: Rejected | None = None,
+         *, oob: bool = False, price: int | None = None) -> Markup:
     field = error.field if error else None
     return h(
         FORM,
@@ -201,6 +219,7 @@ def form(origin: str, url: str = "", alias: str = "",
         host=origin.partition("://")[2],
         alias=alias,
         alias_invalid=INVALID if field == "alias" else "",
+        price=h(PRICE, price=price) if price else "",
         message=join([ERROR_ICON, str(error)]) if error else "",
     )
 
@@ -235,21 +254,22 @@ def links_section(origin: str, links: list[LinkRow], created: str | None = None,
 
 
 def home(origin: str, links: list[LinkRow] | None, cookie: str | None,
-         created: str | None = None, form_html: Markup | None = None) -> Markup:
+         created: str | None = None, form_html: Markup | None = None,
+         price: int | None = None) -> Markup:
     # None means the list could not be read: the page still has #links, which
     # the form targets, in its unavailable state.
     main = h(
         '<main class="workspace">\n<h1 class="lede">Tuck a long link into a short '
         'one.</h1>\n{form}{links}</main>\n<div id="announce" '
         'class="visually-hidden" role="status" aria-live="polite"></div>\n',
-        form=form_html or form(origin),
+        form=form_html or form(origin, price=price),
         links=links_section(origin, links or [], created, unavailable=links is None),
     )
     return page(main, cookie)
 
 
 def created_fragment(origin: str, links: list[LinkRow] | None,
-                     link: LinkRow) -> Markup:
+                     link: LinkRow, price: int | None = None) -> Markup:
     # htmx swaps the list; the fresh form and the announcement ride along out of
     # band.
     # The link is saved even when the list read after it failed (None), so the
@@ -257,7 +277,7 @@ def created_fragment(origin: str, links: list[LinkRow] | None,
     return join([
         links_section(origin, links or [link], link["code"],
                       unavailable=links is None, focus="copy"),
-        form(origin, oob=True),
+        form(origin, oob=True, price=price),
         announce("Short link created"),
     ])
 

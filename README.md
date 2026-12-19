@@ -21,6 +21,19 @@ uv run pywrangler d1 migrations apply DB --local --persist-to ./state
 uv run pywrangler dev --persist-to ./state --port 8787
 ```
 
+### Paid mode (Phase 2, Testnut only)
+
+```sh
+npm run dev:paid                  # wallet service + Tuck with PAID_MODE=on
+scripts/paid-dev --bot            # also a local nostr-rs-relay and the Nostr bot
+nix develop -c npm run test:paid-live   # opt-in live E2E against Testnut
+nix develop -c npm run test:nostr       # bot on a local relay; pays a DM checkout on Testnut
+nix develop -c cargo test               # Rust workspace, offline
+nix develop -c cargo test -- --ignored  # opt-in: the wallet tests that call Testnut
+```
+
+`scripts/paid-dev` keeps state in `TUCK_PAID_STATE` (default `state/paid`, git-ignored). It creates the test mnemonic there once, with mode 0600, and generates fresh bearer secrets on every run. Secrets reach the processes through the environment or a 0600 env file. They are never printed and never passed as arguments. Ports are `TUCK_PORT` (8787), `TUCK_WALLET_PORT` (8790) and `TUCK_RELAY_PORT` (7777). Ctrl-C stops every process group.
+
 ## Test it
 
 ```sh

@@ -12,12 +12,13 @@ declare const htmx: {
 };
 type HxDetail = { elt: HTMLElement; successful?: boolean; xhr: XMLHttpRequest; shouldSwap: boolean; isError: boolean };
 
-// 422 (invalid), 409 (taken or reserved) and 503 (no free code, try again)
-// carry the re-rendered form, so they must swap. They are marked non-errors
+// 422 (invalid), 409 (taken or reserved), 429 (paid mode: an open checkout or
+// the rate limit) and 503 (no free code, try again) carry the re-rendered
+// form, so they must swap. They are marked non-errors
 // because htmx logs error responses to the console, and the E2E suite fails on
 // any console error. They go first because htmx uses the first matching rule.
 htmx.config.responseHandling = [
-  ...["422", "409", "503"].map((code) => ({ code, swap: true, error: false })),
+  ...["422", "409", "429", "503"].map((code) => ({ code, swap: true, error: false })),
   ...htmx.config.responseHandling,
 ];
 // htmx has no timeout by default, so a hung request would leave "Shortening…"
@@ -53,9 +54,10 @@ const announce = (text: string, failed = false) => {
 // So the old form stays pending, its button disabled (setting it first means
 // htmx leaves it alone), until it is replaced. Only a response that swaps
 // nothing (network failure, timeout, abort, an error status) restores it here.
+// The checkout's Pay form works the same way; a poll has no such button.
 let idleLabel = "";
 const setPending = (form: HTMLElement, busy: boolean) => {
-  const button = form.querySelector<HTMLButtonElement>("button[type=submit]");
+  const button = form.querySelector<HTMLButtonElement>("button[type=submit][data-pending-label]");
   if (!button || (!busy && form.dataset.state !== "pending")) return;
   if (busy) idleLabel = button.textContent ?? "";
   button.textContent = (busy ? button.dataset.pendingLabel : idleLabel) ?? "";
@@ -67,30 +69,35 @@ const setPending = (form: HTMLElement, busy: boolean) => {
 let generation = 0, outstanding = 0;
 on("htmx:beforeRequest", (d) => { generation++; setPending(d.elt, true); });
 on("htmx:afterRequest", (d) => d.successful || setPending(d.elt, false));
-// A 503 carrying the re-rendered form says so with HX-Retarget. Any other 503
-// (the outer handler's plain text) must not replace the list.
+// A 503 that carries markup to swap names its target with HX-Retarget: the
+// re-rendered form, or the checkout's unavailable page. Any other 503 (the
+// outer handler's plain text) must not replace the list or the checkout.
 on("htmx:beforeSwap", (d) => {
-  if (d.xhr.status === 503 && d.xhr.getResponseHeader("HX-Retarget") !== "#create-form") {
+  if (d.xhr.status === 503 && !d.xhr.getResponseHeader("HX-Retarget")) {
     d.shouldSwap = false;
     d.isError = true;
   }
 });
 // No form markup came back: show the form's own message and give the control
 // back. The input is untouched, so the user can resend it. responseError
-// fires before afterRequest, so the control is restored here.
-const showError = (d: HxDetail, text: string) => {
-  const err = $("#form-error", d.elt);
+// fires before afterRequest, so the control is restored here. Without a
+// text, the element's own network message is shown.
+const showError = (d: HxDetail, text?: string) => {
+  const err = $("[data-network-error]", d.elt);
   if (!err) return;
+  text ??= err.dataset.networkError ?? "";
   setPending(d.elt, false);
   err.innerHTML = icon("M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5", 1.5);
   err.append(text);
   announce(text);
   d.elt.dataset.state = "error";
 };
-for (const type of ["htmx:sendError", "htmx:timeout"]) {
-  on(type, (d) => showError(d, $("#form-error", d.elt)?.dataset.networkError ?? ""));
-}
-on("htmx:responseError", (d) => showError(d, "Tuck could not save that link. Try again."));
+for (const type of ["htmx:sendError", "htmx:timeout"]) on(type, (d) => showError(d));
+// A payment may have gone through before the error, so the Pay form sends the
+// visitor to the page that knows.
+on("htmx:responseError", (d) => showError(d, d.elt.id === "pay-form"
+  ? "Tuck could not take the payment. Reload this page to see whether it went through."
+  : "Tuck could not save that link. Try again."));
 
 // Without a secure context (a phone on a LAN address) the clipboard API
 // is missing or throws, so select the visible URL for a manual copy instead.
@@ -105,8 +112,10 @@ document.addEventListener("click", async (e) => {
     setTimeout(() => { delete button.dataset.state; button.textContent = "Copy"; }, 1600);
   } catch {
     const text = $("[data-short-url]", button.closest(".link, .unavailable") ?? document);
-    if (text) getSelection()?.selectAllChildren(text);
-    announce("Link selected. Copy it with your device's copy command.");
+    // The change token sits in a textarea, which has its own selection.
+    if (text instanceof HTMLTextAreaElement) text.select();
+    else if (text) getSelection()?.selectAllChildren(text);
+    announce(`${text instanceof HTMLTextAreaElement ? "Token" : "Link"} selected. Copy it with your device's copy command.`);
   }
 });
 
