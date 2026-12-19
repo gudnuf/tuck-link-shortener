@@ -224,7 +224,14 @@ if (qr && qrLink) {
   });
   // A keyboard press has already focused the link, so the dialog returns
   // focus there with a ring. After a pointer click it gets focus without one.
-  qr.addEventListener("close", () => { if (pointer) qrLink.focus({ focusVisible: false }); });
+  // Some engines (WebKit on Linux) ring it anyway; data-quiet-focus hides
+  // that ring until focus moves on.
+  qr.addEventListener("close", () => {
+    if (!pointer) return;
+    qrLink.setAttribute("data-quiet-focus", "");
+    qrLink.addEventListener("blur", () => qrLink.removeAttribute("data-quiet-focus"), { once: true });
+    qrLink.focus({ focusVisible: false });
+  });
   qr.addEventListener("click", (e) => {
     const box = qr.getBoundingClientRect();
     const inside = e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;

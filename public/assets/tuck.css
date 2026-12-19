@@ -521,11 +521,13 @@ html:not([data-can-copy-image]) #copy-image {
   gap: 0.5rem;
   order: 1;
   min-height: 2lh;
-  padding-inline: var(--inset);
+  margin-top: -0.25rem;
+  /* Under the full-width Shorten, so the message can use the width. */
+  padding-inline: 0.5rem;
   color: var(--red);
   font-size: var(--text-sm);
   font-weight: 600;
-  line-height: 1.25rem;
+  line-height: 1.125rem;
 }
 
 .form-error:empty {
@@ -539,7 +541,7 @@ html:not([data-can-copy-image]) #copy-image {
 
 /* ---------------------------------------------------------------- list */
 .links {
-  margin-top: 0.25rem;
+  margin-top: 0;
 }
 
 .links-title,
@@ -837,6 +839,11 @@ html:not([data-can-copy-image]) #copy-image {
   cursor: zoom-in;
 }
 
+/* Focus returned after a pointer click (see app.ts). */
+.qr-link[data-quiet-focus]:focus-visible {
+  outline: none;
+}
+
 /* The code brings its own white ground, so it scans in the dark theme too. */
 .qr-code {
   display: block;
@@ -1088,6 +1095,8 @@ html:not([data-can-copy-image]) #copy-image {
   .form-error {
     grid-area: 2 / 1 / 3 / 3;
     min-height: 1lh;
+    margin-top: 0;
+    padding-inline: var(--inset);
   }
 
   .links {
