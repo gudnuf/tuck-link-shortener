@@ -225,3 +225,22 @@ test.describe("clipboard fallback", () => {
     });
   }
 });
+
+test("htmx runs neither eval nor script tags from a response", async ({ page }, info) => {
+  await page.goto("/");
+  expect(await page.evaluate(() => {
+    const config = (window as unknown as { htmx: { config: { allowEval: boolean; allowScriptTags: boolean } } }).htmx.config;
+    return [config.allowEval, config.allowScriptTags];
+  })).toEqual([false, false]);
+  // A fragment that smuggled in a script: htmx must not re-create it (the CSP
+  // would block it and log an error, which fails the console guard).
+  await page.route("**/links", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const res = await route.fetch();
+    const body = (await res.text()).replace("</section>", "<script>window.ran = 1</script></section>");
+    await route.fulfill({ response: res, body });
+  });
+  await create(page, uniqueUrl(info));
+  await frames(page);
+  expect(await page.evaluate(() => (window as unknown as { ran?: number }).ran)).toBeUndefined();
+});

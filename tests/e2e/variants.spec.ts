@@ -6,9 +6,15 @@ test.describe("JS disabled", () => {
 
   test("POST redirects to /?created= with the row marked and Open focused; Refresh lands on /", async ({ page }, info) => {
     const destination = uniqueUrl(info);
-    await page.goto("/");
+    const home = await page.goto("/");
+    // The form posts under the page's own headers: a Referrer-Policy of
+    // no-referrer would send Origin: null here, which Tuck refuses with 403.
+    expect(home!.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    expect(home!.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+    const posted = page.waitForResponse((r) => r.url().endsWith("/links") && r.request().method() === "POST");
     await field(page).fill(destination);
     await shorten(page).click();
+    expect((await posted).status()).toBe(303);
     await expect(page).toHaveURL(/\/\?created=[a-km-np-z2-9]{6}$/);
     const row = rowFor(page, destination);
     await expect(row).toHaveAttribute("data-state", "just-created");

@@ -143,6 +143,18 @@ describe("htmx create", () => {
     assert.deepEqual(autofocused(page.body), ["a.button open"]);
   });
 
+  test("the list keeps explicit table roles, since CSS overrides its display", async () => {
+    await c.create("https://example.com/roles");
+    const body = (await c.request("/")).body;
+    assert.match(body, /<table class="links-table" role="table">/);
+    assert.equal((body.match(/<thead role="rowgroup">|<tbody role="rowgroup">/g) ?? []).length, 2);
+    assert.equal((body.match(/<th scope="col" role="columnheader"/g) ?? []).length, 4);
+    for (const row of parseRows(body)) {
+      assert.match(row.html, /^<tr id="link-\d+" class="link" role="row"/);
+      assert.equal((row.html.match(/<td class="[^"]*" role="cell">/g) ?? []).length, 4);
+    }
+  });
+
   test("each row's Copy and Open name their short link", async () => {
     const code = await c.create("https://example.com/named");
     const row = (await c.rows()).find((r) => r.short === `${tuck.origin}/${code}`);
