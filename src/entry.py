@@ -62,7 +62,8 @@ async def create(request: Any, db: Any, origin: str, cookie: str | None,
         url = links.normalize_url(raw_url, own_origin=origin)
         alias = links.parse_alias(raw_alias)
         if alias and wallet:  # paid mode: an alias is held for checkout, never free
-            return await checkout.start(request, db, alias, url, is_htmx)
+            return await checkout.start(request, db, wallet, alias, url,
+                                        fields.get("requester", [""])[0], is_htmx)
         code = await links.create(db, url, alias)
     except Rejected as error:
         refusal = error

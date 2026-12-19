@@ -5,6 +5,7 @@
 //   cashuAcrash (settles, then drops the connection),
 //   cashuApending (pending until settleLater(orderId) or failLater(orderId)),
 //   cashuAgarbage (200 with an off-contract body).
+// GET /v1/orders/<id>/change answers cashuBchange_<id> for settled change.
 // Like the real wallet, a settled order is stored under its order_id and a
 // repeated settle returns the stored result without settling again.
 import { createServer } from "node:http";
@@ -73,6 +74,17 @@ export async function startFakeWallet(secret) {
       if (body.token === "cashuAcrash") return res.destroy();
       if (body.token === "cashuAgarbage") return send(res, 200, { status: "paid", order_id: body.order_id });
       return send(res, 200, result);
+    }
+    // Like the real claim: the same change token on every call.
+    const claim = req.method === "GET" && req.url.match(/^\/v1\/orders\/(ord_[0-9a-z]{26})\/change$/);
+    if (claim) {
+      const stored = results.get(claim[1]);
+      if (stored?.status !== "settled") return send(res, 404, { code: "unknown_order", message: "No such order." });
+      const some = stored.change_sat > 0;
+      return send(res, 200, {
+        order_id: claim[1], state: some ? "available" : "none", change_sat: stored.change_sat,
+        token: some ? `cashuBchange_${claim[1]}` : null, expires_at: some ? 1_800_604_800 : null,
+      });
     }
     const match = req.method === "GET" && req.url.match(/^\/v1\/orders\/(ord_[0-9a-z]{26})$/);
     if (match) {

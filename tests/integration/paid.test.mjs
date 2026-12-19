@@ -10,6 +10,7 @@ import { startFakeWallet } from "../support/fake-wallet.mjs";
 import { ROOT, removeState, startTuck } from "../support/tuck.mjs";
 
 const SECRET = "test-only-bearer";
+const BOT_SECRET = "test-only-bot-bearer";
 const DEST = "https://example.com/paid?x=1";
 
 let tuck;
@@ -19,7 +20,9 @@ let requesters = 0;
 
 before(async () => {
   wallet = await startFakeWallet(SECRET);
-  tuck = await startTuck({ vars: { PAID_MODE: "on", WALLET_URL: wallet.url, WALLET_SECRET: SECRET } });
+  tuck = await startTuck({ vars: {
+    PAID_MODE: "on", WALLET_URL: wallet.url, WALLET_SECRET: SECRET, BOT_SECRET,
+  } });
   c = client(tuck.origin);
 }, { timeout: 240_000 });
 
@@ -165,6 +168,36 @@ describe("payment cases", () => {
     const path = await reserve("pay-over");
     const res = await payExpect(path, "cashuAover", "active");
     assert.match(res.body, /Your change of 5 sat is held for you\./);
+    assert.ok(res.body.includes(`href="${path}/change"`), "claim link");
+  });
+
+  test("change claim: the same token on every visit, with checkout headers", async () => {
+    const path = await reserve("pay-change");
+    await payExpect(path, "cashuAover", "active");
+    const orderId = lastOrderId();
+    const first = await c.request(`${path}/change`);
+    const second = await c.request(`${path}/change`);
+    assert.equal(first.status, 200);
+    assertCheckoutHeaders(first);
+    const token = (res) => res.body.match(/<textarea[^>]*>(cashu[AB][^<]*)<\/textarea>/)?.[1];
+    assert.equal(token(first), `cashuBchange_${orderId}`);
+    assert.equal(token(second), token(first));
+    assert.match(first.body, /5 sat/);
+    const claims = wallet.requests.filter((r) => r.path === `/v1/orders/${orderId}/change`);
+    assert.equal(claims.length, 2);
+    assert.equal(claims[0].auth, `Bearer ${SECRET}`);
+  });
+
+  test("change claim: none for an exact payment, 404 before payment or with a bad capability", async () => {
+    const path = await reserve("pay-nochange");
+    assert.equal((await c.request(`${path}/change`)).status, 404);
+    await payExpect(path, "cashuAexact", "active");
+    const res = await c.request(`${path}/change`);
+    assert.equal(res.status, 200);
+    assert.doesNotMatch(res.body, /<textarea/);
+    assert.match(res.body, /no change/);
+    assert.equal((await c.request(`/checkout/${"A".repeat(43)}/change`)).status, 404);
+    assert.equal((await c.request(`${path}/change/x`)).status, 404);
   });
 
   test("underpaid: reserved, not spent, and a retry can pay", async () => {
@@ -288,4 +321,28 @@ describe("D1 batch atomicity", () => {
     assert.equal((await c.request("/batch-fail")).status, 302);
     assert.equal(wallet.settlements.get(lastOrderId()), 1);
   }, { timeout: 60_000 });
+});
+
+describe("bot requester", () => {
+  const npub = (n) => `npub:${String(n).repeat(64).slice(0, 64)}`;
+  const asBot = (alias, who, auth = `Bearer ${BOT_SECRET}`) =>
+    c.post({ url: DEST, alias, requester: who }, { "cf-connecting-ip": requester(), authorization: auth });
+
+  test("with the bot secret, the npub is the requester: one open order each", async () => {
+    const first = await asBot("bot-one", npub("a"));
+    assert.equal(first.status, 303);
+    assert.match(first.headers.get("location"), /^\/checkout\/[A-Za-z0-9_-]{43}$/);
+    // A different client address, the same npub: still one open order.
+    assert.equal((await asBot("bot-two", npub("a"))).status, 429);
+    assert.equal((await asBot("bot-three", npub("b"))).status, 303);
+  });
+
+  test("without the bot secret, or with a malformed npub, the field is ignored", async () => {
+    for (const auth of ["", "Bearer wrong", `Bearer ${BOT_SECRET}x`]) {
+      assert.equal((await asBot(`bot-noauth-${auth.length}`, npub("c"), auth)).status, 303, auth);
+    }
+    // Ignored, so each request was keyed by its own client address.
+    assert.equal((await asBot("bot-badnpub-1", "npub:xyz")).status, 303);
+    assert.equal((await asBot("bot-badnpub-2", "npub:xyz")).status, 303);
+  });
 });
