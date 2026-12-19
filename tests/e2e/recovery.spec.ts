@@ -55,6 +55,24 @@ test.describe("unexpected responses", () => {
       await expect(page.locator("#links")).toHaveAttribute("data-state", "list");
     });
   }
+
+  test("a proxy's HTML 503 does not replace the form", async ({ page }, info) => {
+    await page.goto("/");
+    const destination = uniqueUrl(info);
+    await page.route("**/links", (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({ status: 503, contentType: "text/html; charset=utf-8",
+            body: "<html><body><h1>503 Service Temporarily Unavailable</h1></body></html>" })
+        : route.fallback(),
+    );
+    await field(page).fill(destination);
+    await shorten(page).click();
+    await expect(formError(page)).toHaveText(SAVE_ERROR);
+    await expect(page.getByText("503 Service Temporarily Unavailable")).toHaveCount(0);
+    await expect(page.locator("#create-form")).toHaveCount(1);
+    await expect(field(page)).toHaveValue(destination);
+    await expect(shorten(page)).toBeEnabled();
+  });
 });
 
 test.describe("list updates", () => {

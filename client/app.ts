@@ -99,10 +99,10 @@ addEventListener("pageshow", (e) => {
   if (created) (form as HTMLFormElement).reset();
   created = false;
 });
-// A 503 carrying the re-rendered form is HTML. Any other 503 (the outer
-// handler's plain text) must not replace the form.
+// Only Tuck's own form fragment may replace the form. Any other 422, 409 or
+// 503 (the outer handler's plain text, a proxy's HTML page) is an error.
 on("htmx:beforeSwap", (d) => {
-  if (d.xhr.status === 503 && !d.xhr.getResponseHeader("Content-Type")?.startsWith("text/html")) {
+  if ([422, 409, 503].includes(d.xhr.status) && !d.xhr.responseText.startsWith('<form id="create-form"')) {
     d.shouldSwap = false;
     d.isError = true;
   }
