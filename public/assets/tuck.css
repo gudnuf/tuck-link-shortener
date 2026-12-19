@@ -1,97 +1,65 @@
-/* Tuck: "Folded paper" (PLAN.md §3).
-   Warm paper, near-black ink and one vermilion accent that marks where the
-   action happens. Neutrals carry a faint tint of the accent hue, so the page
-   uses only one hue. Dashed lines are fold lines, as in paper craft. */
+/* Tuck: "Shorthand".
+   A steno pad's palette: eye-ease green paper, blue-black ink, ballpoint
+   cobalt for the one live action, and the margin rule's red for errors and
+   the hook in the mark. Dark is the carbon copy. Pills and hairlines, no boxes. */
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
 
-  /* Type: a system grotesque for UI, mono only for codes and URLs. Scale 1.2. */
-  --font-ui: "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text",
-    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-code: "SF Mono", ui-monospace, "JetBrains Mono", "Cascadia Mono", Menlo, Consolas,
-    "Liberation Mono", monospace;
-  --step--1: 0.875rem;
-  --step-0: 1rem;
-  --step-1: 1.2rem;
-  --step-2: 1.44rem;
-  --step-3: 1.728rem;
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-code: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
-  /* Color. Contrast on --paper: ink 15.4:1, ink-muted 5.2:1, accent-ink 5.9:1,
-     accent 3.3:1 (focus ring and fills only), on-accent on accent 4.6:1. */
-  --paper: #f5f1e8;
-  --paper-raised: #fffdf8;
-  --ink: #1c1a17;
-  --ink-muted: #6b645b;
-  --rule: #d6d0c4;
-  --accent: #e8501a;
-  --accent-ink: #a8350a;
-  --accent-wash: #f4e7dc;
-  --on-accent: #1c1a17;
+  /* Each token is light-dark(light, dark), so components never branch on
+     theme. Contrast on --paper, light then dark: ink 13.9 and 15.0, ink-muted
+     6.3 and 8.3, accent 6.1 and 8.8, red 5.6 and 9.0; on-accent on accent 7.1
+     and 8.8. The lowest pair is accent on --accent-wash, 5.4. */
+  --paper: light-dark(#e7f0e3, #111528);
+  --paper-raised: light-dark(#fbfdf9, #1b2140);
+  --ink: light-dark(#14203a, #e4eddf);
+  --ink-muted: light-dark(#4a5763, #a6b1bf);
+  --rule: light-dark(#14203a24, #e4eddf26);
+  --tint: light-dark(#14203a12, #e4eddf17);
+  --accent: light-dark(#2346d8, #9db2ff);
+  --on-accent: light-dark(#fff, #111528);
+  --accent-wash: light-dark(#d5e0ee, #1f2a55);
+  --red: light-dark(#b3261e, #ff9d94);
+  --shadow: 0 1px 2px #0b12301f, 0 12px 28px -16px #0b123059;
 
-  /* Space: one ratio (~1.5). */
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1.125rem;
-  --space-5: 1.75rem;
-  --space-6: 2.5rem;
-
-  /* Radius: nearly square, like a cut sheet. */
-  --radius-s: 3px;
-  --radius-m: 5px;
-
-  /* Focus: accent ring on an offset, 3:1+ against paper and the created-row wash. */
+  --pad: 1rem;
+  --inset: 1.125rem;
+  --radius: 1.25rem;
   --focus-ring: 3px solid var(--accent);
-
-  /* Motion */
   --dur-fast: 140ms;
   --dur-base: 220ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-
-  /* Theme toggle icon: shows the theme it switches to (moon in light). */
-  --theme-icon-r: 8px;
-  --theme-icon-rays: none;
-  --theme-icon-mask: radial-gradient(circle at 70% 30%, transparent 0 28%, #000 29%);
 }
 
-/* Dark "Folded paper": charcoal sheet, warm light ink, the accent brightened.
-   Only colors and the toggle icon change, so components never branch on theme.
-   Contrast on --paper #1c1a17: ink 14.4:1, ink-muted 6.7:1 (6.1:1 on raised),
-   accent 6.1:1 (focus ring), accent-ink 8.3:1, on-accent on accent 6.1:1.
-   The block is repeated because the media query cannot share a selector with
-   the class: .theme-dark is an explicit choice, the query covers "no choice". */
-:root.theme-dark {
-  color-scheme: dark;
-  --paper: #1c1a17;
-  --paper-raised: #25221e;
-  --ink: #efe9de;
-  --ink-muted: #a89f92;
-  --rule: #3b3732;
-  --accent: #ff6b2c;
-  --accent-ink: #ff9a6b;
-  --accent-wash: #2e221b;
-  --on-accent: #1c1a17;
-  --theme-icon-r: 4.5px;
-  --theme-icon-rays: repeating-conic-gradient(from -6deg, currentColor 0 12deg, transparent 12deg 45deg);
-  --theme-icon-mask: radial-gradient(circle closest-side, #000 0 45%, transparent 46% 64%, #000 65% 100%, transparent 100%);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not(.theme-light) {
-    color-scheme: dark;
-    --paper: #1c1a17;
-    --paper-raised: #25221e;
-    --ink: #efe9de;
-    --ink-muted: #a89f92;
-    --rule: #3b3732;
-    --accent: #ff6b2c;
-    --accent-ink: #ff9a6b;
-    --accent-wash: #2e221b;
-    --on-accent: #1c1a17;
-    --theme-icon-r: 4.5px;
-    --theme-icon-rays: repeating-conic-gradient(from -6deg, currentColor 0 12deg, transparent 12deg 45deg);
-    --theme-icon-mask: radial-gradient(circle closest-side, #000 0 45%, transparent 46% 64%, #000 65% 100%, transparent 100%);
+/* Browsers without light-dark() (before 2024) get the light theme only. */
+@supports not (color: light-dark(#000, #fff)) {
+  :root {
+    --paper: #e7f0e3;
+    --paper-raised: #fbfdf9;
+    --ink: #14203a;
+    --ink-muted: #4a5763;
+    --rule: #14203a24;
+    --tint: #14203a12;
+    --accent: #2346d8;
+    --on-accent: #fff;
+    --accent-wash: #d5e0ee;
+    --red: #b3261e;
   }
+
+  .theme-toggle {
+    display: none;
+  }
+}
+
+/* An explicit choice from the toggle; no class follows the system. */
+.theme-light {
+  color-scheme: light;
+}
+
+.theme-dark {
+  color-scheme: dark;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -119,34 +87,28 @@ html {
 }
 
 body {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100dvh;
   margin: 0;
-  min-height: 100vh;
   background: var(--paper);
   color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: var(--step-0);
-  line-height: 1.5;
+  font: 1rem/1.5 var(--font-ui);
   -webkit-font-smoothing: antialiased;
   caret-color: var(--accent);
-  /* A theme switch fades colors only; nothing moves. Inherited text follows. */
-  transition:
-    background-color var(--dur-base) var(--ease-out),
-    color var(--dur-base) var(--ease-out);
+  /* A theme switch fades colors only; nothing moves. */
+  transition: background-color var(--dur-base), color var(--dur-base);
 }
 
 ::selection {
-  background: var(--accent-wash);
-  color: var(--ink);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 h1,
 h2,
 p {
   margin: 0;
-}
-
-code {
-  font-family: var(--font-code);
 }
 
 a {
@@ -160,16 +122,14 @@ a {
 }
 
 .visually-hidden,
-.alias .field-label {
+.links-table thead {
   position: absolute !important;
   width: 1px;
   height: 1px;
   margin: -1px;
-  padding: 0;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-  border: 0;
 }
 
 .icon {
@@ -178,68 +138,41 @@ a {
   height: 1em;
 }
 
-/* ---------------------------------------------------------------- header */
+/* ---------------------------------------------------------------- shell */
 .site-header,
 .workspace,
-.not-found {
+.not-found,
+.site-footer {
   width: 100%;
-  max-width: 60rem;
+  max-width: calc(42rem + 2 * var(--pad));
   margin-inline: auto;
-  padding-inline: 1rem;
+  padding-inline: var(--pad);
+}
+
+.site-header,
+.site-tools,
+.brand,
+.links-head {
+  display: flex;
+  align-items: center;
+}
+
+.site-header,
+.links-head {
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .site-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding-block: var(--space-4) var(--space-3);
-}
-
-.theme-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  margin-inline-end: calc(-1 * var(--space-2));
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-s);
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
-}
-
-.theme-toggle:hover {
-  border-color: var(--ink-muted);
-}
-
-/* One circle drawn two ways from theme tokens: a masked crescent, or a small
-   disc inside a ring of conic rays. */
-.theme-icon {
-  width: 1.25rem;
-  height: 1.25rem;
-  fill: currentColor;
-  background: var(--theme-icon-rays);
-  mask: var(--theme-icon-mask);
-}
-
-.theme-icon circle {
-  r: var(--theme-icon-r);
+  padding-block: 0.5rem;
 }
 
 .brand {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  /* As tall as the theme toggle, so unhiding it never changes the header. */
+  gap: 0.5rem;
   min-height: 2.75rem;
-  padding: var(--space-1);
-  margin-inline-start: calc(-1 * var(--space-1));
-  border-radius: var(--radius-s);
-  font-size: var(--step-1);
-  font-weight: 650;
+  border-radius: 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 700;
   letter-spacing: -0.02em;
   text-decoration: none;
 }
@@ -247,128 +180,239 @@ a {
 .mark {
   width: 2.5em;
   height: 1.25em;
-  color: var(--ink);
 }
 
-/* ---------------------------------------------------------------- form */
+.site-tools {
+  gap: 0.25rem;
+  margin-inline-end: -0.625rem;
+}
+
+.site-footer {
+  padding-block: 1.5rem;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+
+.source-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  border-radius: 0.5rem;
+}
+
+/* ---------------------------------------------------------------- buttons
+   One pill. Cobalt marks the single live action: Shorten, then the new
+   row's Copy. Every button is at least 44px tall for touch. */
+.button,
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 99rem;
+  background: var(--tint);
+  color: var(--ink);
+  font: 600 0.9375rem/1 var(--font-ui);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-fast), scale var(--dur-fast) var(--ease-out);
+}
+
+.button:hover,
+.theme-toggle:hover {
+  background: var(--rule);
+}
+
+.button:active {
+  scale: 0.97;
+}
+
+.open,
+.about-toggle,
+.theme-toggle,
+#refresh {
+  background: none;
+}
+
+.open {
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+.about-toggle,
+#refresh {
+  color: var(--ink-muted);
+}
+
+.theme-toggle {
+  width: 2.75rem;
+  padding: 0;
+}
+
+/* A half-filled disc that turns over when dark is on. */
+.theme-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  transition: rotate var(--dur-base) var(--ease-out);
+}
+
+.theme-icon path {
+  fill: currentColor;
+}
+
+.theme-toggle[aria-pressed="true"] .theme-icon {
+  rotate: 180deg;
+}
+
+.button-primary,
+.link[data-state="just-created"] .copy {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.button-primary:hover,
+.link[data-state="just-created"] .copy:hover {
+  background: color-mix(in srgb, var(--accent) 86%, var(--ink));
+}
+
+/* ---------------------------------------------------------------- create */
 .workspace {
-  padding-block: var(--space-3) var(--space-6);
+  padding-block: 1.25rem 2rem;
+}
+
+.lede,
+.not-found-title {
+  font-size: clamp(1.75rem, 1.3rem + 2.4vw, 2.75rem);
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  text-wrap: balance;
 }
 
 .create {
   display: grid;
-  gap: var(--space-3);
+  gap: 0.25rem;
+  margin-top: 1.25rem;
+}
+
+/* One rounded line holds the label, the input and the action, so the field
+   and Shorten read as a single control at 360px. */
+.composer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.375rem 0.375rem 0.375rem var(--inset);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow);
+}
+
+/* The line shows the ring for its input; Shorten keeps its own. */
+.composer:has(input:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.composer:has([aria-invalid="true"]) {
+  box-shadow: 0 0 0 2px var(--red), var(--shadow);
 }
 
 .field {
-  display: grid;
-  gap: var(--space-2);
+  flex: 1;
+  position: relative;
   min-width: 0;
 }
 
+/* The label sits over the top of a 44px input, so a tap anywhere on the
+   line lands in the field. */
 .field-label {
-  font-size: var(--step--1);
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  color: var(--ink-muted);
+  font-size: 0.75rem;
   font-weight: 600;
+  line-height: 1.3;
 }
 
 #url,
 #alias {
+  flex: 1;
   width: 100%;
   min-width: 0;
+  height: 2.75rem;
   margin: 0;
-  border-radius: var(--radius-s);
-  background: var(--paper-raised);
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
   color: var(--ink);
-  font-family: var(--font-code);
-  /* 16px keeps iOS from zooming the page on focus. */
-  font-size: max(16px, var(--step-0));
+  /* 16px or more keeps iOS from zooming the page on focus. */
+  font: 1.0625rem/1.75rem var(--font-ui);
 }
 
 #url {
-  height: 3.25rem;
-  padding-inline: var(--space-3);
-  border: 1px solid var(--ink-muted);
-  box-shadow: 0 1px 0 var(--rule);
+  padding-top: 1rem;
 }
 
 #url::placeholder {
   color: var(--ink-muted);
 }
 
-#url:hover,
-#url:focus-visible,
-.field-row:hover {
-  border-color: var(--ink);
+.create .button-primary {
+  /* Fits "Shortening…" too, so the pending label never resizes the input. */
+  min-width: 7.5rem;
 }
 
-/* The alias input and its origin prefix read as one control. */
-.field-row {
-  display: flex;
-  align-items: stretch;
-  min-width: 0;
-  border: 1px solid var(--ink-muted);
-  border-radius: var(--radius-s);
-  background: var(--paper-raised);
+/* Pending: the pill keeps its place and reads "Shortening…" (set by app.ts). */
+#create-form[data-state="pending"] .button-primary {
+  background: var(--accent-wash);
+  color: var(--accent);
+  cursor: progress;
+  scale: 1;
 }
 
-.field-row:focus-within {
-  outline: var(--focus-ring);
-  outline-offset: 2px;
-  border-color: var(--ink);
-}
-
-.field-prefix {
-  display: flex;
-  align-items: center;
-  max-width: 60%;
-  padding-inline: var(--space-3) var(--space-1);
-  overflow: hidden;
+#create-form[data-state="pending"] #url {
   color: var(--ink-muted);
-  font-family: var(--font-code);
-  font-size: var(--step--1);
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
-#alias {
-  flex: 1;
-  height: 2.75rem;
-  padding-inline: 0 var(--space-3);
-  border: 0;
-  background: transparent;
+.form-error {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.5rem var(--inset) 0;
+  color: var(--red);
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
-/* The row's ring stands in for the input's own. */
-#alias:focus-visible {
-  outline: none;
+.form-error:empty {
+  display: none;
 }
 
-#url[aria-invalid="true"],
-.field-row:has([aria-invalid="true"]) {
-  border-color: var(--accent-ink);
+/* A resend makes the last error stale; hidden, not removed, so nothing jumps. */
+#create-form[data-state="pending"] .form-error {
+  visibility: hidden;
 }
 
-.field-hint {
-  color: var(--ink-muted);
-  font-size: var(--step--1);
-}
-
-/* Alias disclosure: a quiet toggle beside the primary action. */
-.alias {
-  min-width: 0;
-}
-
+/* Alias: a quiet disclosure under the line. */
 .alias-toggle {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 0.5rem;
   min-height: 2.75rem;
-  padding-inline: var(--space-1);
-  margin-inline-start: calc(-1 * var(--space-1));
-  border-radius: var(--radius-s);
+  padding-inline: var(--inset) 0.75rem;
+  border-radius: 99rem;
   color: var(--ink-muted);
-  font-size: var(--step--1);
-  font-weight: 550;
+  font-size: 0.875rem;
+  font-weight: 600;
   cursor: pointer;
   list-style: none;
   user-select: none;
@@ -383,15 +427,14 @@ a {
   content: "";
   width: 0.45em;
   height: 0.45em;
-  margin-inline: 0.15em 0.1em;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(-45deg);
-  transition: transform var(--dur-fast) var(--ease-out);
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  rotate: -45deg;
+  transition: rotate var(--dur-fast) var(--ease-out);
 }
 
 .alias[open] > .alias-toggle::before {
-  transform: rotate(45deg);
+  rotate: 45deg;
 }
 
 .alias-toggle:hover,
@@ -399,226 +442,178 @@ a {
   color: var(--ink);
 }
 
-.alias[open] > .field {
-  padding-block: var(--space-1) var(--space-2);
-  animation: unfold var(--dur-base) var(--ease-out);
+/* The label is the whole line, so a click on the prefix lands in #alias. */
+.alias-field {
+  gap: 0;
+  padding-block: 0.25rem;
+  padding-inline-end: var(--inset);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--ink-muted);
+  cursor: text;
 }
 
-@keyframes unfold {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
+.alias[open] > .alias-field {
+  animation: settle var(--dur-base) var(--ease-out);
 }
 
-/* ---------------------------------------------------------------- buttons */
-.button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  min-height: 2.5rem;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--ink-muted);
-  border-radius: var(--radius-s);
-  background: var(--paper-raised);
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--step--1);
-  font-weight: 600;
-  line-height: 1;
-  text-decoration: none;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color var(--dur-fast) var(--ease-out),
-    border-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
-}
-
-.button:hover {
-  border-color: var(--ink);
-  background: var(--paper);
-}
-
-.button:active {
-  transform: translateY(1px);
-}
-
-.button-primary {
-  min-height: 3.25rem;
-  padding-inline: var(--space-5);
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: var(--step-0);
-  letter-spacing: -0.005em;
-}
-
-.button-primary:hover {
-  border-color: var(--accent-ink);
-  background: var(--accent-ink);
-  color: var(--paper);
-}
-
-.create .button-primary {
-  width: 100%;
-}
-
-/* Pending: the button keeps its place and reads "Shortening…" (set by app.ts). */
-.button:disabled,
-#create-form[data-state="pending"] .button-primary {
-  cursor: progress;
-  transform: none;
-}
-
-#create-form[data-state="pending"] .button-primary {
-  border-color: var(--accent);
-  background: var(--accent-wash);
-  color: var(--accent-ink);
-}
-
-#create-form[data-state="pending"] #url {
-  color: var(--ink-muted);
-}
-
-/* ---------------------------------------------------------------- errors */
-.form-error {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  color: var(--accent-ink);
-  font-size: var(--step--1);
-  font-weight: 600;
-}
-
-.form-error .icon {
-  margin-top: 0.2em;
-}
-
-.form-error:empty {
-  display: none;
-}
-
-/* A resend makes the last error stale; hidden, not removed, so nothing jumps. */
-#create-form[data-state="pending"] .form-error {
-  visibility: hidden;
-}
-
-/* ---------------------------------------------------------------- list */
-.links {
-  margin-top: var(--space-6);
-}
-
-/* Heading and Refresh share a row; the row is always as tall as the button. */
-.links-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-3);
-}
-
-.links-title {
-  font-size: var(--step-1);
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-
-/* Empty: a dashed fold line around the space the first link will fill. */
-.empty {
-  padding: var(--space-5) var(--space-4);
-  border: 1px dashed var(--ink-muted);
-  border-radius: var(--radius-m);
-  color: var(--ink-muted);
-  text-align: center;
-  text-wrap: balance;
-}
-
-.links-table {
-  width: 100%;
-  border-collapse: collapse;
-  border-top: 1px solid var(--ink);
-}
-
-.links-table th {
-  padding: var(--space-2);
-  color: var(--ink-muted);
-  font-size: var(--step--1);
-  font-weight: 550;
-  text-align: start;
-  border-bottom: 1px solid var(--rule);
-}
-
-.links-table td {
-  padding: var(--space-3) var(--space-2);
-  vertical-align: middle;
-}
-
-.link {
-  border-bottom: 1px solid var(--rule);
-}
-
-.link[data-state="just-created"] {
-  background: var(--accent-wash);
-}
-
-.link-short code {
-  font-size: var(--step--1);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.badge {
-  display: inline-block;
-  margin-inline-start: var(--space-1);
-  padding: 0.1em 0.45em;
-  border: 1px solid currentColor;
-  border-radius: var(--radius-s);
-  color: var(--accent-ink);
-  font-size: 0.75rem;
-  font-weight: 650;
-  line-height: 1.4;
-  white-space: nowrap;
-  vertical-align: 0.1em;
-}
-
-/* The destination is escaped text, never a link: one ellipsized line, full
-   value in the title tooltip. */
-.link-url {
-  display: block;
+.field-prefix {
+  flex: 0 1 auto;
+  /* A long host is cut short so at least 6.5rem stays for typing. */
+  max-width: calc(100% - 6.5rem);
   overflow: hidden;
   color: var(--ink-muted);
-  font-family: var(--font-code);
-  font-size: var(--step--1);
+  font-size: 1.0625rem;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.links-table .col-count,
+.field-hint {
+  padding: 0.5rem var(--inset) 0;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+
+/* ---------------------------------------------------------------- list */
+.links {
+  margin-top: 1.75rem;
+}
+
+.links-title,
+.about-title {
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+#refresh {
+  margin-inline-end: -1rem;
+}
+
+.empty {
+  padding-block: 1.25rem;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-muted);
+}
+
+/* The table keeps its markup; each row is a small grid at every width, so
+   the column headings stay for screen readers only. */
+.links-table,
+.links-table tbody {
+  display: block;
+}
+
+/* Rows reach 0.75rem past the column so the new row's wash has room, while
+   the hairline (a background) and the text stay on the column's edges. */
+.links-table {
+  margin: 0.25rem -0.75rem 0;
+}
+
+.link {
+  display: grid;
+  grid-template: "short short" "dest dest" "act count" / minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.125rem 0.75rem;
+  padding: 0.875rem 0.75rem;
+  background: linear-gradient(var(--rule) 0 0) top / calc(100% - 1.5rem) 1px no-repeat;
+}
+
+.link[data-state="just-created"],
+.link[data-state="just-created"] + .link {
+  background: none;
+}
+
+.link[data-state="just-created"] {
+  border-radius: var(--radius);
+  background-color: var(--accent-wash);
+}
+
+.link td {
+  min-width: 0;
+  padding: 0;
+}
+
+.link-short {
+  grid-area: short;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.link-short code {
+  font: 650 1rem/1.4 var(--font-code);
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  padding: 0.2em 0.6em;
+  border-radius: 99rem;
+  background: var(--paper-raised);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* The destination hangs under its short link on the mark's own stroke, used
+   as a mask so it takes the text color. It is escaped text, never a link: one ellipsized line,
+   full value in the title tooltip. */
+.link-dest {
+  grid-area: dest;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+
+.link-dest::before {
+  content: "";
+  flex: none;
+  width: 1.25rem;
+  height: 0.625rem;
+  background: currentColor;
+  mask: url("mark.svg") center / contain no-repeat;
+}
+
+.link-url {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .link-count {
-  text-align: end;
+  grid-area: count;
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+}
+
+/* The column heading is hidden, so the count names itself. */
+.link-count::before {
+  content: "Clicks";
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
 }
 
 [data-count] {
   display: inline-block;
-  font-size: var(--step-0);
-  font-weight: 600;
+  font-size: 1.125rem;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
 .link-actions {
-  text-align: end;
-  white-space: nowrap;
-}
-
-.link-actions .button + .button {
-  margin-inline-start: var(--space-2);
+  grid-area: act;
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
 }
 
 .copy {
-  /* Fits "Copied" too, so the swap never shifts Open. */
-  min-width: 6.25rem;
+  /* Fits "Copied" and its check, so the swap never moves Open. */
+  min-width: 7rem;
 }
 
 /* The hand-off moves focus here by script, which browsers often leave
@@ -628,36 +623,57 @@ a {
   outline-offset: 2px;
 }
 
-.copy[data-state="copied"] {
-  border-color: var(--accent-ink);
-  color: var(--accent-ink);
+/* ---------------------------------------------------------------- about
+   A native popover: Esc, a click outside and Close all dismiss it with no
+   script. A sheet from the bottom edge on a phone, a card under its button on
+   wider screens. */
+.about {
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 1.5rem 1.25rem 1.25rem;
+  border: 0;
+  border-radius: 1.5rem 1.5rem 0 0;
+  background: var(--paper-raised);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow);
+  opacity: 0;
+  translate: 0 1rem;
+  transition: var(--dur-base) var(--ease-out) allow-discrete;
+  transition-property: opacity, translate, overlay, display;
+}
+
+.about:popover-open {
+  display: grid;
+  gap: 0.75rem;
+  opacity: 1;
+  translate: 0 0;
+}
+
+@starting-style {
+  .about:popover-open {
+    opacity: 0;
+    translate: 0 1rem;
+  }
+}
+
+.about::backdrop {
+  background: #0b123066;
+}
+
+.about-close {
+  justify-self: start;
+  margin-top: 0.25rem;
 }
 
 /* ---------------------------------------------------------------- 404 */
 .not-found {
-  padding-block: var(--space-6);
   display: grid;
+  align-content: start;
   justify-items: start;
-  gap: var(--space-4);
-}
-
-/* The mark's strip, unfolded: nothing was tucked into it. */
-.not-found::before {
-  content: "";
-  width: 7rem;
-  height: 3px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, var(--ink) 0 70%, var(--accent) 70% 100%);
-  margin-bottom: var(--space-2);
-}
-
-.not-found-title {
-  max-width: 20ch;
-  font-size: var(--step-3);
-  font-weight: 650;
-  letter-spacing: -0.025em;
-  line-height: 1.15;
-  text-wrap: balance;
+  gap: 1rem;
+  padding-block: 2.5rem;
 }
 
 .not-found-text {
@@ -665,150 +681,59 @@ a {
   color: var(--ink-muted);
 }
 
-.home-link {
-  margin-top: var(--space-2);
-}
-
-/* Phone: each row becomes a stacked block; codes and actions stay on top. */
-@media (max-width: 47.99rem) {
-  .links-table,
-  .links-table tbody {
-    display: block;
+/* ---------------------------------------------------------------- wide */
+@media (min-width: 40rem) {
+  :root {
+    --pad: 1.5rem;
+    --inset: 1.375rem;
   }
 
-  .links-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+  .workspace {
+    padding-block: 7vh 3rem;
   }
 
-  .link {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "short count"
-      "dest  dest"
-      "act   act";
-    column-gap: var(--space-3);
-    row-gap: var(--space-1);
-    padding: var(--space-3) var(--space-2);
-  }
-
-  .links-table td {
-    display: block;
-    padding: 0;
-    min-width: 0;
-  }
-
-  .link-short {
-    grid-area: short;
-  }
-
-  .link-dest {
-    grid-area: dest;
-  }
-
-  .links-table .link-count {
-    grid-area: count;
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-2);
-  }
-
-  /* The column header is hidden here, so the count names itself. */
-  .link-count::before {
-    content: "Clicks";
-    color: var(--ink-muted);
-    font-size: var(--step--1);
-  }
-
-  .link-actions {
-    grid-area: act;
-    display: flex;
-    gap: var(--space-2);
-    margin-top: var(--space-2);
-  }
-
-  .link-actions .button {
-    flex: 1 1 0;
-    min-height: 2.75rem;
-  }
-
-  .link-actions .button + .button {
-    margin-inline-start: 0;
-  }
-}
-
-@media (min-width: 48rem) {
-  .site-header,
-  .workspace,
   .not-found {
-    padding-inline: var(--space-6);
-  }
-
-  .site-header {
-    padding-block: var(--space-5) var(--space-4);
-  }
-
-  /* Field on its own row; alias toggle and Shorten share the next, in DOM order. */
-  .create {
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: var(--space-4);
-    align-items: start;
-  }
-
-  .create > .field,
-  .create > .form-error {
-    grid-column: 1 / -1;
-  }
-
-  /* Same height as Shorten, so the toggle's label centres on the button's. */
-  .alias-toggle {
-    min-height: 3.25rem;
+    padding-block: 16vh 3rem;
   }
 
   .create .button-primary {
-    width: auto;
-    min-width: 10rem;
+    min-width: 8.5rem;
+    min-height: 3rem;
+    font-size: 1rem;
   }
 
-  .alias[open] > .field {
-    max-width: 34rem;
+  .alias-field {
+    max-width: 30rem;
   }
 
-  .links-table {
-    table-layout: fixed;
+  /* Short link over its destination, then the count, then the actions. */
+  .link {
+    grid-template: "short count act" "dest count act" / minmax(0, 1fr) 4.5rem auto;
+    column-gap: 1.25rem;
   }
 
-  .links-table th:nth-child(1) {
-    width: 34%;
+  .link-count {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    gap: 0;
+    line-height: 1.2;
   }
 
-  .links-table th:nth-child(3) {
-    width: 5rem;
+  .link-actions {
+    margin-top: 0;
   }
 
-  .links-table th:nth-child(4) {
-    width: 12.5rem;
+  .about {
+    inset: 4.75rem max(var(--pad), calc(50vw - 21rem)) auto auto;
+    width: 22rem;
+    border-radius: var(--radius);
+    translate: 0 -0.5rem;
   }
 
-  .links-table td:first-child,
-  .links-table th:first-child {
-    padding-inline-start: var(--space-3);
-  }
-
-  .links-table td:last-child {
-    padding-inline-end: var(--space-3);
-  }
-
-  .not-found {
-    padding-block: 18vh var(--space-6);
-  }
-
-  .not-found-title {
-    font-size: calc(var(--step-3) * 1.2);
+  @starting-style {
+    .about:popover-open {
+      translate: 0 -0.5rem;
+    }
   }
 }
 
@@ -816,7 +741,7 @@ a {
    Signature: after a create, htmx swaps #links inside a view transition. Each
    row carries view-transition-name: link-<id>, so existing rows slide down to
    their new places while the new row (no old snapshot, hence :only-child)
-   unfolds into the top. The rest of the page swaps instantly and stays still. */
+   tucks into the top. The rest of the page swaps instantly and stays still. */
 ::view-transition-group(root),
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -840,16 +765,16 @@ a {
 @keyframes tuck-in {
   from {
     opacity: 0;
-    clip-path: inset(0 0 100% 0);
+    clip-path: inset(0 0 100% 0 round 1.25rem);
     transform: translateY(-0.5rem);
   }
 }
 
 /* Entrance, on a full page load only: header and main are never swapped by
-   htmx, so this cannot replay. Navigations get no view transition (redirects
-   and failures never animate, PLAN.md §3); each new page just plays this. The fold of the mark draws in through --fold,
-   which inherits into the <use> shadow tree where page selectors cannot reach.
-   Opacity and transform only; the last frame ends by 280ms. */
+   htmx, so this cannot replay. Navigations get no view transition (they broke
+   no-JS form posts); each new page just plays this. The hook of the mark
+   draws in through --fold, which inherits into the <use> shadow tree where
+   page selectors cannot reach. Opacity and transform only; done by 280ms. */
 @property --fold {
   syntax: "<number>";
   inherits: true;
@@ -859,12 +784,14 @@ a {
 @media (prefers-reduced-motion: no-preference) {
   .site-header,
   .workspace,
-  .not-found {
+  .not-found,
+  .site-footer {
     animation: settle var(--dur-base) var(--ease-out) backwards;
   }
 
   .workspace,
-  .not-found {
+  .not-found,
+  .site-footer {
     animation-delay: 60ms;
   }
 
@@ -890,7 +817,7 @@ a {
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*),
-  .alias[open] > .field {
+  .alias[open] > .alias-field {
     animation: none !important;
   }
 }

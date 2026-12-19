@@ -222,6 +222,73 @@ describe("aliases", () => {
   });
 });
 
+describe("theme cookie", () => {
+  const withCookie = (path, cookie) => c.request(path, { headers: { cookie } });
+  // The class attribute of <html>, or null when it has none.
+  const htmlClass = (body) => body.match(/<html\b[^>]*>/)[0].match(/\sclass="([^"]*)"/)?.[1] ?? null;
+
+  test("theme=dark and theme=light set the class on <html> before any script", async () => {
+    assert.equal(htmlClass((await withCookie("/", "theme=dark")).body), "theme-dark");
+    assert.equal(htmlClass((await withCookie("/", "theme=light")).body), "theme-light");
+    assert.equal(htmlClass((await withCookie("/", "a=1; theme=dark; b=2")).body), "theme-dark");
+  });
+
+  test("the toggle is rendered hidden with aria-pressed matching the cookie", async () => {
+    const toggle = (body) => body.match(/<button\b[^>]*id="theme-toggle"[^>]*>/)[0];
+    const dark = toggle((await withCookie("/", "theme=dark")).body);
+    assert.match(dark, /\shidden[\s>]/);
+    assert.match(dark, /aria-pressed="true"/);
+    assert.match(dark, /aria-label="Dark theme"/);
+    assert.match(toggle((await c.request("/")).body), /aria-pressed="false"/);
+  });
+
+  test("no cookie, or an unknown or hostile value, gives no class and echoes nothing", async () => {
+    assert.equal(htmlClass((await c.request("/")).body), null);
+    for (const cookie of ["theme=darkness", "theme=", "xtheme=dark", "theme=<script>alert(9)</script>"]) {
+      const res = await withCookie("/", cookie);
+      assert.equal(res.status, 200, cookie);
+      assert.equal(htmlClass(res.body), null, cookie);
+      assert.ok(!res.body.includes("alert(9)"), cookie);
+      assert.ok(!res.body.includes("darkness"), cookie);
+    }
+  });
+
+  test("the 404 page honours the cookie", async () => {
+    const res = await withCookie("/no-such-code", "theme=dark");
+    assert.equal(res.status, 404);
+    assert.equal(htmlClass(res.body), "theme-dark");
+  });
+});
+
+describe("database failure", () => {
+  // A real D1 error: the links table is renamed away, then restored.
+  test("create and redirect answer 503 (never 500), and recover", async () => {
+    const code = await c.create(DEST);
+    tuck.sql("ALTER TABLE links RENAME TO links_off");
+    try {
+      const plain = await c.post({ url: "https://example.com/while-down" });
+      assert.equal(plain.status, 503);
+      assert.match(plain.body, /value="https:\/\/example\.com\/while-down"/);
+      assert.match(plain.body, /try again/i);
+
+      const hx = await c.post({ url: "https://example.com/while-down" }, { "hx-request": "true" });
+      assert.equal(hx.status, 503);
+      assert.equal(hx.headers.get("hx-retarget"), "#create-form");
+      assert.equal(hx.headers.get("hx-reswap"), "outerHTML");
+      assert.match(hx.body, /id="create-form"/);
+
+      const redirect = await c.request(`/${code}`);
+      assert.equal(redirect.status, 503);
+      assert.equal(redirect.headers.get("location"), null);
+    } finally {
+      tuck.sql("ALTER TABLE links_off RENAME TO links");
+    }
+    assert.equal((await c.request(`/${code}`)).status, 302);
+    assert.equal((await c.row(code)).count, 1);
+    assert.equal(await c.create("https://example.com/after-recovery").then(() => "ok"), "ok");
+  });
+});
+
 describe("escaping and guardrails", () => {
   test("a hostile destination renders escaped, never as an href", async () => {
     const evil = 'https://a.com/?q="><script>x</script>';
