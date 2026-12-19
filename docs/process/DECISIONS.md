@@ -145,3 +145,4 @@ Format: time · decision · why · who decided · alternatives rejected.
 - 23:29 · merge design pass 440cf12 into phase-1/polish · checks green; full E2E 269/272, 2 known WebKit skips, 1 chromium-360 failure in preview.spec:63 that passes 5/5 alone (load flake, sent to the design lane to harden) · lead
 - 23:29 · drop the by-hand steps from README (fb49507) · human asked; bootstrap already runs them · human
 - 23:29 · PR #4 review: merge to dev after blockers; Workers port feasible with caveats, spike the wasm32 build first · Claude, Fable, Neon agree; Codex refused by its cyber filter · lead
+- 23:32 · notes lane parked at 56ac5f7 (0004_notes, own save-error copy) · next base is origin/dev after PR #5 and #4 · lead
