@@ -48,10 +48,18 @@ The human stepped away and asked for Phase 1 to be finished for their review and
 
 - **Evidence hygiene, 22:12** (`dbfd6d3`). The decision log's hand-written times had drifted up to an hour ahead of their commits; 76 labels were corrected from git blame, and log times now come from the clock. The global link list stays (the must-have lists every link); the README gives its privacy cost and the next step (`ee2ccab`).
 
+## Polish and two tracks (22:24 to 23:21)
+
+- PR #2 merged into main as a merge commit (16869e0); polish continues on `phase-1/polish` toward one PR to main.
+- Merged into polish: WebKit E2E projects, `npm run test:mutations` (17 planted bugs, in CI), two small simplify passes (RESERVED is `links` and `assets`; `is_alias` dropped), `nix run` on Linux with a non-blocking `nix.yml` check, the Determinate installer line, the AI-generated name noted in AI_NOTES.
+- A test audit found no slop; trims to the run matrix and four merged pairs are approved for after the design merge. A cold-reader audit found every must-have met and named the paperwork gaps.
+- The design lane was stopped mid-run; its commits were pushed (d86e13e) and a fresh lane continues: polish merge, then Share, QR and long-host handling.
+- Two tracks from here: `main` is the submission only; `dev` holds notes, Nostr and Cashu and auto-deploys to an isolated tuck-dev Worker. Migrations on dev only append. The human merges every PR.
+
 ## Open
 
-- Design pass to merge, then a second simplification pass and `npm run test:mutations` in CI.
-- WebKit (desktop Safari and an iPhone-sized project) added to the E2E suite and CI; Safari product bugs are fixed after the design merge.
-- Then README results at the final SHA, CI green, the deck, the preview redeploy and Gate 2 (PR #2 ready, demo script, app on :8787).
-- Phase 2: forward-merge the latest Phase 1, the typing pass, the four-reviewer cycle and Gate 3 evidence. Custodial change is accepted (human); the 10-sat price stays net of the mint fee unless the human says otherwise.
-- Settled by the human at 23:1x: the preview stays open for the interview and comes down after; this file stays in the repo.
+- Submission: design merge, test trims, docs cleanup, the Tuck-voice docs PR, a final cross-model review, then close-out (README results at the final SHA, CI, preview redeploy, deck, app on :8787) and the PR to main for the human.
+- Human-only: final working time, the demo video, AI session evidence, the WebKit toast on a real iPhone.
+- dev: the human reviews PR #5 (deploy automation); a four-reviewer review of PR #4; notes (migration 0004) opens its PR after #4 lands; main merges into dev after the submission, where Phase 2 drops `is_alias`.
+- Phase 2 services: a spike on running the wallet service and Nostr bot on Cloudflare Workers instead of a separate host.
+- Open with the human: encrypting note bodies with a password-derived key; whether the 10-sat price is net or gross of the mint fee.
