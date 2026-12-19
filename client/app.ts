@@ -80,19 +80,19 @@ on("htmx:beforeSwap", (d) => {
 });
 // No form markup came back: show the form's own message and give the control
 // back. The input is untouched, so the user can resend it. responseError
-// fires before afterRequest, so the control is restored here.
-const showError = (d: HxDetail, text: string) => {
+// fires before afterRequest, so the control is restored here. Without a
+// text, the element's own network message is shown.
+const showError = (d: HxDetail, text?: string) => {
   const err = $("[data-network-error]", d.elt);
   if (!err) return;
+  text ??= err.dataset.networkError ?? "";
   setPending(d.elt, false);
   err.innerHTML = icon("M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5", 1.5);
   err.append(text);
   announce(text);
   d.elt.dataset.state = "error";
 };
-for (const type of ["htmx:sendError", "htmx:timeout"]) {
-  on(type, (d) => showError(d, $("[data-network-error]", d.elt)?.dataset.networkError ?? ""));
-}
+for (const type of ["htmx:sendError", "htmx:timeout"]) on(type, (d) => showError(d));
 // A payment may have gone through before the error, so the Pay form sends the
 // visitor to the page that knows.
 on("htmx:responseError", (d) => showError(d, d.elt.id === "pay-form"
