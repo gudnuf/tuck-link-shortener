@@ -1,6 +1,7 @@
 <!doctype html>
 <!--
   Tuck UI contract (frozen in Lane 0, PLAN.md §4 "Frozen UI contract").
+  The redesign kept every id, data- name and data-state value; classes changed.
 
   Lane B renders exactly these ids, classes and data- attributes. Lane C styles
   and scripts only names that appear in this file. Lane D's check:contract fails
@@ -33,6 +34,15 @@
     autofocus                    on the just-created row's Copy button only
                                  (htmx focuses it after the swap; the browser
                                  does on the no-JS ?created= page)
+    #about                       the About card: a native popover in .site-tools,
+                                 opened by .about-toggle (popovertarget) and
+                                 closed by Esc, a click outside or .about-close.
+                                 No script. It follows its button in the DOM so
+                                 Tab reaches it next. Shown in the first
+                                 snapshot only, like #theme-toggle.
+    label.alias-field            wraps the origin prefix and #alias, so a click
+                                 on the prefix focuses the input with no script.
+    .site-footer .source-link    the repository link, on every page.
     .links-head #refresh         heading row of #links and its Refresh button,
                                  inside a GET form to / so it reloads without
                                  JS. client/app.ts intercepts it and updates
@@ -63,7 +73,7 @@
 <link rel="stylesheet" href="../../public/assets/tuck.css">
 <style>
   .contract-state { border-top: 4px dashed #999; margin-top: 3rem; }
-  .contract-label { font: 12px/1.4 ui-monospace, monospace; color: #777; }
+  .contract-label { font: 12px/1.4 ui-monospace, monospace; color: #555; }
 </style>
 </head>
 <body>
@@ -75,43 +85,55 @@
 <p class="contract-label">state: empty (GET / with no links)</p>
 <header class="site-header">
   <a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false"><use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
-  <button id="theme-toggle" class="theme-toggle" type="button" hidden aria-pressed="false" aria-label="Dark theme"><svg class="theme-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"></circle></svg></button>
+  <div class="site-tools">
+    <button class="button about-toggle" type="button" popovertarget="about">About</button>
+    <div id="about" class="about" popover>
+      <h2 class="about-title">About Tuck</h2>
+      <p>Tuck turns long URLs into short links and counts every click.</p>
+      <p>It was built for a fullstack interview challenge as a Python Cloudflare Worker with D1 and htmx, by a human directing a team of AI agents.</p>
+      <p>The <a href="https://github.com/gudnuf/tuck-link-shortener">source and AI notes</a> are on GitHub.</p>
+      <button class="button about-close" type="button" popovertarget="about" popovertargetaction="hide">Close</button>
+    </div>
+    <button id="theme-toggle" class="theme-toggle" type="button" hidden aria-pressed="false" aria-label="Dark theme"><svg class="theme-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"></circle><path d="M12 4a8 8 0 0 1 0 16z"></path></svg></button>
+  </div>
 </header>
 <main class="workspace">
+  <h1 class="lede">Tuck a long link into a short one.</h1>
   <form id="create-form" class="create" action="/links" method="post"
         hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true"
         hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
-    <div class="field">
-      <label class="field-label" for="url">Long URL</label>
-      <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
-             autocapitalize="none" autocorrect="off" spellcheck="false"
-             placeholder="https://" value="">
+    <div class="composer">
+      <div class="field">
+        <label class="field-label" for="url">Long URL</label>
+        <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
+               autocapitalize="none" autocorrect="off" spellcheck="false"
+               placeholder="https://" value="">
+      </div>
+      <button class="button button-primary" type="submit" data-pending-label="Shortening…">Shorten</button>
     </div>
+    <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. Check your connection and try again."></p>
     <details class="alias">
       <summary class="alias-toggle">Custom alias (optional)</summary>
-      <div class="field">
-        <label class="field-label" for="alias">Custom alias (optional)</label>
-        <div class="field-row">
-          <span class="field-prefix">http://localhost:8787/</span>
-          <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
-                 autocapitalize="none" autocorrect="off" spellcheck="false" value="">
-        </div>
-        <p class="field-hint">3–32 lowercase letters, digits or hyphens; starts and ends with a letter or digit.</p>
-      </div>
+      <label class="composer alias-field" for="alias">
+        <span class="visually-hidden">Custom alias (optional)</span>
+        <span class="field-prefix">localhost:8787/</span>
+        <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
+               autocapitalize="none" autocorrect="off" spellcheck="false" value="">
+      </label>
+      <p class="field-hint">3–32 lowercase letters, digits or hyphens; starts and ends with a letter or digit.</p>
     </details>
-    <button class="button button-primary" type="submit" data-pending-label="Shortening…">Shorten</button>
-    <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. Check your connection and try again."></p>
   </form>
 
   <section id="links" class="links" data-state="empty" aria-labelledby="links-title">
     <div class="links-head">
-      <h2 id="links-title" class="links-title">Your links</h2>
+      <h2 id="links-title" class="links-title">Links</h2>
       <form action="/" method="get"><button id="refresh" class="button" type="submit">Refresh</button></form>
     </div>
-    <p class="empty">No links yet. Paste a long URL above to tuck it into a short one.</p>
+    <p class="empty">No links yet. The first one you shorten lands here with its click count.</p>
   </section>
 </main>
 <div id="announce" class="visually-hidden" role="status" aria-live="polite"></div>
+<footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></footer>
 </section>
 
 <!-- ============================================================ list + just-created + copied -->
@@ -119,36 +141,40 @@
 <p class="contract-label">states: list, just-created (row 2, via ?created= or htmx 201), copied (row 2 Copy button)</p>
 <header class="site-header">
   <a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false"><use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
+  <div class="site-tools">
+    <button class="button about-toggle" type="button" popovertarget="about">About</button>
+  </div>
 </header>
 <main class="workspace">
+  <h1 class="lede">Tuck a long link into a short one.</h1>
   <form id="create-form" class="create" action="/links" method="post"
         hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true"
         hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
-    <div class="field">
-      <label class="field-label" for="url">Long URL</label>
-      <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
-             autocapitalize="none" autocorrect="off" spellcheck="false"
-             placeholder="https://" value="">
+    <div class="composer">
+      <div class="field">
+        <label class="field-label" for="url">Long URL</label>
+        <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
+               autocapitalize="none" autocorrect="off" spellcheck="false"
+               placeholder="https://" value="">
+      </div>
+      <button class="button button-primary" type="submit" data-pending-label="Shortening…">Shorten</button>
     </div>
+    <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. Check your connection and try again."></p>
     <details class="alias">
       <summary class="alias-toggle">Custom alias (optional)</summary>
-      <div class="field">
-        <label class="field-label" for="alias">Custom alias (optional)</label>
-        <div class="field-row">
-          <span class="field-prefix">http://localhost:8787/</span>
-          <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
-                 autocapitalize="none" autocorrect="off" spellcheck="false" value="">
-        </div>
-        <p class="field-hint">3–32 lowercase letters, digits or hyphens; starts and ends with a letter or digit.</p>
-      </div>
+      <label class="composer alias-field" for="alias">
+        <span class="visually-hidden">Custom alias (optional)</span>
+        <span class="field-prefix">localhost:8787/</span>
+        <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
+               autocapitalize="none" autocorrect="off" spellcheck="false" value="">
+      </label>
+      <p class="field-hint">3–32 lowercase letters, digits or hyphens; starts and ends with a letter or digit.</p>
     </details>
-    <button class="button button-primary" type="submit" data-pending-label="Shortening…">Shorten</button>
-    <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. Check your connection and try again."></p>
   </form>
 
   <section id="links" class="links" data-state="list" aria-labelledby="links-title">
     <div class="links-head">
-      <h2 id="links-title" class="links-title">Your links</h2>
+      <h2 id="links-title" class="links-title">Links</h2>
       <form action="/" method="get"><button id="refresh" class="button" type="submit">Refresh</button></form>
     </div>
     <table class="links-table">
@@ -193,6 +219,7 @@
   </section>
 </main>
 <div id="announce" class="visually-hidden" role="status" aria-live="polite">Short link created</div>
+<footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></footer>
 </section>
 
 <!-- ============================================================ pending -->
@@ -200,42 +227,47 @@
 <p class="contract-label">state: pending (create in flight; restored on success or failure; no row until the server confirms)</p>
 <header class="site-header">
   <a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false"><use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
+  <div class="site-tools">
+    <button class="button about-toggle" type="button" popovertarget="about">About</button>
+  </div>
 </header>
 <main class="workspace">
+  <h1 class="lede">Tuck a long link into a short one.</h1>
   <form id="create-form" class="create" action="/links" method="post" data-state="pending" aria-busy="true"
         hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true"
         hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
-    <div class="field">
-      <label class="field-label" for="url">Long URL</label>
-      <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
-             autocapitalize="none" autocorrect="off" spellcheck="false"
-             placeholder="https://" value="https://example.com/a/very/long/path?q=1">
+    <div class="composer">
+      <div class="field">
+        <label class="field-label" for="url">Long URL</label>
+        <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
+               autocapitalize="none" autocorrect="off" spellcheck="false"
+               placeholder="https://" value="https://example.com/a/very/long/path?q=1">
+      </div>
+      <button class="button button-primary" type="submit" data-pending-label="Shortening…" disabled>Shortening…</button>
     </div>
+    <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. Check your connection and try again."></p>
     <details class="alias">
       <summary class="alias-toggle">Custom alias (optional)</summary>
-      <div class="field">
-        <label class="field-label" for="alias">Custom alias (optional)</label>
-        <div class="field-row">
-          <span class="field-prefix">http://localhost:8787/</span>
-          <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
-                 autocapitalize="none" autocorrect="off" spellcheck="false" value="">
-        </div>
-        <p class="field-hint">3–32 lowercase letters, digits or hyphens; starts and ends with a letter or digit.</p>
-      </div>
+      <label class="composer alias-field" for="alias">
+        <span class="visually-hidden">Custom alias (optional)</span>
+        <span class="field-prefix">localhost:8787/</span>
+        <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
+               autocapitalize="none" autocorrect="off" spellcheck="false" value="">
+      </label>
+      <p class="field-hint">3–32 lowercase letters, digits or hyphens; starts and ends with a letter or digit.</p>
     </details>
-    <button class="button button-primary" type="submit" data-pending-label="Shortening…" disabled>Shortening…</button>
-    <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. Check your connection and try again."></p>
   </form>
 
   <section id="links" class="links" data-state="empty" aria-labelledby="links-title">
     <div class="links-head">
-      <h2 id="links-title" class="links-title">Your links</h2>
+      <h2 id="links-title" class="links-title">Links</h2>
       <form action="/" method="get"><button id="refresh" class="button" type="submit">Refresh</button></form>
     </div>
-    <p class="empty">No links yet. Paste a long URL above to tuck it into a short one.</p>
+    <p class="empty">No links yet. The first one you shorten lands here with its click count.</p>
   </section>
 </main>
 <div id="announce" class="visually-hidden" role="status" aria-live="polite"></div>
+<footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></footer>
 </section>
 
 <!-- ============================================================ error -->
@@ -243,37 +275,41 @@
 <p class="contract-label">state: error (422 invalid or 409 taken/reserved; input preserved; alias details open when the alias is at fault)</p>
 <header class="site-header">
   <a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false"><use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
+  <div class="site-tools">
+    <button class="button about-toggle" type="button" popovertarget="about">About</button>
+  </div>
 </header>
 <main class="workspace">
+  <h1 class="lede">Tuck a long link into a short one.</h1>
   <form id="create-form" class="create" action="/links" method="post" data-state="error"
         hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true"
         hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
-    <div class="field">
-      <label class="field-label" for="url">Long URL</label>
-      <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
-             autocapitalize="none" autocorrect="off" spellcheck="false"
-             placeholder="https://" value="https://example.com/launch">
+    <div class="composer">
+      <div class="field">
+        <label class="field-label" for="url">Long URL</label>
+        <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
+               autocapitalize="none" autocorrect="off" spellcheck="false"
+               placeholder="https://" value="https://example.com/launch">
+      </div>
+      <button class="button button-primary" type="submit" data-pending-label="Shortening…">Shorten</button>
     </div>
+    <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. Check your connection and try again."><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>That alias is taken. Try another.</p>
     <details class="alias" open>
       <summary class="alias-toggle">Custom alias (optional)</summary>
-      <div class="field">
-        <label class="field-label" for="alias">Custom alias (optional)</label>
-        <div class="field-row">
-          <span class="field-prefix">http://localhost:8787/</span>
-          <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
-                 autocapitalize="none" autocorrect="off" spellcheck="false"
-                 value="demo-day" aria-invalid="true" aria-describedby="form-error">
-        </div>
-        <p class="field-hint">3–32 lowercase letters, digits or hyphens; starts and ends with a letter or digit.</p>
-      </div>
+      <label class="composer alias-field" for="alias">
+        <span class="visually-hidden">Custom alias (optional)</span>
+        <span class="field-prefix">localhost:8787/</span>
+        <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
+               autocapitalize="none" autocorrect="off" spellcheck="false"
+               value="demo-day" aria-invalid="true" aria-describedby="form-error">
+      </label>
+      <p class="field-hint">3–32 lowercase letters, digits or hyphens; starts and ends with a letter or digit.</p>
     </details>
-    <button class="button button-primary" type="submit" data-pending-label="Shortening…">Shorten</button>
-    <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. Check your connection and try again."><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>That alias is taken. Try another.</p>
   </form>
 
   <section id="links" class="links" data-state="list" aria-labelledby="links-title">
     <div class="links-head">
-      <h2 id="links-title" class="links-title">Your links</h2>
+      <h2 id="links-title" class="links-title">Links</h2>
       <form action="/" method="get"><button id="refresh" class="button" type="submit">Refresh</button></form>
     </div>
     <table class="links-table">
@@ -300,6 +336,7 @@
   </section>
 </main>
 <div id="announce" class="visually-hidden" role="status" aria-live="polite"></div>
+<footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></footer>
 </section>
 
 <!-- ============================================================ 404 -->
@@ -307,12 +344,16 @@
 <p class="contract-label">state: 404 (unknown code, nested path or missing asset; never echoes the path)</p>
 <header class="site-header">
   <a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false"><use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
+  <div class="site-tools">
+    <button class="button about-toggle" type="button" popovertarget="about">About</button>
+  </div>
 </header>
 <main class="not-found" data-state="404">
   <h1 class="not-found-title">Nothing is tucked here</h1>
   <p class="not-found-text">This short link does not exist. Check the address, or make a new one.</p>
   <a class="button button-primary home-link" href="/">Make a short link</a>
 </main>
+<footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></footer>
 </section>
 
 </body>

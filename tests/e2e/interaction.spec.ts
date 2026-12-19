@@ -1,6 +1,6 @@
 // PLAN.md §3 visual goals and §8 E2E: layout, keyboard, double submit, pending
 // control, failed request recovery, refresh on return.
-import { create, DEST_ORIGIN, expect, field, formError, rowFor, serverRowsFor, shorten, test, uniqueUrl } from "./fixtures";
+import { aliasDetails, create, DEST_ORIGIN, expect, field, formError, openAlias, rowFor, serverRowsFor, shorten, test, uniqueUrl } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -89,7 +89,7 @@ test("a slow create shows the pending control, then restores it", async ({ page 
 test.describe("failed request", () => {
   // The aborted request is the point of this test: Chromium logs the network
   // failure and htmx logs its sendError and afterRequest events.
-  test.use({ allowedConsoleErrors: /net::ERR_FAILED|htmx:(sendError|afterRequest)/ });
+  test.use({ allowedConsoleErrors: /^(Failed to load resource: net::ERR_FAILED|htmx:(sendError|afterRequest)\b.*)$/ });
 
   test("restores the control, shows an error, adds no row, and a retry succeeds", async ({ page }, info) => {
     const destination = uniqueUrl(info);
@@ -113,10 +113,13 @@ test.describe("failed request", () => {
 });
 
 test("returning to the tab after a click elsewhere shows the new count, keeps focus, no reload", async ({ page, context }, info) => {
-  const destination = `${DEST_ORIGIN}/elsewhere/${info.project.name}-${Date.now()}`;
+  const destination = uniqueUrl(info, DEST_ORIGIN);
   const row = await create(page, destination);
   const short = (await row.locator("[data-short-url]").textContent())!.trim();
   await page.evaluate(() => ((window as unknown as { marker: number }).marker = 9));
+  // htmx focuses the new Copy after the swap settles; let that land first, or
+  // it can take focus back from the field below.
+  await expect(row.getByRole("button", { name: "Copy" })).toBeFocused();
   await field(page).focus();
 
   const other = await context.newPage();
@@ -130,4 +133,17 @@ test("returning to the tab after a click elsewhere shows the new count, keeps fo
   await expect(row.locator("[data-count]")).toHaveText("1");
   await expect(field(page)).toBeFocused();
   expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(9);
+});
+
+test("clicking the server prefix in the alias field focuses the empty alias, caret right after the prefix", async ({ page, baseURL }) => {
+  // Human report: the prefix looked clickable but did nothing.
+  // A native label click focuses the input; with text already typed the
+  // browser puts the caret at the end, which is standard and left alone.
+  const alias = await openAlias(page);
+  await field(page).focus();
+  const host = new URL(baseURL!).host.replaceAll(".", "\\.");
+  const prefix = aliasDetails(page).getByText(new RegExp(`^(https?://)?${host}/$`));
+  await prefix.click();
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe("alias");
+  expect(await alias.evaluate((el) => (el as HTMLInputElement).selectionStart)).toBe(0);
 });

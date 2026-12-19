@@ -1,13 +1,15 @@
 //! Tuck's merchant wallet: token checks and settlement for paid aliases.
 
+use std::collections::HashSet;
 use std::fmt;
 use std::str::FromStr;
 
 use cdk::amount::SplitTarget;
 use cdk::mint_url::MintUrl;
-use cdk::nuts::{CurrencyUnit, KeySetInfo, Token};
+use cdk::nuts::{CurrencyUnit, KeySetInfo, Proofs, State, Token};
 use cdk::wallet::{ReceiveOptions, SendKind, SendOptions, Wallet};
 use cdk::Amount;
+use uuid::Uuid;
 
 /// The only mint Tuck accepts. Test sats, no real funds.
 pub const TESTNUT_URL: &str = "https://testnut.cashu.space";
@@ -86,8 +88,8 @@ pub struct Settlement {
     pub change: Option<ChangeToken>,
 }
 
-/// Input fee the mint charges to swap `token`, from the mint's keyset fees.
-pub async fn receive_fee(wallet: &Wallet, token: &Token) -> Result<u64, cdk::Error> {
+/// Proofs inside `token`, with short keyset ids resolved from the mint.
+pub async fn token_proofs(wallet: &Wallet, token: &Token) -> Result<Proofs, cdk::Error> {
     let infos: Vec<KeySetInfo> = wallet
         .keysets(Default::default())
         .await?
@@ -100,8 +102,45 @@ pub async fn receive_fee(wallet: &Wallet, token: &Token) -> Result<u64, cdk::Err
             final_expiry: k.final_expiry,
         })
         .collect();
-    let proofs = token.proofs(&infos)?;
+    Ok(token.proofs(&infos)?)
+}
+
+/// Input fee the mint charges to swap `token`, from the mint's keyset fees.
+pub async fn receive_fee(wallet: &Wallet, token: &Token) -> Result<u64, cdk::Error> {
+    let proofs = token_proofs(wallet, token).await?;
     Ok(wallet.get_proofs_fee(&proofs).await?.total.to_u64())
+}
+
+/// Keeps change owed to a payer out of the merchant's funds after a restore.
+///
+/// Change outputs come from the merchant's seed, so a NUT-09 restore brings
+/// unclaimed change back as unspent merchant proofs. This asks the mint
+/// (NUT-07) which of `change` the payer has not redeemed yet and reserves
+/// those under `order_id`: reserved proofs are neither counted by
+/// `total_balance` nor selected by a send. Returns the amount held.
+pub async fn hold_owed_change(
+    wallet: &Wallet,
+    order_id: Uuid,
+    change: &Proofs,
+) -> Result<u64, cdk::Error> {
+    let spent: HashSet<_> = wallet
+        .check_proofs_spent(change.clone())
+        .await?
+        .into_iter()
+        .filter(|s| s.state == State::Spent)
+        .map(|s| s.y)
+        .collect();
+    let mut ys = Vec::new();
+    let mut held = 0;
+    for proof in change {
+        let y = proof.y()?;
+        if !spent.contains(&y) {
+            ys.push(y);
+            held += proof.amount.to_u64();
+        }
+    }
+    wallet.localstore.reserve_proofs(ys, &order_id).await?;
+    Ok(held)
 }
 
 /// Takes `price` sats from `encoded` and returns the rest as a change token.

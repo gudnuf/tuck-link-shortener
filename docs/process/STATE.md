@@ -111,3 +111,23 @@ Arc: lanes A–D landed and verified → human review on PR #2 added live update
 - Open questions for the human: Cloudflare Access or a rate limit before sharing the preview widely (open redirect); maxplayer 0.8.6-rc2 install; shortening PLAN §9.
 - Next: redesign → Lighthouse audit → hands-on pass → simplification pass (/simplify → code-simplifier → test-audit proposals, with a keep list) → break-it → dead code → release reviews → docs pass 2 (README: preview deploy section, the x86_64-darwin nixpkgs 26.05 note) → deck → rehearsal → redeploy preview → Gate 2. Phase 2 starts after Phase 1, in parallel with docs pass 2.
 - Reply on PR #2's three inline threads with the commit SHA once Lane C's work lands.
+
+## 15:50 PST — restart after the accidental session end; human away
+- The human asked for Phase 1 to be finished and committed for their final review and test, and for Phase 2 work to start meanwhile.
+- Running:
+  - lane-t (main tree): harness race, restart flake, orphaned failure/theme tests, alias-prefix test (test.fail), CI.
+  - fable-design: worktree on branch design/redesign from dc18e69. Full Impeccable redesign plus the alias fix, footer and About blurb. The lead merges it into phase-1/web.
+  - p2-wallet: branch p2/wallet. P0 feasibility, a Rust CDK crate against Testnut.
+  - p2-contract: branch p2/contract. P1 schema, codegen, drift check.
+- Phase 2: branch phase-2/nostr-cashu from dc18e69. The clock started 15:47 PST, tracked separately. The draft PR opens after the first merge.
+- Phase 1 order after lane-t and the redesign land:
+  1. Lighthouse and hands-on pass
+  2. Simplification (/simplify, code-simplifier, test-audit proposals)
+  3. Break-it checks
+  4. Dead code
+  5. Release reviews: fresh Claude, Codex astra high, Fable subagent, Neon MaxPlayer
+  6. Docs pass 2
+  7. Deck
+  8. Rehearsal
+  9. Redeploy preview
+  10. Gate 2: PR #2 ready, app left on :8787

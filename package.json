@@ -18,9 +18,11 @@
     "check:contract": "node tests/contract-check.mjs",
     "contract:gen": "contract/contract.sh gen",
     "contract:check": "contract/contract.sh check",
-    "contract:test": "contract/contract.sh test"
+    "contract:test": "contract/contract.sh test",
+    "test:nostr": "node tests/support/nostr.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.66.1",
     "@types/node": "22.20.8",
     "esbuild": "0.28.2",
