@@ -219,13 +219,13 @@ let pointer = false;
 if (qr && qrLink) {
   qrLink.addEventListener("click", (e) => {
     e.preventDefault();
-    pointer = document.activeElement !== qrLink;
+    // A pointer click has a detail (the click count); Enter on the link has none.
+    pointer = e.detail > 0;
     qr.showModal();
   });
-  // A keyboard press has already focused the link, so the dialog returns
-  // focus there with a ring. After a pointer click it gets focus without one.
-  // Some engines (WebKit on Linux) ring it anyway; data-quiet-focus hides
-  // that ring until focus moves on.
+  // After Enter the dialog returns focus to the link with a ring. After a
+  // pointer click it returns it without one: some engines (WebKit on Linux)
+  // ring it anyway, so data-quiet-focus hides that ring until focus moves on.
   qr.addEventListener("close", () => {
     if (!pointer) return;
     qrLink.setAttribute("data-quiet-focus", "");
