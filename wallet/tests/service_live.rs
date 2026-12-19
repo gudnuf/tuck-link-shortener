@@ -37,6 +37,7 @@ async fn merchant(svc: &Arc<Service>) -> Balance {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "calls the live Testnut mint; run with `cargo test -- --ignored`"]
 async fn exact_overpaid_replay_conflict_spent_and_change_claims() {
     let dir = tempfile::tempdir().expect("tempdir");
     let payer = payer(dir.path()).await;
@@ -151,6 +152,7 @@ async fn exact_overpaid_replay_conflict_spent_and_change_claims() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "calls the live Testnut mint; run with `cargo test -- --ignored`"]
 async fn underpaid_and_invalid_leave_the_token_unspent() {
     let dir = tempfile::tempdir().expect("tempdir");
     let payer = payer(dir.path()).await;
@@ -195,6 +197,7 @@ async fn underpaid_and_invalid_leave_the_token_unspent() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "calls the live Testnut mint; run with `cargo test -- --ignored`"]
 async fn simultaneous_double_submit_settles_once() {
     let dir = tempfile::tempdir().expect("tempdir");
     let payer = payer(dir.path()).await;
@@ -221,6 +224,7 @@ async fn simultaneous_double_submit_settles_once() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "calls the live Testnut mint; run with `cargo test -- --ignored`"]
 async fn crash_after_mint_accepts_recovers_identical_change_via_nut09() {
     let dir = tempfile::tempdir().expect("tempdir");
     let payer = payer(dir.path()).await;
@@ -286,6 +290,7 @@ async fn crash_after_mint_accepts_recovers_identical_change_via_nut09() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "calls the live Testnut mint; run with `cargo test -- --ignored`"]
 async fn outage_mid_swap_is_pending_then_reconciles_to_failed_unspent() {
     let dir = tempfile::tempdir().expect("tempdir");
     let payer = payer(dir.path()).await;
@@ -368,6 +373,7 @@ async fn restore_fresh(
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "calls the live Testnut mint; run with `cargo test -- --ignored`"]
 async fn seed_restore_holds_owed_change_so_spendable_equals_net() {
     let dir = tempfile::tempdir().expect("tempdir");
     let payer = payer(dir.path()).await;
@@ -427,6 +433,7 @@ async fn seed_restore_holds_owed_change_so_spendable_equals_net() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "calls the live Testnut mint; run with `cargo test -- --ignored`"]
 async fn seed_restore_mid_swap_holds_change_from_the_pre_swap_record() {
     let dir = tempfile::tempdir().expect("tempdir");
     let payer = payer(dir.path()).await;
@@ -474,6 +481,7 @@ async fn seed_restore_mid_swap_holds_change_from_the_pre_swap_record() {
 /// PLAN.md §9: change still unclaimed 7 days after settlement goes back to
 /// the merchant. The clock is injected, so the window passes without waiting.
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "calls the live Testnut mint; run with `cargo test -- --ignored`"]
 async fn unclaimed_change_is_swept_after_seven_days() {
     const WEEK: i64 = 7 * 86400;
     let dir = tempfile::tempdir().expect("tempdir");
@@ -631,11 +639,13 @@ async fn sweep_crash_recovers(point: CrashPoint) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "calls the live Testnut mint; run with `cargo test -- --ignored`"]
 async fn crash_after_the_sweep_swap_recovers_the_swept_proofs_via_nut09() {
     sweep_crash_recovers(CrashPoint::AfterSweepSwap).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "calls the live Testnut mint; run with `cargo test -- --ignored`"]
 async fn crash_before_the_sweep_swap_is_sent_retries_it() {
     sweep_crash_recovers(CrashPoint::AfterSweepPersist).await;
 }

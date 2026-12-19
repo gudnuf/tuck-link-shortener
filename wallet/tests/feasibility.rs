@@ -86,6 +86,7 @@ async fn fund(payer: &Wallet, sats: u64) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "calls the live Testnut mint; run with `cargo test -- --ignored`"]
 async fn testnut_receive_change_restart_restore() {
     let dir = tempfile::tempdir().expect("tempdir");
     let testnut = MintUrl::from_str(TESTNUT_URL).expect("url");

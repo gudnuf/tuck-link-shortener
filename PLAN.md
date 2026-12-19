@@ -320,7 +320,7 @@ Human review waits and reviewer queue time are logged separately. Any overrun is
 
 | P# | Observable result | Check |
 |---|---|---|
-| P0 | Feasibility: a disposable seeded wallet does a real Testnut receive, swap and change, then restores after a restart. The settlement shape is decided from the pinned source. | `cargo test -p wallet --test feasibility` (created in P0), with the result recorded here |
+| P0 | Feasibility: a disposable seeded wallet does a real Testnut receive, swap and change, then restores after a restart. The settlement shape is decided from the pinned source. | `cargo test -p wallet --test feasibility -- --ignored` (created in P0), with the result recorded here |
 | P1 | The wallet service and contract work. Codegen is committed, and the drift check fails on a stale file. | `npm run contract:check`, after editing the schema without regenerating |
 | P2 | The `status` migration and the order state machine are in place. Phase 1 regressions pass. | `npm run test:integration` and the order unit tests |
 | P3 | Web checkout, cancellation, expiry, retry and change claim work. Impeccable states exist for checkout and recovery. | `npm run test:e2e -- checkout` |
