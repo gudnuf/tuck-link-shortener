@@ -34,7 +34,7 @@ Repeated quick use on a wide desktop and on a 360px phone, by touch, keyboard an
 - One global list, newest first: the five newest at `/` under "Recent links", every link at `/links`. Each row links to its ticket and has a Copy button. No accounts.
 - Every GET of a short link counts as a click; reading a ticket never does.
 - URL validation happens on the server and its messages state the rule. Unknown codes get a designed 404.
-- Works without JavaScript; htmx enhances the same routes. Share and some image actions need browser support.
+- Works without JavaScript; htmx enhances the same routes. Without it, a control that needs the script is hidden, never shown half-working. Share and some image actions need browser support.
 - No AI in the product, no analytics beyond the click count, no JSON routes.
 
 ## Brand Commitments
