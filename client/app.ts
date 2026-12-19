@@ -24,8 +24,7 @@ const css = (name: string) => getComputedStyle(document.documentElement).getProp
 // Clearing first makes a repeated message a change, so screen readers say it again.
 // A failure is also shown: data-state="error" turns the region into a toast.
 const announce = (text: string, failed = false) => {
-  const region = $("#announce");
-  if (!region) return;
+  const region = $("#announce")!;
   if (failed) region.dataset.state = "error"; else delete region.dataset.state;
   region.textContent = "";
   requestAnimationFrame(() => (region.textContent = text));
@@ -51,8 +50,7 @@ on("htmx:afterRequest", (d) => d.successful || setPending(d.elt, false));
 // No response arrived, so there is no server markup: show the form's own
 // message. The input is untouched, so the user can resend it.
 const showNetworkError = (d: HxDetail) => {
-  const err = $("#form-error", d.elt);
-  if (!err) return;
+  const err = $("#form-error", d.elt)!;
   err.innerHTML = icon("M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5", 1.5);
   err.append(err.dataset.networkError ?? "");
   announce(err.textContent ?? "");

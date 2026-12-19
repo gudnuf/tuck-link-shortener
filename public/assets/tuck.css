@@ -69,6 +69,14 @@
     --dur-fast: 0ms;
     --dur-base: 0ms;
   }
+
+  /* Zeroed durations are not enough for a view transition: its
+     pseudo-elements still register animations until it ends. */
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
 }
 
 /* ---------------------------------------------------------------- base */
@@ -355,7 +363,6 @@ a {
   width: 100%;
   min-width: 0;
   height: 2.75rem;
-  margin: 0;
   padding: 0;
   border: 0;
   outline: 0;
@@ -389,7 +396,6 @@ a {
   background: var(--accent-wash);
   color: var(--accent);
   cursor: progress;
-  scale: 1;
   /* The label turns cobalt at once; a fading pill would hide it for a frame. */
   transition: none;
 }
@@ -487,7 +493,6 @@ a {
 }
 
 .field-prefix {
-  flex: 0 1 auto;
   /* A long host is cut short so at least 6.5rem stays for typing. */
   max-width: calc(100% - 6.5rem);
   overflow: hidden;
@@ -628,7 +633,6 @@ a {
 }
 
 [data-count] {
-  display: inline-block;
   font-size: 1.125rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -690,7 +694,6 @@ a {
 .about {
   inset: auto 0 0;
   width: 100%;
-  max-width: none;
   margin: 0;
   padding: 1.5rem 1.25rem 1.25rem;
   border: 0;
