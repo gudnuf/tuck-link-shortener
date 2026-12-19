@@ -28,9 +28,12 @@ const on = (type: string, fn: (d: HxEvent["detail"]) => void) =>
 const icon = (d: string, w: number) => `<svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}"/></svg>`;
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 // Clearing first makes a repeated message a change, so screen readers say it again.
-const announce = (text: string) => {
+// A failure is also shown: data-state="error" turns the region into a toast.
+const announce = (text: string, failed = false) => {
   const region = $("#announce");
-  if (region) { region.textContent = ""; requestAnimationFrame(() => (region.textContent = text)); }
+  if (!region) return;
+  if (failed) region.dataset.state = "error"; else delete region.dataset.state;
+  region.textContent = ""; requestAnimationFrame(() => (region.textContent = text));
 };
 
 // A successful response always swaps in a fresh form, but the 201 swap waits
@@ -57,6 +60,7 @@ const showNetworkError = (d: HxEvent["detail"]) => {
   if (!err) return;
   err.innerHTML = icon("M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5", 1.5);
   err.append(err.dataset.networkError ?? "");
+  announce(err.dataset.networkError ?? "");
   d.elt.dataset.state = "error";
 };
 on("htmx:sendError", showNetworkError);
@@ -110,6 +114,8 @@ let updating = false;
 const update = async (): Promise<number | null> => {
   // A create is about to swap the list itself; an update already running will do.
   if (updating || $("#create-form")?.dataset.state === "pending") return 0;
+  // Offline, a fetch would only fail and log a console error.
+  if (!navigator.onLine) return null;
   updating = true;
   try {
     const res = await fetch("/links", { headers: { "HX-Request": "true" } });
@@ -117,6 +123,8 @@ const update = async (): Promise<number | null> => {
     const fresh = $("#links", new DOMParser().parseFromString(await res.text(), "text/html"));
     const list = $("#links"), body = list && $("tbody", list);
     if (!fresh || !list) return null;
+    // A row is "just created" only until the list next updates.
+    list.querySelectorAll<HTMLElement>(".link[data-state]").forEach((row) => delete row.dataset.state);
     const rows = [...fresh.querySelectorAll<HTMLElement>(".link")];
     if (!body) {
       // The empty state has no table to add to, so the first rows replace it.
@@ -144,13 +152,13 @@ const updateIfVisible = () => { if (document.visibilityState === "visible") void
 setInterval(updateIfVisible, 15_000);
 document.addEventListener("visibilitychange", updateIfVisible);
 addEventListener("pageshow", (e) => e.persisted && updateIfVisible());
-// Refresh is a GET form so it reloads without JS; with JS it updates in place.
+// Refresh is a link to / so it reloads without JS; with JS it updates in place.
 // Only a press is announced: poll ticks stay quiet.
 document.addEventListener("click", async (e) => {
   if (!(e.target as Element).closest("#refresh")) return;
   e.preventDefault();
   const added = await update();
-  if (added === null) announce("Could not refresh. Check your connection and try again.");
+  if (added === null) announce("Could not refresh. Check your connection and try again.", true);
   else announce(added ? `${added} new link${added === 1 ? "" : "s"}` : "List updated");
 });
 
