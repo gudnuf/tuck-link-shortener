@@ -88,9 +88,16 @@ The human asked for all their feedback and UI polish in Phase 1, the docs rewrit
 - Answers: note bodies are encrypted, the alias price is 10 sats net, the list stays global. Fourteen remote branches deleted.
 - The redesign lane (p1/ticket) is building, tests first: contract 0792ba9, failing server tests e807a61.
 
+## Midday: redesign, skills and docs review (to 12:30, 2026-12-19)
+
+- Docs: PR #7 merged, then the persona dropped for objective voice (39a7cfe); README review edits (7b5204f) and AI_NOTES review fixes (72f101d).
+- Skills ship for any harness in .agents/skills (tuck-writing, stop-slop, impeccable, tuck-change) with .claude/skills links; Impeccable's helper agents and a public PRODUCT.md are committed.
+- The ticket redesign with server-drawn QR (segno 1.6.6) merged at 0e400cd; CI green. Pagination stays a known limit.
+- Running: p1/ticket-2 (the human's six review items plus the no-shift error slot) and p1/llms-txt.
+
 ## Open
 
-- Submission: p1/ticket lands in phase-1/polish after a lead check and green CI, then the human checks it. Then refresh README results and the deck, a final Codex polish pass, and the human merges PR #8.
+- Submission: land p1/ticket-2 and p1/llms-txt (add GET /links to llms.txt after both merge); the human checks the UI; then a stale-text sweep with tuck-change, one fresh Opus review of the redesign diff, a Codex final polish pass, README results from CI at the final head, and the deck refresh and audit. The human merges PR #8.
 - Human: final working time, demo video, AI session evidence; a real-phone check; the preview host in history at aada70e; preview redeploy approval.
-- dev: PR #4 waits on its blockers. Notes (56ac5f7) and clicks (e9d04d6) merge main into dev after the submission, then open PRs to dev. Notes later gain encrypted bodies. No Phase 2 work until the human says so.
+- dev: PR #4 waits on its blockers. Notes and clicks wait for main to merge into dev; notes later gain encrypted bodies. No Phase 2 work until the human says so.
 - Open with the human: whether Phase 2 moves out of PLAN.md.
