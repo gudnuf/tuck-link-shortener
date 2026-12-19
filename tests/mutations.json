@@ -88,5 +88,15 @@
     "file": "src/markup.py", "find": "{k: escape(v) for k", "replace": "{k: v for k",
     "test": "test_entry.Guardrails.test_a_hostile_destination_is_listed_as_escaped_text",
     "why": "a stored destination renders as live HTML"
+  },
+  {
+    "file": "src/entry.py", "find": "if qr and await links.ticket(db, qr[0]):", "replace": "if qr:",
+    "test": "test_entry.QRCodes.test_an_unknown_code_or_format_is_the_404_page",
+    "why": "any well-formed code gets a QR code, saved or not"
+  },
+  {
+    "file": "src/entry.py", "find": "IMMUTABLE = \"public, max-age=31536000, immutable\"", "replace": "IMMUTABLE = \"no-store\"",
+    "test": "test_entry.QRCodes.test_the_svg_is_black_on_white_and_scales",
+    "why": "every ticket view downloads the QR code again"
   }
 ]

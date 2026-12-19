@@ -23,7 +23,7 @@ Both run `scripts/bootstrap`: locked toolchain, build, D1 migration, then `http:
 uv sync --locked && npm ci                     # once per clone; with Nix, inside `nix develop`
 npm run test:integration                       # unit tests, then HTTP against real Wrangler + local D1
 npm run test:e2e:install && npm run test:e2e   # Playwright, with axe
-npm run test:mutations                         # plants 18 bugs; each must turn its named test red
+npm run test:mutations                         # plants 20 bugs; each must turn its named test red
 npm run typecheck && npm run lint && npm run check:contract
 ```
 
@@ -44,6 +44,7 @@ CI (`.github/workflows/ci.yml`) runs everything on every push: pinned actions, r
 - **302 with `Cache-Control: no-store`, never 301.** A cached 301 skips the Worker, so repeats go uncounted.
 - **Server-rendered HTML; htmx where declarative, strict TypeScript where coordinating.** Theme, timeouts, 503 handling and the 15 s poll are typed code in `client/app.ts`. No JSON routes, no CDN.
 - **Works without JavaScript.** Every route is a plain form post or link; htmx swaps fragments.
+- **QR code drawn on the server with `segno`**, the Worker's one Python runtime dependency (pinned, pure Python). The QR code and Save image then work without JavaScript, and the client carries no encoder.
 - **URL validation on the server.** Only `http`/`https`, no credentials, and no links back to Tuck: its hostname on any port, or a loopback host (`localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`, `0.0.0.0`) on its port. `localhost:8788` passes. WHATWG parsing keeps `faß` distinct from `fass`. Errors state the rule, keeping the input.
 - **What counts as a click.** Every GET of a short link, prefetch and chat unfurlers included; not HEAD or unknown codes.
 - **Polling over websockets**, which on Workers need a Durable Object hub.
@@ -55,9 +56,9 @@ Spec, routes and validation table: [PLAN.md](PLAN.md).
 
 - No Firefox, real-phone or screen-reader run. E2E runs Chromium (desktop, 360px) and WebKit (desktop Safari, iPhone 15 emulation); WebKit projects need WebKit installed, as in CI.
 - Open redirect by design: any http(s) destination; no allowlist, reputation check, rate limit or auth, including the review-only preview deploy.
-- No pagination; deployed, every visitor sees every destination.
+- No pagination; deployed, every visitor sees every destination. The whole list loads and refreshes every 15 s, so it grows heavy with many links; the next step is showing the newest 50 with a Show more button.
 - Without JS, a fast double submit can create two rows.
-- The QR code and Save image need JavaScript. Drawing the QR code on the server would make them work without it; that was considered and left as a later optimization. Share also needs JavaScript and a browser share sheet; Copy image needs a browser that can copy PNG images.
+- Only Share and Copy image need JavaScript. Share also needs a browser share sheet; Copy image needs a browser that can copy PNG images.
 - IDN hosts show as punycode, to defeat look-alikes.
 - Windows: use WSL2; native `pywrangler dev` fails. WSL2 Ubuntu passed `./dev` and the integration tests in a one-off CI matrix (`5427f6d`).
 - `nix run` passes create, redirect, count and restart on x86_64 Ubuntu and macOS arm64 in the non-blocking `nix.yml` (`bfe6f81`); aarch64-linux, Intel Macs, NixOS and Linux desktops are untried. CI runs the npm scripts on Ubuntu.

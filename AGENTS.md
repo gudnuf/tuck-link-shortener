@@ -23,7 +23,7 @@ src/entry.py              # fetch handler, explicit dispatch, HTTP only
 src/links.py              # CODE_RE, RESERVED, ALPHABET, normalize_url, new_code, SQL
 src/views.py              # pages and fragments
 src/markup.py             # escape-by-default HTML helper (h, escape, join, Markup)
-client/app.ts             # TypeScript + lean-qr → public/assets/app.js (built, git-ignored)
+client/app.ts             # TypeScript → public/assets/app.js (built, git-ignored)
 public/assets/            # htmx.min.js 2.0.11 (vendored), tuck.css
 public/favicon.svg        # shared with the header
 tests/fixtures/contract.html  # frozen UI contract: every state, ids, data-state values
@@ -39,7 +39,7 @@ PLAN.md  README.md  PRODUCT.md  docs/   # PRODUCT.md: product context for Impecc
 ## Stack
 
 - Python Worker via `pywrangler` (workers-py 1.17.10), compatibility date 2026-12-17. The top-level config is local D1 only; `[env.preview]` deploys `tuck-preview` to workers.dev with its own D1.
-- Standard-library Python; no template engine, no Python runtime dependencies.
+- Standard-library Python plus one runtime dependency, `segno` 1.6.6 (pinned in `pyproject.toml`, vendored by `pywrangler`), which draws the QR code on the server; no template engine.
 - htmx 2.0.11 served locally (no CDN). Strict TypeScript, bundled by esbuild.
 - Pins: wrangler 4.176.0, @playwright/test 1.66.1, TypeScript, esbuild (see lockfiles).
 
@@ -68,7 +68,7 @@ npm run test:mutations              # plants each bug in tests/mutations.json in
 - All HTML goes through `src/markup.py` (`h(...)` escapes every value); attributes are always double-quoted.
 - Every SQL value is bound. `clicks` changes only in `UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url`.
 - htmx vs TypeScript: `hx-` attributes where declarative behavior is simpler (requests, swaps, triggers, OOB updates); strictly typed TypeScript in `client/app.ts` where coordination reads more clearly in code (theme, focus, visibility, error handling). Don't hand-roll what an `hx-` attribute does or stretch attributes into logic.
-- No JSON routes. `src/` is about 815 lines (views.py is 323 of them, the types about 55) and `client/app.ts` about 250 logic lines; grow them only for behavior.
+- No JSON routes. `src/` is about 855 lines (views.py is 343 of them, the types about 55) and `client/app.ts` about 230 logic lines; grow them only for behavior.
 - `npm run typecheck` checks TypeScript and Python (pyright strict); new code must pass it. Rows are `links.LinkRow`; D1 and the request are typed by the Protocols in `links.py` and `entry.py`.
 - No dead code: `tsc` (`noUnusedLocals`/`noUnusedParameters`) and `ruff` must be clean.
 - Tests are written before code; expected values are literals, never produced by the code under test.
@@ -98,8 +98,8 @@ Applies to every doc, comment, commit and PR. Load `.agents/skills/tuck-writing`
 - htmx logs responses marked `error: true` to the console; 422/409/503 are configured `swap: true, error: false` in `client/app.ts`. A 503 that is not `text/html` (the outer handler's plain text) is turned back into an error in `htmx:beforeSwap`, so it never replaces the form. A successful create answers htmx with `HX-Redirect` to the ticket.
 - Destination hosts are canonicalized with the runtime's WHATWG parser (`from js import URL` in `src/links.py`), not Python's `idna` codec (IDNA 2003 maps `faß` to `fass`). Under CPython, `tests/unit/harness.py` stubs `js` and `workers`.
 - The CSP allows no inline scripts, one inline `<style>` by hash (`views.NOSCRIPT_HASH`), no `style` attributes and no `data:` images. A new inline style or script fails E2E with a console error; so `htmx.config.attributesToSettle` is `["class"]`, because htmx would copy a `style` attribute onto a swapped input. `htmx.config.includeIndicatorStyles`, `allowEval` and `allowScriptTags` are off.
-- Share, the ticket's QR code and Copy image hide without support through the `data-can-share`, `data-can-qr` and `data-can-copy-image` flags that `client/app.ts` sets on `<html>`. Do not add them to `views.NOSCRIPT`: its hash is a literal in the CSP test.
-- `lean-qr` (QR encoder, bundled into `app.js`) and `jsqr` (decoder, tests only) are devDependencies; nothing loads from a CDN.
+- Share, the save menu and Copy image hide without support through the `data-can-share`, `data-can-print` and `data-can-copy-image` flags that `client/app.ts` sets on `<html>`. Do not add them to `views.NOSCRIPT`: its hash is a literal in the CSP test.
+- The server draws the QR code (`/links/<code>/qr.svg`, `qr.png`, cached as immutable); the ticket shows it as an `<img>` and Save image is a plain download link, so both work without JS. `jsqr` (decoder, tests only) is a devDependency; nothing loads from a CDN.
 - The links table carries explicit ARIA roles because `tuck.css` changes its `display`; keep them on new table markup.
 - Referrer-Policy is `strict-origin-when-cross-origin`: `no-referrer` makes Chromium send `Origin: null` on the no-JS form POST, which the cross-site check refuses.
 - `pywrangler` regenerates `pylock.toml`, `python_modules/` and `.venv-workers/` on every sync/dev; all are git-ignored.
