@@ -27,12 +27,12 @@ npm run test:mutations                         # plants 17 bugs; each must turn 
 npm run typecheck && npm run lint && npm run check:contract
 ```
 
-| Check | Result |
+| Check | Result on `435fc3d` |
 |---|---|
-| Integration | 106 pass, 0 fail on `435fc3d` |
-| E2E, 4 projects | 279 passed, 1 skipped on `435fc3d` |
-| Mutations | All 17 turned their test red on `435fc3d` |
-| Typecheck, lint, contract | 0 errors; ruff clean; contract ok on `435fc3d` |
+| Integration | 106 pass, 0 fail |
+| E2E, 4 projects | 279 passed, 1 skipped |
+| Mutations | 17 of 17 caught |
+| Typecheck, lint, contract | clean |
 | CI | CI at `435fc3d`, green |
 
 CI (`.github/workflows/ci.yml`) runs everything on every push: pinned actions, read-only permissions, no deploy.
