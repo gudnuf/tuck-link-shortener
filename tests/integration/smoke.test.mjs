@@ -161,7 +161,7 @@ describe("htmx create", () => {
     assert.equal((body.match(/<th scope="col" role="columnheader"/g) ?? []).length, 4);
     for (const row of parseRows(body)) {
       assert.match(row.html, /^<tr id="link-\d+" class="link" role="row"/);
-      assert.equal((row.html.match(/<td class="[^"]*" role="cell">/g) ?? []).length, 4);
+      assert.equal((row.html.match(/<td class="[^"]*" role="cell"[^>]*>/g) ?? []).length, 4);
     }
   });
 
