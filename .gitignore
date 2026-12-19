@@ -22,3 +22,4 @@ pylock.toml
 # nix build output
 result
 result-*
+__pycache__/

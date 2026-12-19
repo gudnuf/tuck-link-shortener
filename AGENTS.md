@@ -9,7 +9,7 @@ Canonical instructions for AI coding agents working in this repo.
 
 ## Status
 
-Phase 1, milestone M0 (contract freeze): config, schema, route stubs, vendored htmx, token names and the UI contract exist. Feature code comes in lanes A–D (PLAN.md §6).
+Phase 1 is feature-complete and in release fixes. Every route in PLAN.md §4 is implemented and tested (integration, CPython unit, Playwright). Phase 2 work is on separate `p2/*` branches.
 
 ## Repo layout
 
@@ -20,18 +20,21 @@ package.json  package-lock.json  tsconfig.json   # wrangler, tsc, esbuild, Playw
 migrations/0001_links.sql # the links table
 src/entry.py              # fetch handler, explicit dispatch, HTTP only
 src/links.py              # CODE_RE, RESERVED, ALPHABET, normalize_url, new_code, SQL
-src/views.py              # pages and fragments (Lane B)
+src/views.py              # pages and fragments
 src/markup.py             # escape-by-default HTML helper (h, escape, join, Markup)
 client/app.ts             # TypeScript → public/assets/app.js (built, git-ignored)
 public/assets/            # htmx.min.js 2.0.11 (vendored), tuck.css, mark.svg
 tests/fixtures/contract.html  # frozen UI contract: every state, ids, data-state values
-tests/integration/  tests/e2e/  # Lane D
+tests/fixtures/validation.json  # PLAN.md §4 validation table as literal rows
+tests/unit/               # CPython unit tests: in-memory D1, stubbed js/workers
+tests/integration/  tests/e2e/  # real Worker over HTTP; Playwright
+public/_headers           # nosniff for static assets
 PLAN.md  PRODUCT.md  README.md  docs/
 ```
 
 ## Stack
 
-- Python Worker via `pywrangler` (workers-py 1.17.10), compatibility date 2026-12-17, local D1 only.
+- Python Worker via `pywrangler` (workers-py 1.17.10), compatibility date 2026-12-17. The top-level config is local D1 only; `[env.preview]` deploys `tuck-preview` to workers.dev with its own D1.
 - Standard-library Python; no template engine, no Python runtime dependencies.
 - htmx 2.0.11 served locally (no CDN). Strict TypeScript, bundled by esbuild.
 - Pins: wrangler 4.176.0, @playwright/test 1.66.1, TypeScript, esbuild (see lockfiles).
@@ -46,7 +49,7 @@ npm run lint                        # ruff check src
 uv run pywrangler d1 migrations apply DB --local --persist-to ./state
 uv run pywrangler dev --persist-to ./state --port 8787
 npm run dev                         # ./dev (Lane A): bootstrap + dev server
-npm run test:integration            # node --test tests/integration/
+npm run test:integration            # node --test tests/integration/ (also runs tests/unit)
 npm run test:e2e:install && npm run test:e2e   # Playwright
 npm run check:contract              # CSS/TS names must exist in contract.html
 ```
@@ -59,7 +62,7 @@ npm run check:contract              # CSS/TS names must exist in contract.html
 - All HTML goes through `src/markup.py` (`h(...)` escapes every value); attributes are always double-quoted.
 - Every SQL value is bound. `clicks` changes only in `UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url`.
 - htmx vs TypeScript: use htmx attributes where declarative behavior is simpler (requests, swaps, triggers, OOB updates). Use explicit, strictly typed TypeScript in `client/app.ts` where coordinating browser behavior reads more clearly in code (theme, focus, visibility, error handling). Don't hand-roll what an `hx-` attribute does, and don't stretch `hx-` attributes into logic.
-- No JSON routes. `src/` stays under ~550 lines (about 185 of them are markup in views.py), `client/app.ts` under ~110 logic lines. Comments explain why.
+- No JSON routes. `src/` is about 615 lines (about 190 of them markup in views.py) and `client/app.ts` about 135 logic lines; grow them only for behavior. Comments explain why.
 - No dead code: `tsc` (`noUnusedLocals`/`noUnusedParameters`) and `ruff` must be clean.
 - Tests are written before code; expected values are literals, never produced by the code under test.
 - Do not put local absolute paths, secrets or transcripts in committed files.
@@ -84,6 +87,10 @@ Applies to README.md, AI_NOTES.md, PLAN.md, this file, comments, commits and PRs
 - `tsc --noEmit` is the only type check; esbuild strips types without checking them.
 - Never name a module in `src/` after a stdlib module: `src/` is on the Worker's import path, so it shadows the stdlib (a file named `html.py` broke `from html import escape`). The helper is `src/markup.py` for that reason.
 - The Open control links to the short URL (so opening counts a click). The stored destination is shown as escaped text and is never rendered as an `href`.
-- htmx logs responses marked `error: true` to the console; 422/409 are configured `swap: true, error: false` in `client/app.ts`.
+- htmx logs responses marked `error: true` to the console; 422/409/503 are configured `swap: true, error: false` in `client/app.ts`. A 503 without `HX-Retarget: #create-form` is turned back into an error in `htmx:beforeSwap`, so it never replaces `#links`.
+- Destination hosts are canonicalized with the runtime's WHATWG parser (`from js import URL` in `src/links.py`), not Python's `idna` codec (IDNA 2003 maps `faß` to `fass`). Under CPython, `tests/unit/harness.py` stubs `js` and `workers`.
+- The CSP allows no inline scripts and one inline `<style>` by hash (`views.NOSCRIPT_HASH`). A new inline style or script fails E2E with a console error. `htmx.config.includeIndicatorStyles`, `allowEval` and `allowScriptTags` are off.
+- The links table carries explicit ARIA roles because `tuck.css` changes its `display`; keep them on new table markup.
+- Referrer-Policy is `strict-origin-when-cross-origin`: `no-referrer` makes Chromium send `Origin: null` on the no-JS form POST, which the cross-site check refuses.
 - `pywrangler` regenerates `pylock.toml`, `python_modules/` and `.venv-workers/` on every sync/dev; all are git-ignored.
 - Stop the dev server by process group; check `pgrep workerd` is empty afterward.

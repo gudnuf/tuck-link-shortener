@@ -1,8 +1,16 @@
 // Client enhancement for Tuck. The server renders every state; this file tunes
 // htmx and adds the pending control, copy, the list update and the theme toggle.
 interface ResponseRule { code: string; swap: boolean; error?: boolean }
-declare const htmx: { config: { responseHandling: ResponseRule[]; timeout: number } };
-type HxDetail = { elt: HTMLElement; successful?: boolean };
+declare const htmx: {
+  config: {
+    responseHandling: ResponseRule[];
+    timeout: number;
+    includeIndicatorStyles: boolean;
+    allowEval: boolean;
+    allowScriptTags: boolean;
+  };
+};
+type HxDetail = { elt: HTMLElement; successful?: boolean; xhr: XMLHttpRequest; shouldSwap: boolean; isError: boolean };
 
 // 422 (invalid), 409 (taken or reserved) and 503 (no free code, try again)
 // carry the re-rendered form, so they must swap. They are marked non-errors
@@ -15,17 +23,27 @@ htmx.config.responseHandling = [
 // htmx has no timeout by default, so a hung request would leave "Shortening…"
 // up forever. There is no retry: a POST that succeeded slowly would duplicate.
 htmx.config.timeout = 10_000;
+// htmx would inject an inline <style> for indicators, which the CSP blocks and
+// Tuck does not use (the pending control is its own).
+htmx.config.includeIndicatorStyles = false;
+// Tuck uses no hx-on handlers or response scripts. Turning both off keeps a
+// missed escape in a fragment from running code (the CSP is the second wall).
+htmx.config.allowEval = false;
+htmx.config.allowScriptTags = false;
 
 const $ = (sel: string, root: ParentNode = document) => root.querySelector<HTMLElement>(sel);
 const on = (type: string, fn: (d: HxDetail) => void) =>
   document.addEventListener(type, (e) => fn((e as CustomEvent<HxDetail>).detail));
 const icon = (d: string, w: number) => `<svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}"/></svg>`;
-const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 // Clearing first makes a repeated message a change, so screen readers say it again.
-// A failure is also shown: data-state="error" turns the region into a toast.
+// A failure is also shown: data-state="error" turns the region into a toast,
+// which a timer takes down after 6 s. Failures never animate (PLAN.md §3).
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
 const announce = (text: string, failed = false) => {
   const region = $("#announce")!;
+  clearTimeout(toastTimer);
   if (failed) region.dataset.state = "error"; else delete region.dataset.state;
+  if (failed) toastTimer = setTimeout(() => delete region.dataset.state, 6_000);
   region.textContent = "";
   requestAnimationFrame(() => (region.textContent = text));
 };
@@ -45,18 +63,34 @@ const setPending = (form: HTMLElement, busy: boolean) => {
   form.ariaBusy = busy ? "true" : null;
   if (busy) form.dataset.state = "pending"; else delete form.dataset.state;
 };
-on("htmx:beforeRequest", (d) => setPending(d.elt, true));
+// A create also makes any list update still in flight stale (see update).
+let generation = 0;
+on("htmx:beforeRequest", (d) => { generation++; setPending(d.elt, true); });
 on("htmx:afterRequest", (d) => d.successful || setPending(d.elt, false));
-// No response arrived, so there is no server markup: show the form's own
-// message. The input is untouched, so the user can resend it.
-const showNetworkError = (d: HxDetail) => {
-  const err = $("#form-error", d.elt)!;
+// A 503 carrying the re-rendered form says so with HX-Retarget. Any other 503
+// (the outer handler's plain text) must not replace the list.
+on("htmx:beforeSwap", (d) => {
+  if (d.xhr.status === 503 && d.xhr.getResponseHeader("HX-Retarget") !== "#create-form") {
+    d.shouldSwap = false;
+    d.isError = true;
+  }
+});
+// No form markup came back: show the form's own message and give the control
+// back. The input is untouched, so the user can resend it. responseError
+// fires before afterRequest, so the control is restored here.
+const showError = (d: HxDetail, text: string) => {
+  const err = $("#form-error", d.elt);
+  if (!err) return;
+  setPending(d.elt, false);
   err.innerHTML = icon("M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5", 1.5);
-  err.append(err.dataset.networkError ?? "");
-  announce(err.textContent ?? "");
+  err.append(text);
+  announce(text);
   d.elt.dataset.state = "error";
 };
-for (const type of ["htmx:sendError", "htmx:timeout"]) on(type, showNetworkError);
+for (const type of ["htmx:sendError", "htmx:timeout"]) {
+  on(type, (d) => showError(d, $("#form-error", d.elt)?.dataset.networkError ?? ""));
+}
+on("htmx:responseError", (d) => showError(d, "Tuck could not save that link. Try again."));
 
 // Without a secure context (a phone on a LAN address) the clipboard API
 // is missing or throws, so select the visible URL for a manual copy instead.
@@ -70,72 +104,79 @@ document.addEventListener("click", async (e) => {
     announce("Copied");
     setTimeout(() => { delete button.dataset.state; button.textContent = "Copy"; }, 1600);
   } catch {
-    const text = $("[data-short-url]", button.closest(".link") ?? document);
+    const text = $("[data-short-url]", button.closest(".link, .unavailable") ?? document);
     if (text) getSelection()?.selectAllChildren(text);
     announce("Link selected. Copy it with your device's copy command.");
   }
 });
 
-// A changed count ticks. --dur-base is 0 under prefers-reduced-motion, which
-// skips the tick.
-const setCount = (cell: HTMLElement, value: string) => {
-  if (cell.textContent === value) return;
-  cell.textContent = value;
-  const ms = parseFloat(css("--dur-base"));
-  if (ms > 0) cell.animate([{ color: css("--accent"), transform: "translateY(-3px)" }, {}], { duration: ms * 2, easing: css("--ease-out") });
-};
-
 // One update for the Refresh button, the 15 s poll and returning to the tab.
-// Counts change in place and rows the page lacks go on top, so focus, scroll
-// and selection stay put (Open keeps focus while its tab is away). Returns the
-// number of new rows, or null when the request failed. Two overlapping
-// updates are harmless: each adds only rows the page still lacks.
-const update = async (): Promise<number | null> => {
+// Counts change in place without motion (PLAN.md §3) and missing rows are
+// inserted where the server lists them, so focus, scroll and selection stay
+// put. Returns the number of new rows, null when the request failed, or
+// undefined when it was skipped or overtaken by a newer update or a create:
+// an older response must never move a count back.
+const update = async (): Promise<number | null | undefined> => {
   // A create is about to swap the list itself.
-  if ($("#create-form")?.dataset.state === "pending") return 0;
+  if ($("#create-form")?.dataset.state === "pending") return undefined;
   // Offline, a fetch would only fail and log a console error.
   if (!navigator.onLine) return null;
+  const mine = ++generation;
   try {
     const res = await fetch("/links", { headers: { "HX-Request": "true" } });
     const fresh = res.ok ? $("#links", new DOMParser().parseFromString(await res.text(), "text/html")) : null;
+    if (mine !== generation) return undefined;
     const list = $("#links");
     if (!fresh || !list) return null;
     // A row is "just created" only until the list next updates.
     list.querySelectorAll<HTMLElement>(".link[data-state]").forEach((row) => delete row.dataset.state);
     const rows = [...fresh.querySelectorAll<HTMLElement>(".link")];
     const body = $("tbody", list);
+    let added = 0;
     if (!body) {
-      // The empty state has no table to add to: the fresh table replaces the
-      // message, and the heading and Refresh (which may hold focus) stay.
-      const table = fresh.querySelector("table");
-      if (table) $(".empty", list)?.replaceWith(table);
-      list.dataset.state = fresh.dataset.state;
-      return rows.length;
+      // No table yet (empty or unavailable): the fresh table or message takes
+      // the note's place, and the heading and Refresh (which may hold focus) stay.
+      const next = $("table, .empty", fresh);
+      if (next) $(".empty, .unavailable", list)?.replaceWith(next);
+      added = rows.length;
+    } else {
+      $(".unavailable", list)?.remove();
+      let prev: HTMLElement | null = null;
+      for (const row of rows) {
+        const have = $(`#${row.id}`, list);
+        if (have) {
+          const cell = $("[data-count]", have);
+          if (cell) cell.textContent = $("[data-count]", row)?.textContent ?? "";
+        } else {
+          if (prev) prev.after(row); else body.prepend(row);
+          added++;
+        }
+        prev = have ?? row;
+      }
     }
-    const added = rows.filter((row) => {
-      const cell = $(`#${row.id} [data-count]`);
-      if (cell) setCount(cell, $("[data-count]", row)?.textContent ?? "");
-      return !cell;
-    });
-    body.prepend(...added);
-    return added.length;
+    list.dataset.state = fresh.dataset.state;
+    return added;
   } catch {
-    return null; // The counts shown are still true as of the last update.
+    // The counts shown are still true as of the last update.
+    return mine === generation ? null : undefined;
   }
 };
-const updateIfVisible = () => { if (document.visibilityState === "visible") void update(); };
-setInterval(updateIfVisible, 15_000);
-document.addEventListener("visibilitychange", updateIfVisible);
-addEventListener("pageshow", (e) => e.persisted && updateIfVisible());
-// Refresh is a link to / so it reloads without JS; with JS it updates in place.
-// Only a press is announced: poll ticks stay quiet.
-document.addEventListener("click", async (e) => {
-  if (!(e.target as Element).closest("#refresh")) return;
-  e.preventDefault();
-  const added = await update();
-  if (added === null) announce("Could not refresh. Check your connection and try again.", true);
-  else announce(added ? `${added} new link${added === 1 ? "" : "s"}` : "List updated");
-});
+// Only a page with the list polls it: the 404 page never downloads it.
+if ($("#links")) {
+  const updateIfVisible = () => { if (document.visibilityState === "visible") void update(); };
+  setInterval(updateIfVisible, 15_000);
+  document.addEventListener("visibilitychange", updateIfVisible);
+  addEventListener("pageshow", (e) => e.persisted && updateIfVisible());
+  // Refresh is a link to / so it reloads without JS; with JS it updates in
+  // place. Only a press that fetched is announced: poll ticks stay quiet.
+  document.addEventListener("click", async (e) => {
+    if (!(e.target as Element).closest("#refresh")) return;
+    e.preventDefault();
+    const added = await update();
+    if (added === null) announce("Could not refresh. Check your connection and try again.", true);
+    else if (added !== undefined) announce(added ? `${added} new link${added === 1 ? "" : "s"}` : "List updated");
+  });
+}
 
 // Theme. No class means "follow the system"; a click makes an explicit choice
 // that the cookie carries, so the server can set the class before first paint.
