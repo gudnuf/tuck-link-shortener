@@ -6,7 +6,7 @@ interface ResponseRule { code: string; swap: boolean; error?: boolean }
 declare const htmx: {
   config: { responseHandling: ResponseRule[]; timeout: number };
 };
-type HxEvent = CustomEvent<{ elt: HTMLElement; target: HTMLElement; xhr?: XMLHttpRequest }>;
+type HxEvent = CustomEvent<{ elt: HTMLElement; target: HTMLElement; xhr?: XMLHttpRequest; successful?: boolean }>;
 
 // 422 (invalid), 409 (taken or reserved) and 503 (no free code, try again)
 // carry the re-rendered form, so they must swap. They are marked non-errors
@@ -33,19 +33,23 @@ const announce = (text: string) => {
   if (region) { region.textContent = ""; requestAnimationFrame(() => (region.textContent = text)); }
 };
 
-// htmx already disables the button (hx-disabled-elt). afterRequest fires on
-// every outcome (success, 4xx, 503, network failure, timeout), so it restores.
+// A successful response always swaps in a fresh form, but the 201 swap waits
+// for a View Transition, and htmx lifts hx-sync as soon as the response is in.
+// So the old form stays pending, its button disabled (setting it first means
+// htmx leaves it alone), until it is replaced. Only a response that swaps
+// nothing (network failure, timeout, abort, an error status) restores it here.
 let idleLabel = "";
 const setPending = (form: HTMLElement, busy: boolean) => {
   const button = form.id === "create-form" ? $("button[type=submit]", form) : null;
-  if (!button || (!busy && form.dataset.state !== "pending")) return;
+  if (!(button instanceof HTMLButtonElement) || (!busy && form.dataset.state !== "pending")) return;
   if (busy) idleLabel = button.textContent ?? "";
   button.textContent = (busy ? button.dataset.pendingLabel : idleLabel) ?? "";
+  button.disabled = busy;
   if (busy) form.setAttribute("aria-busy", "true"); else form.removeAttribute("aria-busy");
   if (busy) form.dataset.state = "pending"; else delete form.dataset.state;
 };
 on("htmx:beforeRequest", (d) => setPending(d.elt, true));
-on("htmx:afterRequest", (d) => setPending(d.elt, false));
+on("htmx:afterRequest", (d) => d.successful || setPending(d.elt, false));
 // No response arrived, so there is no server markup: show the form's own
 // message. The input is untouched, so the user can resend it.
 const showNetworkError = (d: HxEvent["detail"]) => {
