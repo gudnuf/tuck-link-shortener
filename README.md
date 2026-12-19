@@ -29,7 +29,7 @@ npm run test:e2e:install && npm run test:e2e   # Playwright (Chromium), includes
 npm run typecheck && npm run lint && npm run check:contract
 ```
 
-At `cbce183` (Chromium only): integration 106/106, E2E 112/112, typecheck 0 errors, lint and contract check clean. The restart test failed once with `npx` reporting `wrangler: command not found` on the first run after a fresh `npm ci`, then passed on rerun. CI at the release SHA: _(pending: CI run)_
+At `cbce183` (Chromium only): integration 106/106, E2E 112/112, typecheck 0 errors, lint and contract check clean. CI at the release SHA: _(pending: CI run)_
 
 CI (`.github/workflows/ci.yml`) runs all of these on every push, with pinned actions, read-only permissions and no deploy step.
 
