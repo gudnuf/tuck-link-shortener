@@ -16,6 +16,7 @@
   --paper-raised: light-dark(#fbfdf9, #1b2140);
   --ink: light-dark(#14203a, #e4eddf);
   --ink-muted: light-dark(#4a5763, #a6b1bf);
+  --placeholder: light-dark(#66727c, #8e98a8);
   --rule: light-dark(#14203a24, #e4eddf26);
   --tint: light-dark(#14203a12, #e4eddf17);
   --accent: light-dark(#2346d8, #9db2ff);
@@ -40,6 +41,7 @@
     --paper-raised: #fbfdf9;
     --ink: #14203a;
     --ink-muted: #4a5763;
+    --placeholder: #66727c;
     --rule: #14203a24;
     --tint: #14203a12;
     --accent: #2346d8;
@@ -67,6 +69,16 @@
     --dur-fast: 0ms;
     --dur-base: 0ms;
   }
+
+  /* Zeroed durations are not enough for a view transition: its
+     pseudo-elements still register animations until it ends. The live
+     badge pulse has its own fixed duration. */
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  .badge-live::before {
+    animation: none !important;
+  }
 }
 
 /* ---------------------------------------------------------------- base */
@@ -79,6 +91,12 @@
 /* Components set display, which would otherwise beat the hidden attribute. */
 [hidden] {
   display: none !important;
+}
+
+/* app.ts unhides the toggle; its slot is held so About never moves. */
+.theme-toggle[hidden] {
+  display: inline-flex !important;
+  visibility: hidden;
 }
 
 html {
@@ -116,7 +134,13 @@ a {
   text-underline-offset: 0.2em;
 }
 
-:focus-visible {
+:focus-visible,
+/* The composer line shows the ring for its input; Shorten keeps its own. */
+.composer:has(input:focus-visible, textarea:focus-visible),
+/* The hand-off focuses Copy by script, which browsers often leave without
+   :focus-visible after a mouse submit; show the ring anyway. */
+.link[data-state="just-created"] .copy:focus,
+.checkout .copy:focus {
   outline: var(--focus-ring);
   outline-offset: 2px;
 }
@@ -321,12 +345,6 @@ a {
   box-shadow: 0 0 0 1px var(--rule), var(--shadow);
 }
 
-/* The line shows the ring for its input; Shorten keeps its own. */
-.composer:has(input:focus-visible, textarea:focus-visible) {
-  outline: var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .composer:has([aria-invalid="true"]) {
   box-shadow: 0 0 0 2px var(--red), var(--shadow);
 }
@@ -355,7 +373,6 @@ a {
   width: 100%;
   min-width: 0;
   height: 2.75rem;
-  margin: 0;
   padding: 0;
   border: 0;
   outline: 0;
@@ -369,8 +386,14 @@ a {
   padding-top: 1rem;
 }
 
+/* Lighter than typed text, so the hint never reads as a filled-in value. */
 #url::placeholder {
-  color: var(--ink-muted);
+  color: var(--placeholder);
+}
+
+/* Aliases are saved in lowercase; show them that way while typing. */
+#alias {
+  text-transform: lowercase;
 }
 
 .create .button-primary,
@@ -385,7 +408,8 @@ a {
   background: var(--accent-wash);
   color: var(--accent);
   cursor: progress;
-  scale: 1;
+  /* The label turns cobalt at once; a fading pill would hide it for a frame. */
+  transition: none;
 }
 
 #create-form[data-state="pending"] #url,
@@ -393,17 +417,32 @@ a {
   color: var(--ink-muted);
 }
 
+.form-error,
+.field-hint {
+  padding: 0.5rem var(--inset) 0;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+
 .form-error {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
-  padding: 0.5rem var(--inset) 0;
   color: var(--red);
-  font-size: 0.875rem;
   font-weight: 600;
 }
 
 .form-error:empty {
+  display: none;
+}
+
+/* One error element: an alias error moves under the alias field, in place
+   of the hint it restates. */
+#create-form:has(#alias[aria-invalid="true"]) .form-error {
+  order: 1;
+}
+
+.alias:has([aria-invalid="true"]) .field-hint {
   display: none;
 }
 
@@ -468,7 +507,6 @@ a {
 }
 
 .field-prefix {
-  flex: 0 1 auto;
   /* A long host is cut short so at least 6.5rem stays for typing. */
   max-width: calc(100% - 6.5rem);
   overflow: hidden;
@@ -476,12 +514,6 @@ a {
   font-size: 1.0625rem;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.field-hint {
-  padding: 0.5rem var(--inset) 0;
-  color: var(--ink-muted);
-  font-size: 0.875rem;
 }
 
 /* ---------------------------------------------------------------- list */
@@ -500,7 +532,8 @@ a {
   margin-inline-end: -1rem;
 }
 
-.empty {
+.empty,
+.unavailable {
   padding-block: 1.25rem;
   border-top: 1px solid var(--rule);
   color: var(--ink-muted);
@@ -516,7 +549,7 @@ a {
 /* Rows reach 0.75rem past the column so the new row's wash has room, while
    the hairline (a background) and the text stay on the column's edges. */
 .links-table {
-  margin: 0.25rem -0.75rem 0;
+  margin: 0.5rem -0.75rem 0;
 }
 
 .link {
@@ -524,18 +557,18 @@ a {
   grid-template: "short short" "dest dest" "act count" / minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.125rem 0.75rem;
+  position: relative;
   padding: 0.875rem 0.75rem;
   background: linear-gradient(var(--rule) 0 0) top / calc(100% - 1.5rem) 1px no-repeat;
 }
 
-.link[data-state="just-created"],
-.link[data-state="just-created"] + .link {
-  background: none;
-}
-
 .link[data-state="just-created"] {
   border-radius: var(--radius);
-  background-color: var(--accent-wash);
+  background: var(--accent-wash);
+}
+
+.link[data-state="just-created"] + .link {
+  background: none;
 }
 
 .link td {
@@ -545,10 +578,6 @@ a {
 
 .link-short {
   grid-area: short;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 0.5rem;
 }
 
 .link-short code {
@@ -556,15 +585,23 @@ a {
   overflow-wrap: anywhere;
 }
 
+/* Pinned over the row's top edge, so it never adds a line under a long
+   short link. It goes when app.ts clears the state on the next list update. */
 .badge {
+  position: absolute;
+  inset: -0.625rem auto auto 0.75rem;
   padding: 0.2em 0.6em;
   border-radius: 99rem;
   background: var(--paper-raised);
+  box-shadow: 0 0 0 1px var(--rule);
   color: var(--accent);
   font-size: 0.75rem;
   font-weight: 700;
   line-height: 1.3;
-  white-space: nowrap;
+}
+
+.link:not([data-state]) .badge {
+  display: none;
 }
 
 /* The destination hangs under its short link on the mark's own stroke, used
@@ -585,7 +622,9 @@ a {
   width: 1.25rem;
   height: 0.625rem;
   background: currentColor;
-  mask: url("mark.svg") center / contain no-repeat;
+  /* The mark's path inline, so the stylesheet does not fetch mark.svg again. */
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 14.5H28a4.75 4.75 0 0 0 0-9.5h-7.5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
 }
 
 .link-url {
@@ -609,7 +648,6 @@ a {
 }
 
 [data-count] {
-  display: inline-block;
   font-size: 1.125rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -627,12 +665,27 @@ a {
   min-width: 7rem;
 }
 
-/* The hand-off moves focus here by script, which browsers often leave
-   without :focus-visible after a mouse submit; show the ring anyway. */
-.link[data-state="just-created"] .copy:focus,
-.checkout .copy:focus {
-  outline: var(--focus-ring);
-  outline-offset: 2px;
+/* A failed refresh is shown as well as announced: the live region itself
+   becomes a toast until a timer or the next announcement removes it. */
+#announce[data-state="error"]:not(:empty) {
+  position: fixed !important;
+  inset: auto var(--pad) var(--pad);
+  z-index: 1;
+  width: auto;
+  max-width: 24rem;
+  height: auto;
+  margin: 0 auto;
+  padding: 0.75rem 1rem;
+  clip-path: none;
+  white-space: normal;
+  border-radius: var(--radius);
+  background: var(--ink);
+  box-shadow: var(--shadow);
+  color: var(--paper);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+  text-wrap: balance;
 }
 
 /* ---------------------------------------------------------------- checkout
@@ -745,7 +798,6 @@ a {
 .about {
   inset: auto 0 0;
   width: 100%;
-  max-width: none;
   margin: 0;
   padding: 1.5rem 1.25rem 1.25rem;
   border: 0;
@@ -891,11 +943,10 @@ a {
   }
 }
 
-/* Entrance, on a full page load only: header and main are never swapped by
-   htmx, so this cannot replay. Navigations get no view transition (they broke
-   no-JS form posts); each new page just plays this. The hook of the mark
-   draws in through --fold, which inherits into the <use> shadow tree where
-   page selectors cannot reach. Opacity and transform only; done by 280ms. */
+/* Entrance, on a full page load only: the hook of the mark draws in. The
+   rest of the page is opaque and still from the first paint, so reloads and
+   no-JS posts never flash. --fold inherits into the <use> shadow tree, where
+   page selectors cannot reach. Done by 280ms. */
 @property --fold {
   syntax: "<number>";
   inherits: true;
@@ -903,21 +954,6 @@ a {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .site-header,
-  .workspace,
-  .checkout,
-  .not-found,
-  .site-footer {
-    animation: settle var(--dur-base) var(--ease-out) backwards;
-  }
-
-  .workspace,
-  .checkout,
-  .not-found,
-  .site-footer {
-    animation-delay: 60ms;
-  }
-
   .mark {
     animation: fold-in var(--dur-base) var(--ease-out) 60ms backwards;
   }
@@ -939,15 +975,5 @@ a {
 @keyframes pulse {
   to {
     opacity: 0.3;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*),
-  .alias[open] > .alias-field,
-  .badge-live::before {
-    animation: none !important;
   }
 }

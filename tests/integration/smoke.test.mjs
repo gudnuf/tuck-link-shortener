@@ -2,7 +2,9 @@
 // need a running server. One real Tuck process with its own temp state.
 // Expected values are literals or come from tests/fixtures/validation.json.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { after, before, describe, test } from "node:test";
 import { client, escapeHtml, parseRows, seenContentTypes } from "../support/http.mjs";
 import { ROOT, removeState, startTuck } from "../support/tuck.mjs";
@@ -22,6 +24,20 @@ after(async () => {
   await tuck?.stop();
   if (tuck) removeState(tuck.stateDir);
 });
+
+// The visible text of #form-error: the icon is markup, the message is text.
+function formErrorText(body) {
+  const found = body.match(/<p id="form-error"[^>]*>([\s\S]*?)<\/p>/);
+  assert.ok(found, "the page has #form-error");
+  return found[1].replace(/<[^>]*>/g, "").trim();
+}
+
+// Every element carrying autofocus, as "tag.class".
+function autofocused(body) {
+  return [...body.matchAll(/<(\w+)\b([^>]*)\sautofocus[\s>]/g)].map(
+    ([, tag, attrs]) => `${tag}.${attrs.match(/class="([^"]*)"/)?.[1] ?? ""}`,
+  );
+}
 
 async function totalClicks() {
   return (await c.rows()).reduce((sum, r) => sum + r.count, 0);
@@ -112,7 +128,48 @@ describe("htmx create", () => {
     assert.equal(res.headers.get("hx-retarget"), "#create-form");
     assert.equal(res.headers.get("hx-reswap"), "outerHTML");
     assert.match(res.body, /id="create-form"/);
-    assert.match(res.body, /Add https:\/\/ to the start/);
+    assert.equal(formErrorText(res.body), "Add https:// to the start of the link.");
+  });
+
+  test("409 retargets the form with outerHTML", async () => {
+    await c.create("https://example.com/first-owner", "htmx-taken");
+    const res = await c.post({ url: "https://example.com/second", alias: "htmx-taken" }, { "hx-request": "true" });
+    assert.equal(res.status, 409);
+    assert.equal(res.headers.get("hx-retarget"), "#create-form");
+    assert.equal(res.headers.get("hx-reswap"), "outerHTML");
+    assert.match(res.body, /id="create-form"/);
+    assert.equal(formErrorText(res.body), "That alias is taken. Try another.");
+  });
+
+  test("the fragment autofocuses only the new row's Copy", async () => {
+    const res = await c.post({ url: "https://example.com/focus-fragment" }, { "hx-request": "true" });
+    assert.equal(res.status, 201);
+    assert.deepEqual(autofocused(res.body), ["button.button copy"]);
+  });
+
+  test("the full page autofocuses only the new row's Open", async () => {
+    const code = await c.create("https://example.com/focus-page");
+    const page = await c.request(`/?created=${code}`);
+    assert.deepEqual(autofocused(page.body), ["a.button open"]);
+  });
+
+  test("the list keeps explicit table roles, since CSS overrides its display", async () => {
+    await c.create("https://example.com/roles");
+    const body = (await c.request("/")).body;
+    assert.match(body, /<table class="links-table" role="table">/);
+    assert.equal((body.match(/<thead role="rowgroup">|<tbody role="rowgroup">/g) ?? []).length, 2);
+    assert.equal((body.match(/<th scope="col" role="columnheader"/g) ?? []).length, 4);
+    for (const row of parseRows(body)) {
+      assert.match(row.html, /^<tr id="link-\d+" class="link" role="row"/);
+      assert.equal((row.html.match(/<td class="[^"]*" role="cell">/g) ?? []).length, 4);
+    }
+  });
+
+  test("each row's Copy and Open name their short link", async () => {
+    const code = await c.create("https://example.com/named");
+    const row = (await c.rows()).find((r) => r.short === `${tuck.origin}/${code}`);
+    assert.match(row.html, new RegExp(`<button [^>]*aria-label="Copy ${tuck.origin}/${code}"`));
+    assert.match(row.html, new RegExp(`<a [^>]*aria-label="Open ${tuck.origin}/${code}"`));
   });
 });
 
@@ -134,8 +191,7 @@ describe("validation table (tests/fixtures/validation.json)", () => {
       const res = await c.post({ url: input });
       assert.equal(res.status, row.status, res.body.slice(0, 300));
       assert.match(res.headers.get("content-type"), /^text\/html/);
-      if (row.message) assert.ok(res.body.includes(row.message), `body mentions "${row.message}"`);
-      assert.match(res.body, /id="form-error"[^>]*>[\s\S]*?\S[\s\S]*?<\/p>/, "#form-error has a message");
+      assert.equal(formErrorText(res.body), row.message);
       // Input preserved (rows with control characters or edge whitespace are
       // only checked for status: their preserved form is not specified).
       if (input.trim() === input && !/[\x00-\x1f]/.test(input) && input !== "") {
@@ -144,6 +200,56 @@ describe("validation table (tests/fixtures/validation.json)", () => {
       assert.equal((await c.rows()).length, before, "no row inserted");
     });
   }
+});
+
+// The same server reached by another hostname, as on a LAN address or a
+// preview deploy. fetch() cannot set Host, so this uses node:http.
+function postAs(host, fields) {
+  const body = new URLSearchParams({ url: "", alias: "", ...fields }).toString();
+  return new Promise((ok, fail) => {
+    const req = httpRequest({
+      host: "localhost",
+      port: tuck.port,
+      path: "/links",
+      method: "POST",
+      headers: {
+        host,
+        origin: `http://${host}`,
+        "content-type": "application/x-www-form-urlencoded",
+        "content-length": Buffer.byteLength(body),
+      },
+    }, (res) => {
+      let text = "";
+      res.on("data", (d) => (text += d));
+      res.on("end", () => ok({ status: res.statusCode, body: text }));
+    });
+    req.on("error", fail);
+    req.end(body);
+  });
+}
+
+describe("self-loop on Tuck's own hostname", () => {
+  test("the own hostname is refused on any scheme or port", async () => {
+    const host = `tuck.test:${tuck.port}`;
+    for (const url of ["https://tuck.test/x", "http://tuck.test/x", "http://tuck.test:9/x", "https://TUCK.test.:8443/x"]) {
+      const res = await postAs(host, { url });
+      assert.equal(res.status, 422, url);
+      assert.ok(res.body.includes("That link points back to Tuck"), url);
+    }
+  });
+
+  test("the own hostname with a trailing dot in Host is still refused", async () => {
+    for (const url of ["http://tuck.test/x", "https://tuck.test./x"]) {
+      const res = await postAs(`tuck.test.:${tuck.port}`, { url });
+      assert.equal(res.status, 422, url);
+      assert.equal(formErrorText(res.body), "That link points back to Tuck. Use a link to another site.", url);
+    }
+  });
+
+  test("another host on the same server is still allowed", async () => {
+    const res = await postAs(`tuck.test:${tuck.port}`, { url: "https://other.test/x" });
+    assert.equal(res.status, 303);
+  });
 });
 
 describe("routes and 404", () => {
@@ -201,6 +307,7 @@ describe("aliases", () => {
     await c.create("https://example.com/original", "keep-me");
     const res = await c.post({ url: "https://example.com/other", alias: "keep-me" });
     assert.equal(res.status, 409);
+    assert.equal(formErrorText(res.body), "That alias is taken. Try another.");
     assert.ok(res.body.includes('value="https://example.com/other"'), "url preserved");
     assert.ok(res.body.includes('value="keep-me"'), "alias preserved");
     const head = await c.request("/keep-me", { method: "HEAD" });
@@ -214,15 +321,24 @@ describe("aliases", () => {
     for (const alias of ["checkout", "links", "assets", "Links"]) {
       const res = await c.post({ url: "https://example.com/pay", alias });
       assert.equal(res.status, 409, alias);
-      assert.match(res.body, /That alias is reserved/, alias);
+      assert.equal(formErrorText(res.body), "That alias is reserved. Try another.", alias);
     }
     assert.equal((await c.rows()).length, before);
   });
 
-  test("badly formed alias is 422 and states the rule", async () => {
+  test("badly formed alias is 422, states the rule and marks the alias field", async () => {
     for (const alias of ["ab", "-bad", "bad-", "a_b", "x".repeat(33)]) {
       const res = await c.post({ url: "https://example.com/a", alias });
       assert.equal(res.status, 422, alias);
+      assert.equal(
+        formErrorText(res.body),
+        "Use 3–32 lowercase letters, digits or hyphens for the alias, starting and ending with a letter or digit.",
+        alias,
+      );
+      const input = res.body.match(/<input id="alias"[^>]*>/)[0];
+      assert.ok(input.includes(`value="${alias}"`), alias);
+      assert.match(input, /aria-invalid="true"/, alias);
+      assert.doesNotMatch(res.body.match(/<input id="url"[^>]*>/)[0], /aria-invalid/, alias);
     }
   });
 });
@@ -294,6 +410,49 @@ describe("database failure", () => {
   });
 });
 
+describe("security headers", () => {
+  const html = async () => [
+    await c.request("/"),
+    await c.request("/nope42"),
+    await c.post({ url: "example.com" }),
+    await c.post({ url: "https://example.com/headers" }, { "hx-request": "true" }),
+  ];
+
+  test("HTML responses forbid sniffing, framing, inline scripts and referrer paths", async () => {
+    for (const res of await html()) {
+      assert.match(res.headers.get("content-type"), /^text\/html/);
+      assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+      assert.equal(res.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+      const csp = Object.fromEntries(
+        res.headers.get("content-security-policy").split(";").map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]),
+      );
+      assert.deepEqual(csp["default-src"], ["'self'"]);
+      assert.deepEqual(csp["frame-ancestors"], ["'none'"]);
+      assert.equal(csp["script-src"], undefined, "scripts fall back to default-src 'self'");
+      assert.ok(!(csp["style-src"] ?? []).includes("'unsafe-inline'"), "no inline <style> beyond its hash");
+    }
+  });
+
+  test("the CSP allows the noscript <style> by its hash", async () => {
+    const res = await c.request("/");
+    const style = res.body.match(/<noscript><style>([^<]*)<\/style><\/noscript>/)[1];
+    const hash = `'sha256-${createHash("sha256").update(style).digest("base64")}'`;
+    assert.match(res.headers.get("content-security-policy"), new RegExp(`style-src 'self' ${hash.replaceAll("+", "\\+")}`));
+  });
+
+  test("static assets are nosniff; the redirect stays no-store", async () => {
+    for (const path of ["/assets/tuck.css", "/assets/htmx.min.js", "/favicon.svg"]) {
+      const res = await c.request(path);
+      assert.equal(res.status, 200, path);
+      assert.equal(res.headers.get("x-content-type-options"), "nosniff", path);
+    }
+    const code = await c.create("https://example.com/headers-redirect");
+    const res = await c.request(`/${code}`);
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get("cache-control"), "no-store");
+  });
+});
+
 describe("escaping and guardrails", () => {
   test("a hostile destination renders escaped, never as an href", async () => {
     const evil = 'https://a.com/?q="><script>x</script>';
@@ -330,6 +489,8 @@ describe("escaping and guardrails", () => {
     const before = (await c.rows()).length;
     const foreign = await c.post({ url: DEST }, { origin: "https://evil.example" });
     assert.equal(foreign.status, 403);
+    // origin "" leaves the header out, so only Sec-Fetch-Site can refuse this
+    // (removing that branch turns the test red).
     const fetchSite = await c.post({ url: DEST }, { origin: "", "sec-fetch-site": "cross-site" });
     assert.equal(fetchSite.status, 403);
     assert.equal((await c.rows()).length, before);
