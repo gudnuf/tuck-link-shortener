@@ -45,7 +45,7 @@ class LinkRow(TypedDict):
     id: int
     code: str
     url: str
-    clicks: int  # a note's views
+    clicks: int  # views, for a note
     kind: str  # "link" or "note"
 
 
