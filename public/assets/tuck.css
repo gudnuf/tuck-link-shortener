@@ -520,6 +520,7 @@ html:not([data-can-copy-image]) #copy-image {
   align-items: baseline;
   gap: 0.5rem;
   order: 1;
+  min-height: 2.25rem;
   min-height: 2lh;
   margin-top: -0.25rem;
   /* Under the full-width Shorten, so the message can use the width. */
@@ -1094,6 +1095,7 @@ html:not([data-can-copy-image]) #copy-image {
 
   .form-error {
     grid-area: 2 / 1 / 3 / 3;
+    min-height: 1.125rem;
     min-height: 1lh;
     margin-top: 0;
     padding-inline: var(--inset);

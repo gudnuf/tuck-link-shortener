@@ -52,3 +52,13 @@ test("contract check rejects names absent from contract.html", () => {
     'bad.ts: data "data-foo-bar" is not in tests/fixtures/contract.html',
   ]);
 });
+
+test("every lh length in tuck.css follows a rem fallback for the same property", () => {
+  // Browsers without the lh unit drop the declaration; the line before keeps
+  // the error slot's height. The form error's line-height is 1.125rem.
+  const fallback = { "min-height: 2lh;": "min-height: 2.25rem;", "min-height: 1lh;": "min-height: 1.125rem;" };
+  const lines = readFileSync(join(ROOT, "public/assets/tuck.css"), "utf8").split("\n").map((l) => l.trim());
+  const uses = lines.flatMap((line, i) => (/\d+lh\b/.test(line) ? [i] : []));
+  assert.equal(uses.length, 2);
+  for (const i of uses) assert.equal(lines[i - 1], fallback[lines[i]], `tuck.css line ${i + 1}`);
+});
