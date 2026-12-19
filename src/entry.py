@@ -7,7 +7,9 @@ database query.
 
 from __future__ import annotations
 
+import asyncio
 import sys
+import time
 import traceback
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -17,6 +19,7 @@ from workers import Response, WorkerEntrypoint
 import links
 import views
 from links import CODE_RE, RESERVED, Rejected
+from markup import join
 
 ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD")}
 
@@ -24,6 +27,10 @@ ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD"
 # differently, and pages follow the theme cookie, so nothing may be reused.
 NO_STORE = {"cache-control": "no-store", "vary": "HX-Request"}
 RETARGET = {"hx-retarget": "#create-form", "hx-reswap": "outerHTML"}
+# Seconds from a POST's start to its 201. app.ts gives up after 10 s, and a
+# create that looks failed gets resent, so the list read after the insert
+# stops in time to send the saved row alone.
+SAVE_BUDGET = 6.0
 # Scripts come only from Tuck. The one inline <style> (hiding Copy without JS)
 # is allowed by its hash. Style attributes carry only per-row
 # view-transition-name values, and the one data: image is the mark's CSS mask.
@@ -71,17 +78,22 @@ def cross_site(request: Any, origin: str) -> bool:
 def log_failure(what: str) -> None:
     """Log a caught failure: a template bug must not pass as a D1 outage.
 
-    Only the step or method and path are named, never the request body,
-    query or headers.
+    Only the step or method and path, the exception type and its frames are
+    logged. Exception messages and chained causes are not: an adapter may
+    echo bound values (a submitted URL) in them.
     """
-    print(f"tuck: {what} failed", file=sys.stderr)
-    traceback.print_exc()
+    error = sys.exc_info()[1]
+    frames = "".join(traceback.format_tb(error.__traceback__ if error else None))
+    print(f"tuck: {what} failed: {type(error).__name__}\n"
+          f"Traceback (most recent call last):\n{frames}", end="", file=sys.stderr)
 
 
-async def rows_or_none(db: Any) -> list[dict[str, Any]] | None:
-    """The list, or None when D1 fails: pages then show it as unavailable."""
+async def rows_or_none(db: Any, timeout: float | None = None
+                       ) -> list[dict[str, Any]] | None:
+    """The list, or None when D1 fails or takes over `timeout` seconds: pages
+    then show it as unavailable."""
     try:
-        return await links.all_links(db)
+        return await asyncio.wait_for(links.all_links(db), timeout)
     except Exception:
         log_failure("list read")
         return None
@@ -89,6 +101,7 @@ async def rows_or_none(db: Any) -> list[dict[str, Any]] | None:
 
 async def post_link(request: Any, db: Any, origin: str, cookie: str | None,
                     is_htmx: bool) -> Response:
+    start = time.monotonic()
     fields = parse_qs(await request.text(), keep_blank_values=True)
     raw_url = fields.get("url", [""])[0]
     raw_alias = fields.get("alias", [""])[0]
@@ -105,13 +118,16 @@ async def post_link(request: Any, db: Any, origin: str, cookie: str | None,
         if not is_htmx:
             return redirect(f"/?created={link['code']}", 303)
         # The row is committed: a failed list read must not report a failure.
-        fragment = views.created_fragment(origin, await rows_or_none(db), link)
+        rows = await rows_or_none(db, SAVE_BUDGET - (time.monotonic() - start))
+        fragment = views.created_fragment(origin, rows, link)
         return html(fragment, 201)
 
     form = views.form(origin, raw_url, raw_alias, refusal)
     if is_htmx:
         # The form failed, not the list: swap it in place, without a transition.
-        return html(form, refusal.status, RETARGET)
+        # A failed save marks no field, so the live region says what happened.
+        announce = views.announce(str(refusal)) if refusal.field is None else ""
+        return html(join([form, announce]), refusal.status, RETARGET)
     # After a D1 failure the list is not read again.
     rows = None if refusal.status == 503 else await rows_or_none(db)
     return html(views.home(origin, rows, cookie, form_html=form), refusal.status)

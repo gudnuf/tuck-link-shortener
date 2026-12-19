@@ -38,13 +38,14 @@
     [data-network-error]         on #form-error: the message shown when the
                                  request fails before any response
     style="view-transition-name: link-<id>" on each row (signature motion)
-    autofocus                    on the just-created row's Copy and Open, or on
-                                 the invalid field of an error-state form
-                                 (htmx focuses the first after the swap; the
-                                 browser does on a full page, and without JS
-                                 it skips the hidden Copy and lands on Open). The field's
-                                 aria-describedby reads #form-error with it,
-                                 so #form-error has no alert role.
+    autofocus                    one per response: the just-created row's Copy
+                                 in the htmx fragment, its Open on a full page
+                                 (Copy is hidden without JS); the invalid field
+                                 of an error-state form; or Shorten when a save
+                                 failed with no field at fault. Each carries
+                                 aria-describedby="form-error" when it marks an
+                                 error, so #form-error has no alert role. The
+                                 htmx 503 also fills #announce out of band.
     #form-error                  one element; CSS shows it under the alias
                                  field when #alias is the invalid one.
     noscript                     the page head hides .copy when scripts are
@@ -216,7 +217,7 @@
           <td class="link-count"><span data-count>0</span></td>
           <td class="link-actions">
             <button class="button copy" type="button" data-copy="http://localhost:8787/k3m9q2" data-state="copied" autofocus><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2"/></svg>Copied</button>
-            <a class="button open" href="http://localhost:8787/k3m9q2" target="_blank" rel="noopener" autofocus>Open</a>
+            <a class="button open" href="http://localhost:8787/k3m9q2" target="_blank" rel="noopener">Open</a>
           </td>
         </tr>
         <tr id="link-1" class="link" style="view-transition-name: link-1">
@@ -286,7 +287,7 @@
 
 <!-- ============================================================ error -->
 <section class="contract-state" data-contract="error">
-<p class="contract-label">state: error (422 invalid or 409 taken/reserved; input preserved; alias details open when the alias is at fault)</p>
+<p class="contract-label">state: error (422 invalid or 409 taken/reserved; a 503 failed save has the same shape with no field marked and Shorten autofocused; input preserved; alias details open when the alias is at fault, without the settle animation)</p>
 <header class="site-header">
   <a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false"><use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
   <div class="site-tools">
@@ -355,7 +356,7 @@
 
 <!-- ============================================================ unavailable -->
 <section class="contract-state" data-contract="unavailable">
-<p class="contract-label">state: unavailable (the link was saved, then reading the list failed. The full page shows the note without a table; after a no-JS create it adds "Saved: &lt;short url&gt;" with Copy and Open inside .unavailable)</p>
+<p class="contract-label">state: unavailable (the link was saved, then reading the list failed. The full page shows the note without a table; after a no-JS create, ?created= adds "Tuck could not confirm this link was saved. Open it to check: &lt;short url&gt;" with Copy and Open (Open autofocused) inside .unavailable, since the query proves no save)</p>
 <section id="links" class="links" data-state="unavailable" aria-labelledby="links-title">
   <div class="links-head">
     <h2 id="links-title" class="links-title">Links</h2>

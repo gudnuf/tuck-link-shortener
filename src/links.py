@@ -52,7 +52,7 @@ class Rejected(ValueError):
 
 
 def _is_loopback(host: str) -> bool:
-    """`host` is in browser form: lowercase, no trailing dot or brackets."""
+    """`host` is in browser form without its trailing dot or brackets."""
     if host == "localhost" or host.endswith(".localhost"):
         return True
     try:
@@ -105,12 +105,20 @@ def normalize_url(raw: str, *, own_origin: str) -> str:
     # Parse the authority alone. A path other than "/" means the browser ends
     # the host earlier than urlsplit does (a backslash, for one).
     dest = _parse(f"{parts.scheme}://{parts.netloc}/")
-    # A trailing dot is the fully-qualified spelling of the same host.
-    host = dest.hostname.removesuffix(".") if dest and dest.pathname == "/" else ""
+    hostname = dest.hostname if dest and dest.pathname == "/" else ""
+    # A trailing dot names the same DNS host, so comparisons ignore it. The
+    # stored URL keeps it: browsers treat example.com. as a separate origin.
+    host = hostname.removesuffix(".")
     if not (host.startswith("[") or (
         HOST.fullmatch(host) and ("." in host or host == "localhost")
     )):
         raise Rejected("Use a full domain name, like example.com.")
+    # RFC 1035 limits that the WHATWG parser does not enforce. A valid IP
+    # literal is always well under both.
+    if len(host) > 253 or max(map(len, host.split("."))) > 63:
+        raise Rejected(
+            "Use a real domain name: 63 characters or fewer between dots, 253 in all."
+        )
 
     # Tuck's own hostname loops on any scheme or port. A loopback host loops
     # only on Tuck's port, so a local fixture on another port stays allowed.
@@ -125,7 +133,7 @@ def normalize_url(raw: str, *, own_origin: str) -> str:
 
     # Rebuild only the host: the rest keeps its `%XX`, lone `%`, dot segments
     # and bare trailing `?` or `#` exactly as typed.
-    netloc = f"{host}:{dest.port}" if dest.port else host
+    netloc = f"{hostname}:{dest.port}" if dest.port else hostname
     rest = s[len(parts.scheme) + 3 + len(parts.netloc) :]
     rest = "".join(
         c if c.isascii() else "".join(f"%{b:02X}" for b in c.encode()) for c in rest

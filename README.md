@@ -130,7 +130,8 @@ The validation table was committed as literal fixtures (`33f63c9`) before `norma
   - A reputation check would look up each destination in a threat feed (Google Safe Browsing, URLhaus) when it is created, and again on redirect because a site can turn bad later. It blocks known phishing and malware, but it adds an API key, a network call on create, a cache table, a choice of failing open or closed when the feed is down, and a warning page in place of the 302 for flagged links. It also sends every stored URL to a third party, and the demo stops working offline.
 - Only `http` and `https` are accepted. URLs with credentials (`user:pass@`) and URLs that point back at Tuck itself (including IPv4-mapped loopback) are rejected.
 - Aliases that collide with routes (`links`, `assets`, `checkout`, any case) return 409.
-- All HTML goes through an escape-by-default helper. `?created=` only selects a row and the 404 page never echoes the path.
+- All HTML goes through an escape-by-default helper. `?created=` selects a row; when the list cannot load it is shown only as a well-formed code, with "Tuck could not confirm this link was saved", never "Saved". The 404 page never echoes the path.
+- Failure logs name the step, the exception type and its frames, never the exception message, which may echo a submitted URL.
 - `POST /links` from a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) returns 403.
 - There is no rate limiting and no authentication; anyone who can reach the server can create links. This applies to the preview deploy too.
 
@@ -141,7 +142,7 @@ _(pending: each line confirmed by a named test at the release SHA)_
 - Counts include chat unfurlers and browser prefetch (see the click definition).
 - The list is global and unbounded because there are no accounts. Fine on localhost, wrong for a public deployment.
 - IDN hosts are shown as punycode (`xn--…`) on purpose. Showing Unicode would let a look-alike host pass for a real one (homograph spoofing).
-- Without JavaScript, focus after creating lands on Open (Copy is hidden). That fallback relies on the first `[autofocus]` element winning and is verified in Chromium only.
+- Without JavaScript, focus after creating lands on Open, the full page's only `autofocus` (Copy is hidden). Verified in Chromium only.
 - No testing yet with a real screen reader, in Firefox or Safari, or on a real phone. Phone layouts are tested in Chromium emulation at 360px. Over a LAN address the page is a non-secure context, so phones get the clipboard fallback (the URL shown selected).
 - Without JavaScript, a fast double submit can create two rows. The fix in `a90d396` is client-side.
 - Submitting the same destination twice creates two links; there is no dedupe.

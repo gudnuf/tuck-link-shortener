@@ -488,7 +488,9 @@ a {
   cursor: text;
 }
 
-.alias[open] > .alias-field {
+/* Only an opening by hand settles in: an error form that keeps the alias open
+   arrives still (PLAN.md §3, failures never animate). */
+.create:not([data-state="error"]) .alias[open] > .alias-field {
   animation: settle var(--dur-base) var(--ease-out);
 }
 
@@ -568,6 +570,11 @@ a {
 
 .link-short code {
   font: 650 1rem/1.4 var(--font-code);
+}
+
+/* A short URL has no spaces; on a phone it breaks anywhere, in a row or in
+   the unavailable note. */
+[data-short-url] {
   overflow-wrap: anywhere;
 }
 
