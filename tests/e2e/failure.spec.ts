@@ -80,7 +80,10 @@ test.describe("database failure (503)", () => {
 test.describe("request timeout", () => {
   test.use({ allowedConsoleErrors: /^htmx:(timeout|afterRequest)\b/ });
 
-  test("a create that never answers times out, restores the control, and a retry succeeds", async ({ page }, info) => {
+  test("a create that never answers times out, restores the control, and a retry succeeds", async ({ page, browserName }, info) => {
+    // Playwright's WebKit never fires an XHR timeout on a routed request, held
+    // or slow. WebKit itself does: a timeout against a real hanging server fires.
+    test.skip(browserName === "webkit", "page.route suppresses XHR timeouts in Playwright's WebKit");
     test.setTimeout(60_000);
     const destination = uniqueUrl(info);
     await page.goto("/");
