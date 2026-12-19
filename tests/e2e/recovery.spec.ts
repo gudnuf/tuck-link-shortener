@@ -185,7 +185,8 @@ test.describe("list updates", () => {
 
 test.describe("offline toast", () => {
   for (const motion of ["reduce", "no-preference"] as const) {
-    test(`with ${motion} motion the toast hides after 6 s${motion === "reduce" ? " without animating" : ""}`, async ({ page, context }) => {
+    // PLAN.md §3: failures never animate, with or without reduced motion.
+    test(`with ${motion} motion the toast shows and hides after 6 s without animating`, async ({ page, context }) => {
       await page.emulateMedia({ reducedMotion: motion });
       await page.clock.install();
       await page.goto("/");
@@ -194,9 +195,7 @@ test.describe("offline toast", () => {
       const toast = page.locator("#announce");
       await expect(toast).toHaveAttribute("data-state", "error");
       await expect(toast).toBeInViewport();
-      if (motion === "reduce") {
-        expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
-      }
+      expect(await toast.evaluate((el) => el.getAnimations().length)).toBe(0);
       await page.clock.runFor(6_100);
       await expect(toast).not.toHaveAttribute("data-state", /.*/);
       await context.setOffline(false);
