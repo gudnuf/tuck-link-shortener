@@ -1,0 +1,3 @@
+[workspace]
+members = ["wallet", "contract/rust"]
+resolver = "3"

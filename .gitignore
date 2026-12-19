@@ -23,6 +23,7 @@ pylock.toml
 result
 result-*
 # Phase 2 wallet: build output and wallet state (databases hold bearer proofs)
+/target/
 wallet/target/
 wallet/state/
 *.sqlite
