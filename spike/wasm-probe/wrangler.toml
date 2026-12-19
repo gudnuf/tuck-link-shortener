@@ -1,0 +1,17 @@
+# Local only: `wrangler dev`. Never deployed.
+name = "wasm-probe"
+main = "build/index.js"
+compatibility_date = "2026-12-17"
+# CDK's wasm transport sends `redirect: "error"`, which workerd refuses without this flag.
+compatibility_flags = ["fetch_redirect_error"]
+
+[build]
+command = "worker-build --release"
+
+[[durable_objects.bindings]]
+name = "WALLET"
+class_name = "WalletProbe"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WalletProbe"]
