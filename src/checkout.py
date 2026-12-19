@@ -29,10 +29,12 @@ PREFIX = "/checkout/"
 CAPABILITY = re.compile(r"[A-Za-z0-9_-]{43}")  # secrets.token_urlsafe(32)
 NPUB = re.compile(r"npub:[0-9a-f]{64}")
 # The capability is a bearer value in the path (never a query string): keep it
-# out of shared caches, Referer headers and search indexes. The site's CSP and
-# nosniff apply too; no-referrer replaces its Referrer-Policy.
+# out of shared caches, other origins' Referer headers and search indexes. The
+# site's CSP and nosniff apply too. same-origin, not no-referrer: no-referrer
+# makes Chromium send `Origin: null` on the no-JS Pay POST, which cross_site()
+# refuses.
 HEADERS = {**views.SECURITY, "cache-control": "no-store",
-           "referrer-policy": "no-referrer", "x-robots-tag": "noindex"}  # fmt: skip
+           "referrer-policy": "same-origin", "x-robots-tag": "noindex"}  # fmt: skip
 # app.ts swaps a 503 only when it names its target (any other 503 is plain text).
 RETARGET = {"hx-retarget": "#checkout"}
 HTML = {"content-type": "text/html; charset=utf-8", **HEADERS}
@@ -59,8 +61,8 @@ ORDER = """<div class="order">
 BADGE = ' <span class="badge{live}">{badge}</span>'
 DEST = '<p class="link-dest"><span class="link-url" title="{url}">{url}</span></p>\n'
 SHORT_URL = Markup(" data-short-url")
-# no-referrer is already the page's policy; rel repeats it on the one link
-# that opens another tab.
+# Open goes to the short URL, which redirects to another origin; noreferrer
+# keeps the checkout path out of even Tuck's own Referer on that hop.
 ACTIONS = """<div class="link-actions">
 <button class="button copy" type="button" data-copy="{short}" \
 aria-label="Copy {short}" autofocus>Copy</button>
@@ -287,16 +289,6 @@ def unavailable(path: str, cookie: str | None) -> Markup:
     return main("unavailable", TITLES["unavailable"], body, cookie, focus=FOCUS)
 
 
-def refused(request: Any, origin: str, cross_site: Callable[[Any, str], bool]) -> bool:
-    """entry's cross-site check, except for this page's own no-JS POST: under
-    no-referrer, Chromium sends it with `Origin: null`. Sec-Fetch-Site is set
-    by the browser, so same-origin there is trusted; without it, refuse."""
-    if (request.headers.get("origin") == "null"
-            and request.headers.get("sec-fetch-site") == "same-origin"):  # fmt: skip
-        return False
-    return cross_site(request, origin)
-
-
 async def route(request: Any, db: Any, wallet: orders.Wallet,
                 cross_site: Callable[[Any, str], bool]) -> Response:
     """Answer any request under /checkout/; `cross_site` is entry's check."""
@@ -307,7 +299,7 @@ async def route(request: Any, db: Any, wallet: orders.Wallet,
     if method not in ("GET", "POST"):
         return Response("Method not allowed\n", status=405,
                         headers={"allow": "GET, POST", **plain})  # fmt: skip
-    if method == "POST" and refused(request, origin, cross_site):
+    if method == "POST" and cross_site(request, origin):
         return Response("Cross-site request refused\n", status=403, headers=plain)
     capability = parts.path.removeprefix(PREFIX)
     extra: dict[str, str] = {}
