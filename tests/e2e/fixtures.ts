@@ -48,21 +48,13 @@ export const formError = (page: Page) => page.locator("#form-error");
 export const rowFor = (page: Page, destination: string) =>
   page.locator("#links").getByRole("row").filter({ hasText: destination });
 
-// The folded alias section, found by the input it holds rather than by class.
-export const aliasDetails = (page: Page) => page.locator("details").filter({ has: page.locator("#alias") });
-
-export async function openAlias(page: Page) {
-  const details = aliasDetails(page);
-  if (!(await details.evaluate((d) => (d as HTMLDetailsElement).open))) {
-    await page.locator("summary", { hasText: "Custom alias (optional)" }).click();
-  }
-  return page.getByRole("textbox", { name: "Custom alias (optional)" });
-}
+// The slug of the "Your link" preview line, found by its accessible name.
+export const aliasField = (page: Page) => page.getByRole("textbox", { name: /custom alias \(optional/ });
 
 // Create through the real form; resolves with the new row.
 export async function create(page: Page, destination: string, alias?: string) {
   await field(page).fill(destination);
-  if (alias !== undefined) await (await openAlias(page)).fill(alias);
+  if (alias !== undefined) await aliasField(page).fill(alias);
   await shorten(page).click();
   const row = rowFor(page, destination);
   await expect(row).toHaveCount(1);

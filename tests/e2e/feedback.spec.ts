@@ -1,11 +1,11 @@
 // Polish round: where focus and messages land after an alias error, and
 // feedback that used to be missing or to flicker.
-import { create, expect, field, formError, openAlias, shorten, test, uniqueUrl } from "./fixtures";
+import { create, expect, field, formError, aliasField, shorten, test, uniqueUrl } from "./fixtures";
 
 test("an alias error puts focus in the alias field and shows the message under it", async ({ page }, info) => {
   await page.goto("/");
   await field(page).fill(uniqueUrl(info));
-  await (await openAlias(page)).fill("links");
+  await aliasField(page).fill("links");
   await shorten(page).click();
   await expect(formError(page)).toContainText("That alias is reserved");
   const alias = page.locator("#alias");
@@ -19,7 +19,6 @@ test("an alias error puts focus in the alias field and shows the message under i
 
 test("the alias hint says the alias is saved in lowercase", async ({ page }) => {
   await page.goto("/");
-  await openAlias(page);
   await expect(page.getByText("Saved in lowercase")).toBeVisible();
 });
 

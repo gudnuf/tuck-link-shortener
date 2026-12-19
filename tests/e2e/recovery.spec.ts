@@ -2,7 +2,7 @@
 // the list read failed, list updates that arrive out of order or race a
 // create, pages without a list, the clipboard fallback, and quiet motion.
 import type { Page, Route } from "@playwright/test";
-import { create, expect, field, formError, openAlias, rowFor, shorten, test, uniqueUrl } from "./fixtures";
+import { create, expect, field, formError, rowFor, shorten, test, uniqueUrl } from "./fixtures";
 
 const SAVE_ERROR = "Tuck could not save that link. Try again.";
 const frames = (page: Page) =>
@@ -172,8 +172,11 @@ test.describe("list updates", () => {
     await page.request.get(`/${code}`, { maxRedirects: 0 });
     await page.locator("#refresh").click();
     await expect(count).toHaveText("1");
+    // The pressed Refresh arrow turns; nothing else may move.
     const running = await page.evaluate(() =>
-      document.getAnimations().map((a) => `${(a.effect as KeyframeEffect).target?.nodeName} ${(a as CSSAnimation).animationName ?? "script"}`),
+      document.getAnimations()
+        .filter((a) => !(a.effect as KeyframeEffect).target?.closest("#refresh"))
+        .map((a) => `${(a.effect as KeyframeEffect).target?.nodeName} ${(a as CSSAnimation).animationName ?? "script"}`),
     );
     expect(running).toEqual([]);
   });
@@ -259,24 +262,6 @@ test.describe("motion with no reduced-motion preference", () => {
     // The update a returning tab starts.
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(row).not.toHaveAttribute("data-state", /.*/);
-    await frames(page);
-    expect(await page.evaluate(() => (window as Recorded).recorded)).toEqual([]);
-  });
-
-  test("an error form with a preserved alias appears without the disclosure animation", async ({ page }, info) => {
-    await page.goto("/");
-    await field(page).fill(uniqueUrl(info));
-    // Opening it by hand animates; that motion ends before the submit.
-    await (await openAlias(page)).fill("x");
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
-    await page.evaluate(() => {
-      const w = window as Recorded;
-      w.recorded = [];
-      document.addEventListener("animationstart", (e) => w.recorded!.push(e.animationName));
-    });
-    await shorten(page).click();
-    await expect(page.locator("#create-form")).toHaveAttribute("data-state", "error");
-    await expect(page.locator("#alias")).toHaveValue("x");
     await frames(page);
     expect(await page.evaluate(() => (window as Recorded).recorded)).toEqual([]);
   });
