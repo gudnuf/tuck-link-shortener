@@ -29,6 +29,15 @@ test("clicks is changed only by the one UPDATE … RETURNING statement", () => {
   assert.deepEqual(writes, [writer], "no other statement writes clicks");
 });
 
+test("views is changed only by the one UPDATE … RETURNING statement", () => {
+  const sql = pythonSources().flatMap((s) => stringLiterals(s.text));
+  const writer =
+    "UPDATE notes SET views = views + 1, failures = 0 WHERE code = ? AND locked_until <= unixepoch() RETURNING body";
+  assert.equal(sql.filter((s) => s.includes(writer)).length, 1, "the unlock statement appears exactly once");
+  const writes = sql.filter((s) => /\b(UPDATE|INSERT|REPLACE|UPSERT)\b/i.test(s) && /\bviews\b/i.test(s));
+  assert.deepEqual(writes, [writer], "no other statement writes views");
+});
+
 test("CODE_RE and RESERVED are defined only in src/links.py", () => {
   for (const { file, text } of pythonSources()) {
     const defines = /^(CODE_RE|RESERVED)\b[^=\n]*=/m.test(text);

@@ -185,14 +185,17 @@ export async function startTuck({ stateDir, port, readyTimeoutMs = 180_000 } = {
   }
 
   // Runs SQL against this instance's local D1 (used to cause a real database
-  // failure, e.g. renaming the links table away and back).
+  // failure, e.g. renaming the links table away and back) and returns the
+  // rows it selected.
   function sql(command) {
     const res = spawnSync(
       "uv",
-      ["run", "pywrangler", "d1", "execute", "DB", "--local", "--persist-to", stateDir, "--command", command],
+      ["run", "pywrangler", "d1", "execute", "DB", "--local", "--persist-to", stateDir, "--json",
+        "--command", command],
       { cwd: ROOT, env: ENV, encoding: "utf8" },
     );
     if (res.status !== 0) throw new Error(`d1 execute failed (${res.status}):\n${res.stdout}\n${res.stderr}`);
+    return JSON.parse(res.stdout.slice(res.stdout.indexOf("[")))[0].results;
   }
 
   return { origin, port, stateDir, stop, sql, log };

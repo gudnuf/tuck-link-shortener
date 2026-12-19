@@ -9,6 +9,8 @@ running Worker.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import sqlite3
 import sys
 import types
 from pathlib import Path
@@ -34,9 +36,38 @@ class Response:
         self.body, self.status, self.headers = body, status, dict(headers or {})
 
 
-sys.modules["js"] = types.SimpleNamespace(URL=FakeURL)
+class _Subtle:
+    """WebCrypto PBKDF2 via CPython's hashlib, which Pyodide lacks."""
+
+    async def importKey(self, fmt, key, algorithm, extractable, usages):
+        assert (fmt, algorithm, extractable, usages) == ("raw", "PBKDF2", False, ["deriveBits"])
+        return bytes(key)
+
+    async def deriveBits(self, params, key, length):
+        assert (params["name"], params["hash"]) == ("PBKDF2", "SHA-256")
+        return hashlib.pbkdf2_hmac("sha256", key, bytes(params["salt"]), params["iterations"],
+                                   length // 8)
+
+
+class FakeUint8Array:
+    @staticmethod
+    def new(buffer: bytes) -> SimpleNamespace:
+        return SimpleNamespace(to_py=lambda: memoryview(buffer))
+
+
+def to_js(value, dict_converter=None):
+    return value
+
+
+sys.modules["js"] = types.SimpleNamespace(
+    URL=FakeURL, crypto=SimpleNamespace(subtle=_Subtle()),
+    Object=SimpleNamespace(fromEntries=dict), Uint8Array=FakeUint8Array,
+)
+sys.modules["pyodide"] = types.ModuleType("pyodide")
+sys.modules["pyodide.ffi"] = types.SimpleNamespace(to_js=to_js)
 sys.modules["workers"] = types.SimpleNamespace(Response=Response, WorkerEntrypoint=object)
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 
 
 class DBError(RuntimeError):
@@ -104,3 +135,48 @@ class Request:
 
     async def text(self) -> str:
         return self._body
+
+
+class SqliteDB:
+    """Real SQLite with every migration applied, behind D1's async interface.
+
+    A statement whose SQL starts with one of `fail` raises a DBError.
+    """
+
+    def __init__(self, fail: tuple[str, ...] = ()):
+        self.conn = sqlite3.connect(":memory:")
+        self.conn.row_factory = sqlite3.Row
+        for migration in sorted((ROOT / "migrations").glob("*.sql")):
+            self.conn.executescript(migration.read_text())
+        self.fail = fail
+
+    def prepare(self, sql: str) -> _SqlStatement:
+        return _SqlStatement(self, sql)
+
+    def query(self, sql: str, *args: object) -> list[dict]:
+        rows = [dict(r) for r in self.conn.execute(sql, args).fetchall()]
+        self.conn.commit()
+        return rows
+
+    def execute(self, sql: str, args: tuple) -> list[dict]:
+        # D1 turns Python None into JS undefined, not NULL (AGENTS.md gotchas).
+        assert None not in args, f"None bound in {sql}"
+        if self.fail and sql.startswith(self.fail):
+            raise DBError("D1_ERROR: failed")
+        return self.query(sql, *args)
+
+
+class _SqlStatement:
+    def __init__(self, db: SqliteDB, sql: str):
+        self.db, self.sql, self.args = db, sql, ()
+
+    def bind(self, *args: object) -> _SqlStatement:
+        self.args = args
+        return self
+
+    async def first(self) -> dict | None:
+        rows = self.db.execute(self.sql, self.args)
+        return rows[0] if rows else None
+
+    async def all(self) -> SimpleNamespace:
+        return SimpleNamespace(results=self.db.execute(self.sql, self.args))
