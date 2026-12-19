@@ -66,7 +66,7 @@ The human stepped away and asked for Phase 1 to be finished for their review and
 - The human's mobile feedback: rows are too wordy; the click count becomes an icon plus a number.
 - The deck becomes a verification tool: every claim cites a SHA, path or command, and it is written as a briefing to the human, with honest attribution.
 
-## Overnight: the human's feedback in, CI green, final review (23:50 to 01:30)
+## Overnight: the human's feedback in, CI green, final review (23:50 to 01:29)
 
 The human asked for all their feedback and UI polish in Phase 1, the docs rewrite in Tuck's voice as its own PR, and a setup that works on any likely reviewer machine, then went to bed.
 
