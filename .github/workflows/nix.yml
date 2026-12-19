@@ -64,5 +64,6 @@ jobs:
           [ "$(count)" = 1 ] || { echo "count after restart: $(count)"; exit 1; }
           stop
           echo "nix run on Linux: created, redirected, counted, persisted"
-      - if: failure()
+      - name: Launcher log
+        if: always()
         run: cat "$RUNNER_TEMP/tuck.log" || true
