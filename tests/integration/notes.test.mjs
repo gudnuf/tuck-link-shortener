@@ -39,8 +39,8 @@ function noteRow(code) {
 }
 
 function errorText(body) {
-  const found = body.match(/<p id="note-error"[^>]*>([\s\S]*?)<\/p>/);
-  assert.ok(found, "the page has #note-error");
+  const found = body.match(/<p id="form-error"[^>]*>([\s\S]*?)<\/p>/);
+  assert.ok(found, "the page has #form-error");
   return found[1].replace(/<[^>]*>/g, "").trim();
 }
 
@@ -128,6 +128,18 @@ describe("notes", () => {
     }
     // The limits themselves are accepted (createNote asserts the 303).
     await createNote("x".repeat(20_000), "", "12345678");
+  });
+
+  test("the list shows a note's short link, the word Note and its views, never its content", async () => {
+    const code = await createNote("list-secret-body", "listed-note");
+    await unlock(code, PASSWORD);
+    const page = await c.request("/");
+    const row = page.body.match(/<tr id="note-\d+"[\s\S]*?<\/tr>/g).find((r) => r.includes("/listed-note<"));
+    assert.ok(row, "the note has a row");
+    assert.match(row, /data-kind="note"/);
+    assert.match(row, /<span class="link-url" title="Note">Note<\/span>/);
+    assert.match(row, /<span data-count>1<\/span>/);
+    assert.ok(!page.body.includes("list-secret-body"));
   });
 
   test("links and notes share one namespace in both directions", async () => {

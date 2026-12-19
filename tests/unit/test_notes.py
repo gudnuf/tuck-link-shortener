@@ -42,8 +42,8 @@ def note(db, code="abc234"):
 
 
 def error_text(body):
-    found = re.search(r'<p id="note-error"[^>]*>([\s\S]*?)</p>', body)
-    assert found, "the page has #note-error"
+    found = re.search(r'<p id="form-error"[^>]*>([\s\S]*?)</p>', body)
+    assert found, "the page has #form-error"
     return re.sub(r"<[^>]*>", "", found[1]).strip()
 
 
@@ -82,6 +82,83 @@ class Create(unittest.TestCase):
         self.assertIn('action="/notes" method="post"', res.body)
         self.assertIn('<input id="password" name="password" type="password"', res.body)
         self.assertEqual(res.headers["cache-control"], "no-store")
+
+
+HX = {"hx-request": "true"}
+
+
+class Editor(unittest.TestCase):
+    def test_the_header_links_to_the_editor_on_every_page(self):
+        for path in ["/", "/notes", "/no-such-code"]:
+            res = run(SqliteDB(), "GET", path)
+            self.assertIn('<a class="button note-link" href="/notes">New note</a>', res.body, path)
+
+    def test_the_editor_previews_only_the_body_as_you_type(self):
+        res = run(SqliteDB(), "GET", "/notes")
+        self.assertIn('hx-post="/notes/preview" hx-trigger="input changed delay:300ms" '
+                      'hx-params="body" hx-target="#note-preview" hx-swap="outerHTML" '
+                      'hx-sync="this:replace"', res.body)
+        self.assertIn('<div id="note-preview" class="note-body">\n</div>', res.body)
+        self.assertIn('<div id="announce" class="visually-hidden" role="status" '
+                      'aria-live="polite"></div>', res.body)
+
+    def test_a_rejected_form_shows_the_preview_of_the_kept_body(self):
+        res = create(SqliteDB(), body="**kept**", password="short")
+        self.assertIn('<div id="note-preview" class="note-body">\n'
+                      "<p><strong>kept</strong></p>\n</div>", res.body)
+
+    def test_htmx_create_swaps_in_the_saved_link_and_announces_it(self):
+        db = SqliteDB()
+        res = run(db, "POST", "/notes", {"body": "x", "password": PASSWORD, "alias": ""}, HX)
+        self.assertEqual(res.status, 201)
+        self.assertTrue(res.body.startswith('<div id="note-created" class="note-created">'))
+        self.assertNotIn("<html", res.body)
+        self.assertIn("<code data-short-url>https://tuck.test/abc234</code>", res.body)
+        self.assertIn('data-copy="https://tuck.test/abc234" '
+                      'aria-label="Copy https://tuck.test/abc234" autofocus>Copy</button>',
+                      res.body)
+        self.assertIn('<a class="button open" href="https://tuck.test/abc234" '
+                      'target="_blank" rel="noopener"', res.body)
+        self.assertIn('<div id="announce" hx-swap-oob="innerHTML">Note saved</div>', res.body)
+        self.assertNotIn(PASSWORD, res.body)
+
+    def test_htmx_errors_swap_the_form_in_place(self):
+        for fields, status in [({"body": ""}, 422), ({"alias": "links"}, 409)]:
+            res = run(SqliteDB(), "POST", "/notes",
+                      {"body": "x", "password": PASSWORD, "alias": "", **fields}, HX)
+            self.assertEqual(res.status, status, fields)
+            self.assertEqual(res.headers["hx-retarget"], "#note-form")
+            self.assertEqual(res.headers["hx-reswap"], "outerHTML")
+            self.assertTrue(res.body.startswith('<form id="note-form"'), fields)
+            self.assertNotIn(PASSWORD, res.body)
+
+
+class ListRows(unittest.TestCase):
+    def test_a_note_is_listed_with_its_short_link_the_word_note_and_its_views(self):
+        db = SqliteDB()
+        run(db, "POST", "/links", {"url": "https://example.com/first", "alias": ""},
+            codes=("lnk234",))
+        create(db, body="secret body", alias="team-note")
+        page = run(db, "GET", "/").body
+        self.assertIn('<tr id="note-1" class="link" role="row" data-kind="note" '
+                      'style="view-transition-name: note-1">', page)
+        self.assertIn('<tr id="link-1" class="link" role="row" '
+                      'style="view-transition-name: link-1">', page)
+        self.assertLess(page.index('id="note-1"'), page.index('id="link-1"'))
+        self.assertIn('<code data-short-url>https://tuck.test/team-note</code>', page)
+        self.assertIn('<span class="link-url" title="Note">Note</span>', page)
+        self.assertNotIn("secret body", page)
+        run(db, "POST", "/team-note", {"password": PASSWORD})
+        fragment = run(db, "GET", "/links", headers=HX).body
+        found = re.search(r'id="note-1"[\s\S]*?<span data-count>(\d+)</span>', fragment)
+        self.assertEqual(found[1], "1")
+
+    def test_created_marks_a_note_row_just_created(self):
+        db = SqliteDB()
+        create(db)
+        page = run(db, "GET", "/?created=abc234").body
+        self.assertIn('<tr id="note-1" class="link" role="row" data-kind="note" '
+                      'data-state="just-created"', page)
 
 
 class Namespace(unittest.TestCase):
