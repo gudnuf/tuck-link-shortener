@@ -32,6 +32,34 @@ test("invalid input shows the server message, focuses the field, keeps the input
   await expect(page).toHaveURL(/\/$/);
 });
 
+test("the fields cannot change while a create is in flight, so a 422 shows what was sent", async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  let sent = new URLSearchParams();
+  await page.route("**/links", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    sent = new URLSearchParams(route.request().postData() ?? "");
+    await gate;
+    await route.fallback();
+  });
+  await field(page).fill("example.com/sent");
+  await aliasField(page).fill("sent-alias");
+  await shorten(page).click();
+  await expect(page.locator("#create-form")).toHaveAttribute("data-state", "pending");
+  for (const [input, value] of [[field(page), "example.com/sent"], [aliasField(page), "sent-alias"]] as const) {
+    await expect(input).not.toBeEditable();
+    await input.click();
+    await page.keyboard.type("x");
+    await expect(input).toHaveValue(value);
+  }
+  release();
+  await expect(formError(page)).toContainText("Add https:// to the start");
+  expect([sent.get("url"), sent.get("alias")]).toEqual(["example.com/sent", "sent-alias"]);
+  await expect(field(page)).toHaveValue("example.com/sent");
+  await expect(aliasField(page)).toHaveValue("sent-alias");
+  await expect(field(page)).toBeEditable();
+});
+
 test("a taken alias shows a 409 message in place; fixing it opens the new link's ticket", async ({ page }, info) => {
   const alias = `t${Date.now().toString(36)}${info.workerIndex}${info.project.name.length}`;
   const origin = new URL(page.url()).origin;

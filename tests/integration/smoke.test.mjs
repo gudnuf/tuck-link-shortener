@@ -350,6 +350,12 @@ describe("routes and 404", () => {
     assert.equal((await c.row(code)).count, 0);
   });
 
+  test("/links/ is the All links page, like /links", async () => {
+    const res = await c.request("/links/");
+    assert.equal(res.status, 200);
+    assert.ok(res.body.includes(">All links</h1>"));
+  });
+
   test("htmx is served as JavaScript", async () => {
     const res = await c.request("/assets/htmx.min.js");
     assert.equal(res.status, 200);
@@ -383,6 +389,13 @@ describe("aliases", () => {
       assert.equal(res.headers.get("location"), "https://example.com/talk");
     }
     assert.equal((await c.row("demo-day")).count, 2);
+  });
+
+  test("a non-ASCII alias that lowercases to ASCII is 422 and creates nothing", async () => {
+    // U+212A, the Kelvin sign, lowercases to "k".
+    const res = await c.post({ url: DEST, alias: "\u212Ait" });
+    assert.equal(res.status, 422);
+    assert.equal((await c.request("/kit", { method: "HEAD" })).status, 404);
   });
 
   test("taken alias is 409 and the original destination is unchanged", async () => {
@@ -708,9 +721,11 @@ describe("escaping and guardrails", () => {
     assert.ok(res.body.includes(escapeHtml('"><b>x</b>')));
   });
 
-  test("?created= is never echoed", async () => {
-    const res = await c.request(`/?created=${encodeURIComponent("<script>alert(1)</script>")}`);
+  test("?created= on a ticket is never echoed", async () => {
+    const code = await c.create(DEST);
+    const res = await c.request(`/links/${code}?created=${encodeURIComponent("<script>alert(1)</script>")}`);
     assert.equal(res.status, 200);
+    assert.ok(res.body.includes('class="badge"'), "the parameter reached the ticket");
     assert.ok(!res.body.includes("alert(1)"));
   });
 

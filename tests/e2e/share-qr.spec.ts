@@ -342,7 +342,8 @@ test.describe("Save image", () => {
   test("the menu holds Copy image where the clipboard takes PNGs, and Print", async ({ page, browserName }, info) => {
     await ticket(page, info);
     const more = page.getByRole("button", { name: "Copy image or print" });
-    test.skip(!(await more.isVisible()), "the menu shows for a fine pointer only");
+    test.skip(!(await page.evaluate(() => matchMedia("(pointer: fine)").matches)), "the menu shows for a fine pointer only");
+    await expect(more).toBeVisible();
     await page.evaluate(() => {
       const w = window as unknown as { printed: number };
       w.printed = 0;
@@ -371,7 +372,8 @@ test.describe("Save image", () => {
     test("the split button fits inside the stub, beside the code", async ({ page }, info) => {
       await ticket(page, info);
       const more = page.getByRole("button", { name: "Copy image or print" });
-      test.skip(!(await more.isVisible()), "the menu shows for a fine pointer only");
+      test.skip(!(await page.evaluate(() => matchMedia("(pointer: fine)").matches)), "the menu shows for a fine pointer only");
+      await expect(more).toBeVisible();
       const box = (sel: string) => page.locator(sel).evaluate((el) => {
         const r = el.getBoundingClientRect();
         return { left: r.left, right: r.right, width: r.width };

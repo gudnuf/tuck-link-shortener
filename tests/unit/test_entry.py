@@ -169,6 +169,20 @@ class Lists(unittest.TestCase):
         self.assertIn('data-state="unavailable"', res.body)
         self.assertIn('<h1 id="links-title" class="links-title">All links</h1>', res.body)
 
+    def test_one_trailing_slash_is_the_same_page(self):
+        # /abc234/ and /links/abc234/ are tolerated, so /links/ is too.
+        res = get(seven(), "/links/")
+        self.assertEqual(res.status, 200)
+        self.assertEqual(row_ids(res.body), [f"link-{n}" for n in range(7, 0, -1)])
+        self.assertIn('<h1 id="links-title" class="links-title">All links</h1>', res.body)
+        res = asyncio.run(entry.route(Request("DELETE", f"{ORIGIN}/links/"), seven()))
+        self.assertEqual((res.status, res.headers["allow"]), (405, "GET, HEAD, POST"))
+        request = Request("POST", f"{ORIGIN}/links/", "url=https%3A%2F%2Fexample.com%2F&alias=",
+                          {"origin": ORIGIN})
+        with mock.patch.object(links, "new_code", side_effect=["abc234"]):
+            res = asyncio.run(entry.route(request, FakeDB()))
+        self.assertEqual((res.status, res.headers["location"]), (303, "/links/abc234?created=1"))
+
     def test_head_of_all_links_has_no_body(self):
         res = asyncio.run(entry.route(Request("HEAD", f"{ORIGIN}/links"), seven()))
         self.assertEqual((res.status, res.body), (200, ""))
@@ -232,7 +246,7 @@ class Tickets(unittest.TestCase):
         self.assertEqual(get(self.stored(), "/links/ABC234/").status, 200)
 
     def test_an_unknown_or_malformed_code_is_the_404_page(self):
-        for path in ["/links/nope42", "/links/links", "/links/a", "/links/abc234/x", "/links/"]:
+        for path in ["/links/nope42", "/links/links", "/links/a", "/links/abc234/x", "/links//"]:
             db = self.stored()
             res = get(db, path)
             self.assertEqual(res.status, 404, path)

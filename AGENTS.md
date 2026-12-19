@@ -9,7 +9,7 @@ Instructions for AI coding agents, written by agents and readable by their human
 
 ## Status
 
-Phase 1 is feature-complete and in release fixes; every route in PLAN.md §4 is tested. Phase 2 and experiments live on the `dev` branch, never on `main`.
+Phase 1 shipped on `main`; every route in PLAN.md §4 is tested. Phase 2 is on the `dev` track (PR #4); it and other experiments never land on `main`.
 
 ## Repo layout
 
@@ -71,7 +71,7 @@ npm run test:mutations              # plants each bug in tests/mutations.json in
 - All HTML goes through `src/markup.py` (`h(...)` escapes every value); attributes are always double-quoted.
 - Every SQL value is bound. `clicks` changes only in `UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url`.
 - htmx vs TypeScript: `hx-` attributes where declarative behavior is simpler (requests, swaps, triggers, OOB updates); strictly typed TypeScript in `client/app.ts` where coordination reads more clearly in code (theme, focus, visibility, error handling). Don't hand-roll what an `hx-` attribute does or stretch attributes into logic.
-- No JSON routes. `src/` is about 909 lines (views.py is 382 of them, 13 the GitHub mark's path; the types about 55) and `client/app.ts` about 280 logic lines; grow them only for behavior.
+- No JSON routes. `src/` is about 912 lines (views.py is 382 of them, 13 the GitHub mark's path; the types about 55) and `client/app.ts` about 282 logic lines (non-blank, non-comment); grow them only for behavior.
 - `npm run typecheck` checks TypeScript and Python (pyright strict); new code must pass it. Rows are `links.LinkRow`; D1 and the request are typed by the Protocols in `links.py` and `entry.py`.
 - No dead code: `tsc` (`noUnusedLocals`/`noUnusedParameters`) and `ruff` must be clean.
 - Tests are written before code; expected values are literals, never produced by the code under test.
@@ -98,7 +98,7 @@ Applies to every doc, comment, commit and PR. Load `.agents/skills/tuck-writing`
 - esbuild strips types unchecked; `npm run typecheck` checks them. Pyright reads `workers` from the installed workers-runtime-sdk and `js` from `typings/js.pyi`: add a name there only when src/ uses it.
 - Never name a module in `src/` after a stdlib module: `src/` is on the Worker's import path, so it shadows the stdlib (a file named `html.py` broke `from html import escape`). The helper is `src/markup.py` for that reason.
 - A row is one link to its ticket, `/links/<code>`; reading a ticket never counts. Only the ticket's Open icon links to the short URL, in a new tab, so opening counts a click. The stored destination is shown as escaped text and is never rendered as an `href`.
-- htmx logs responses marked `error: true` to the console; 422/409/503 are configured `swap: true, error: false` in `client/app.ts`. A 503 that is not `text/html` (the outer handler's plain text) is turned back into an error in `htmx:beforeSwap`, so it never replaces the form. A successful create answers htmx with `HX-Redirect` to the ticket.
+- htmx logs responses marked `error: true` to the console; 422/409/503 are configured `swap: true, error: false` in `client/app.ts`. A 422, 409 or 503 that is not Tuck's `#create-form` fragment (the outer handler's plain text, a proxy's HTML page) is turned back into an error in `htmx:beforeSwap`, so it never replaces the form. A successful create answers htmx with `HX-Redirect` to the ticket.
 - Destination hosts are canonicalized with the runtime's WHATWG parser (`from js import URL` in `src/links.py`), not Python's `idna` codec (IDNA 2003 maps `faß` to `fass`). Under CPython, `tests/unit/harness.py` stubs `js` and `workers`.
 - The CSP allows no inline scripts, one inline `<style>` by hash (`views.NOSCRIPT_HASH`), no `style` attributes and no `data:` images. A new inline style or script fails E2E with a console error; so `htmx.config.attributesToSettle` is `["class"]`, because htmx would copy a `style` attribute onto a swapped input. `htmx.config.includeIndicatorStyles`, `allowEval` and `allowScriptTags` are off.
 - Share, the save menu and Copy image hide without support through the `data-can-share`, `data-can-print` and `data-can-copy-image` flags that `client/app.ts` sets on `<html>`. Without JS none is set, so each control is absent, never half-drawn: `#save-image` takes the split-button radius only under `data-can-print`. Do not add them to `views.NOSCRIPT`: its hash is a literal in the CSP test.

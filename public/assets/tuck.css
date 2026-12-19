@@ -284,7 +284,12 @@ a {
   border-radius: 0.5rem;
 }
 
-.source-link:hover {
+/* The toggle and the mark are one set: the same muted grey, ink on hover and
+   on keyboard focus. */
+.source-link:hover,
+.source-link:focus-visible,
+.theme-toggle:hover,
+.theme-toggle:focus-visible {
   color: var(--ink);
 }
 
@@ -315,8 +320,7 @@ a {
   transition: background-color var(--dur-fast), scale var(--dur-fast) var(--ease-out);
 }
 
-.button:hover,
-.theme-toggle:hover {
+.button:hover {
   background: var(--rule);
 }
 
@@ -331,6 +335,7 @@ a {
   background: none;
 }
 
+.theme-toggle,
 #refresh,
 .ticket-open {
   color: var(--ink-muted);
