@@ -1,0 +1,7 @@
+Impeccable, vendored from https://github.com/pbakaus/impeccable
+Version: 0.1.51 (scripts/VERSION; SKILL.md frontmatter version 4.13.16)
+License: Apache-2.0, see LICENSE in this folder.
+
+Modified for this repo: fallback paths in SKILL.md and reference/*.md point at
+.agents/skills/impeccable (upstream installs wrote .claude/ or .Codex/ paths).
+.claude/skills/impeccable is a symlink to this folder.
