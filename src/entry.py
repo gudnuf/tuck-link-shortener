@@ -11,14 +11,14 @@ import asyncio
 import sys
 import time
 import traceback
-from typing import Any
+from typing import Protocol
 from urllib.parse import parse_qs, urlsplit
 
 from workers import Response, WorkerEntrypoint
 
 import links
 import views
-from links import CODE_RE, RESERVED, Rejected
+from links import CODE_RE, RESERVED, D1Database, LinkRow, Rejected
 from markup import join
 
 ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD")}
@@ -45,6 +45,24 @@ SECURITY = {
 }
 
 
+class Headers(Protocol):
+    def get(self, name: str, /) -> str | None: ...
+
+
+class Request(Protocol):
+    @property
+    def method(self) -> str: ...
+    @property
+    def url(self) -> str: ...
+    @property
+    def headers(self) -> Headers: ...
+    async def text(self) -> str: ...
+
+
+class Env(Protocol):
+    DB: D1Database
+
+
 def html(body: str, status: int = 200, extra: dict[str, str] | None = None,
          *, head: bool = False) -> Response:
     headers = {"content-type": "text/html; charset=utf-8", **NO_STORE, **SECURITY,
@@ -68,7 +86,7 @@ def code_from_path(path: str) -> str | None:
     return segment if CODE_RE.match(segment) and segment not in RESERVED else None
 
 
-def cross_site(request: Any, origin: str) -> bool:
+def cross_site(request: Request, origin: str) -> bool:
     sent = request.headers.get("origin")
     return (sent is not None and sent != origin) or (
         request.headers.get("sec-fetch-site") == "cross-site"
@@ -88,8 +106,8 @@ def log_failure(what: str) -> None:
           f"Traceback (most recent call last):\n{frames}", end="", file=sys.stderr)
 
 
-async def rows_or_none(db: Any, timeout: float | None = None
-                       ) -> list[dict[str, Any]] | None:
+async def rows_or_none(db: D1Database, timeout: float | None = None
+                       ) -> list[LinkRow] | None:
     """The list, or None when D1 fails or takes over `timeout` seconds: pages
     then show it as unavailable."""
     try:
@@ -99,7 +117,7 @@ async def rows_or_none(db: Any, timeout: float | None = None
         return None
 
 
-async def post_link(request: Any, db: Any, origin: str, cookie: str | None,
+async def post_link(request: Request, db: D1Database, origin: str, cookie: str | None,
                     is_htmx: bool) -> Response:
     start = time.monotonic()
     fields = parse_qs(await request.text(), keep_blank_values=True)
@@ -133,7 +151,7 @@ async def post_link(request: Any, db: Any, origin: str, cookie: str | None,
     return html(views.home(origin, rows, cookie, form_html=form), refusal.status)
 
 
-async def route(request: Any, db: Any) -> Response:
+async def route(request: Request, db: D1Database) -> Response:
     method = request.method.upper()
     parts = urlsplit(request.url)
     origin = f"{parts.scheme}://{parts.netloc}"
@@ -166,7 +184,9 @@ async def route(request: Any, db: Any) -> Response:
 
 
 class Default(WorkerEntrypoint):
-    async def fetch(self, request: Any) -> Response:
+    env: Env
+
+    async def fetch(self, request: Request) -> Response:
         try:
             return await route(request, self.env.DB)
         except Exception:
