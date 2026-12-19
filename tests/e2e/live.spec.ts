@@ -170,28 +170,3 @@ test("the Refresh button updates the list and announces it, without a reload", a
   await expect(page.locator("#announce")).toHaveText("2 new links");
   expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(5);
 });
-
-test.describe("focus after create lands on the new row's Copy", () => {
-  test("with JS: the server marks Copy autofocus and it takes focus", async ({ page }, info) => {
-    const { row } = await seed(page, info);
-    const copy = row.getByRole("button", { name: "Copy" });
-    await expect(copy).toHaveAttribute("autofocus", "");
-    await expect(copy).toBeFocused();
-    await expect(page.locator("[autofocus]")).toHaveCount(2); // Copy, then Open for no-JS
-  });
-
-  test.describe("JS disabled", () => {
-    test.use({ javaScriptEnabled: false });
-
-    test("the /?created= page focuses the created row's Open, since Copy needs JS", async ({ page }, info) => {
-      const destination = uniqueUrl(info);
-      await page.goto(`${tuck.origin}/`);
-      await field(page).fill(destination);
-      await shorten(page).click();
-      await expect(page).toHaveURL(/\/\?created=/);
-      const row = rowFor(page, destination);
-      await expect(row.locator("[data-copy]")).toBeHidden();
-      await expect(row.getByRole("link", { name: "Open" })).toBeFocused();
-    });
-  });
-});

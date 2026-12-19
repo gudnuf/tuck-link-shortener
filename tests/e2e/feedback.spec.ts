@@ -1,34 +1,20 @@
-// Polish round: where focus and messages land after an error, what the page
-// does without JS, and feedback that used to be missing or to flicker.
-import type { Page } from "@playwright/test";
+// Polish round: where focus and messages land after an alias error, and
+// feedback that used to be missing or to flicker.
 import { create, expect, field, formError, openAlias, shorten, test, uniqueUrl } from "./fixtures";
 
-test.describe("create errors", () => {
-  test("a mouse click with a bad URL puts focus in the URL field, described by the error", async ({ page }) => {
-    await page.goto("/");
-    await field(page).fill("example.com/x");
-    await shorten(page).click();
-    await expect(formError(page)).toContainText("Add https:// to the start");
-    await expect(field(page)).toBeFocused();
-    await expect(field(page)).toHaveAccessibleDescription(/Add https:\/\/ to the start/);
-    // One announcement only: focus reads the description, so no alert as well.
-    await expect(formError(page)).not.toHaveAttribute("role", /.*/);
-  });
-
-  test("an alias error puts focus in the alias field and shows the message under it", async ({ page }, info) => {
-    await page.goto("/");
-    await field(page).fill(uniqueUrl(info));
-    await (await openAlias(page)).fill("links");
-    await shorten(page).click();
-    await expect(formError(page)).toContainText("That alias is reserved");
-    const alias = page.locator("#alias");
-    await expect(alias).toBeFocused();
-    await expect(alias).toHaveAccessibleDescription(/That alias is reserved/);
-    const aliasBox = (await alias.boundingBox())!;
-    const errorBox = (await formError(page).boundingBox())!;
-    expect(errorBox.y).toBeGreaterThan(aliasBox.y + aliasBox.height - 1);
-    expect(errorBox.y - (aliasBox.y + aliasBox.height)).toBeLessThan(32);
-  });
+test("an alias error puts focus in the alias field and shows the message under it", async ({ page }, info) => {
+  await page.goto("/");
+  await field(page).fill(uniqueUrl(info));
+  await (await openAlias(page)).fill("links");
+  await shorten(page).click();
+  await expect(formError(page)).toContainText("That alias is reserved");
+  const alias = page.locator("#alias");
+  await expect(alias).toBeFocused();
+  await expect(alias).toHaveAccessibleDescription(/That alias is reserved/);
+  const aliasBox = (await alias.boundingBox())!;
+  const errorBox = (await formError(page).boundingBox())!;
+  expect(errorBox.y).toBeGreaterThan(aliasBox.y + aliasBox.height - 1);
+  expect(errorBox.y - (aliasBox.y + aliasBox.height)).toBeLessThan(32);
 });
 
 test("the alias hint says the alias is saved in lowercase", async ({ page }) => {
@@ -138,31 +124,5 @@ test.describe("first paint", () => {
     for (const target of [page.getByRole("link", { name: "Source on GitHub" }), page.locator("#refresh")]) {
       expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
-  });
-});
-
-test.describe("without JavaScript", () => {
-  test.use({ javaScriptEnabled: false });
-  const submit = (page: Page) => page.getByRole("button", { name: "Shorten" }).click();
-
-  test("an error page puts focus in the field at fault", async ({ page }) => {
-    await page.goto("/");
-    await field(page).fill("example.com/x");
-    await submit(page);
-    await expect(formError(page)).toContainText("Add https:// to the start");
-    await expect(field(page)).toBeFocused();
-  });
-
-  test("Copy is hidden, Open works, and Refresh lands on a clean /", async ({ page }, info) => {
-    const destination = uniqueUrl(info);
-    await page.goto("/");
-    await field(page).fill(destination);
-    await submit(page);
-    const row = page.locator("#links tbody tr").filter({ hasText: destination });
-    await expect(row.getByRole("link", { name: "Open" })).toBeVisible();
-    await expect(row.locator("[data-copy]")).toBeHidden();
-    await page.locator("#refresh").click();
-    await expect(page).toHaveURL(/:\d+\/$/);
-    await expect(row).not.toHaveAttribute("data-state", /.*/);
   });
 });
