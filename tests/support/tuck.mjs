@@ -100,7 +100,8 @@ async function syncOnce() {
 }
 
 // `vars` become `--var KEY:VALUE` flags (Worker env bindings), e.g. paid mode.
-export async function startTuck({ stateDir, port, vars = {}, readyTimeoutMs = 180_000 } = {}) {
+// `envFile` is passed as `--env-file`: secrets go there, off the command line.
+export async function startTuck({ stateDir, port, vars = {}, envFile, readyTimeoutMs = 180_000 } = {}) {
   exitOnSignals();
   await syncOnce();
   stateDir = resolve(stateDir ?? tempState());
@@ -119,7 +120,8 @@ export async function startTuck({ stateDir, port, vars = {}, readyTimeoutMs = 18
     "uv",
     ["run", "pywrangler", "dev", "--persist-to", stateDir, "--port", String(port),
       "--inspector-port", String(inspector),
-      ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])],
+      ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`]),
+      ...(envFile ? ["--env-file", envFile] : [])],
     { cwd: ROOT, env: ENV, detached: true, stdio: ["ignore", "pipe", "pipe"] },
   );
   live.add(child);

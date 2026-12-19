@@ -1,6 +1,10 @@
 //! Local wallet service. Loopback only: the wallet has no public endpoint
 //! (PLAN.md §9).
 //!
+//! `wallet new-test-mnemonic <path>` writes fresh BIP39 words to a new file
+//! with mode 0600 and prints nothing else; `scripts/paid-dev` uses it once
+//! per state directory.
+//!
 //! Environment:
 //! - `TUCK_WALLET_SECRET`: shared bearer secret, at least 32 characters.
 //! - `TUCK_WALLET_TEST_MNEMONIC`: BIP39 seed words (test-only identity).
@@ -78,8 +82,38 @@ async fn run() -> Result<(), String> {
     axum::serve(listener, app).await.map_err(|e| e.to_string())
 }
 
+/// Creates `path` (it must not exist) holding 12 words from the OS RNG.
+fn new_test_mnemonic(path: &str) -> Result<(), String> {
+    use std::io::{Read, Write};
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut entropy = [0u8; 16];
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut entropy))
+        .map_err(|e| format!("random: {e}"))?;
+    let words = Mnemonic::from_entropy(&entropy).map_err(|e| e.to_string())?;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+        .and_then(|mut f| f.write_all(words.to_string().as_bytes()))
+        .map_err(|e| format!("{path}: {e}"))
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [cmd, path] = args.as_slice() {
+        if cmd == "new-test-mnemonic" {
+            return match new_test_mnemonic(path) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("wallet: {e}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+    }
     // CDK logs at debug and trace with request details; keep it at warn.
     let filter = Targets::new()
         .with_target("wallet", Level::INFO)

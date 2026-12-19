@@ -19,7 +19,8 @@
     "contract:gen": "contract/contract.sh gen",
     "contract:check": "contract/contract.sh check",
     "contract:test": "contract/contract.sh test",
-    "test:nostr": "node tests/support/nostr.mjs"
+    "test:nostr": "node tests/support/nostr.mjs",
+    "test:paid-live": "node --test --test-concurrency=1 'tests/live/*.test.mjs'"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

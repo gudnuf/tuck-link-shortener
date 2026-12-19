@@ -3569,6 +3569,7 @@ dependencies = [
  "cdk",
  "cdk-sqlite",
  "http-body-util",
+ "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
