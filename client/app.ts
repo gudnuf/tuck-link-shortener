@@ -85,11 +85,19 @@ const setPending = (form: HTMLElement, busy: boolean) => {
 // A create also makes any list update still in flight stale (see update).
 let generation = 0, outstanding = 0;
 on("htmx:beforeRequest", (d) => { generation++; setPending(d.elt, true); });
-on("htmx:afterRequest", (d) => d.successful || setPending(d.elt, false));
-// Back from the ticket can restore this page as it was left: pending.
+let created = false;
+on("htmx:afterRequest", (d) => {
+  if (d.xhr.getResponseHeader("HX-Redirect")) created = true;
+  else if (!d.successful) setPending(d.elt, false);
+});
+// Back can restore this page as it was left: pending, and after a create with
+// the sent URL still typed. A half-typed URL from before All links stays.
 addEventListener("pageshow", (e) => {
   const form = $("#create-form");
-  if (e.persisted && form) { setPending(form, false); (form as HTMLFormElement).reset(); }
+  if (!e.persisted || !form) return;
+  setPending(form, false);
+  if (created) (form as HTMLFormElement).reset();
+  created = false;
 });
 // A 503 carrying the re-rendered form is HTML. Any other 503 (the outer
 // handler's plain text) must not replace the form.

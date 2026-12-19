@@ -99,6 +99,16 @@ test("a slow create shows a pending control readable from its first frame; Back 
   await expect(form).not.toHaveAttribute("data-state", /.*/);
 });
 
+test("a page restored from the back-forward cache keeps a half-typed URL", async ({ page }, info) => {
+  // Tuck's pages are no-store, so neither test engine restores them from the
+  // cache; the restore's pageshow event is dispatched instead.
+  const typed = uniqueUrl(info);
+  await field(page).fill(typed);
+  await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect(field(page)).toHaveValue(typed);
+  await expect(shorten(page)).toBeEnabled();
+});
+
 test.describe("failed request", () => {
   // The aborted request is the point of this test: Chromium logs the network
   // failure and htmx logs its sendError and afterRequest events.
