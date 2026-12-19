@@ -66,11 +66,24 @@ The human stepped away and asked for Phase 1 to be finished for their review and
 - The human's mobile feedback: rows are too wordy; the click count becomes an icon plus a number.
 - The deck becomes a verification tool: every claim cites a SHA, path or command, and it is written as a briefing to the human, with honest attribution.
 
+## Overnight: the human's feedback in, CI green, final review (23:50 to 01:30)
+
+The human asked for all their feedback and UI polish in Phase 1, the docs rewrite in Tuck's voice as its own PR, and a setup that works on any likely reviewer machine, then went to bed.
+
+- Design merged (a08dc3d): Share and QR per row, hosts cut from the start, phone rows on two lines with an icon count. The CI failure in preview.spec.ts was two real bugs: a three-line error slot that Linux fonts overflow, and a test wait that rejected on a cancelled WebKit animation.
+- A second Linux-only WebKit failure was a real 1px clip (f33b1be); a third lane found and fixed a focus race, where htmx moved focus 20 ms after a swap (1e45ff9).
+- Docs cleanup merged (5512bb3); the Tuck-voice rewrite is PR #7 into phase-1/polish, waiting for the human.
+- Approved test trims merged (3e687fd): 356 to 268 E2E runs.
+- Setup checked on macOS with and without Nix, Ubuntu and WSL2; native Windows fails upstream, so the README says use WSL2. nix.yml now also runs on macOS.
+- Polish CI went green at cbf76ad and again at 15299bd. Local E2E needs `caffeinate -du`: display sleep stalls WebKit.
+- The PR #4 review is posted as a comment. The Workers spike (p2/workers-spike 5b2a6fd) says port, about 6 days.
+- The deck became a briefing to the human, audited claim by claim by a separate agent (12 of 179 failed, all fixed).
+- Final release review at 15299bd by Opus, Codex, Fable and Neon: all "ship with fixes", no blockers. Triage verified 34 findings; 13 are being fixed, 14 deferred.
+
 ## Open
 
-- Submission: design milestone B (Share, QR, long hosts, decluttered mobile rows, the preview.spec.ts:63 fix), test trims, docs cleanup (including "No WebKit" in Known limits), the Tuck-voice docs PR, a final cross-model review, then close-out (README results at the final SHA, green CI, preview redeploy, deck, app on :8787) and the PR to main for the human.
-- Deck: a second pass with sources and attribution, then an independent audit of its claim ledger.
-- Human-only: final working time, the demo video, AI session evidence, the WebKit toast on a real iPhone.
-- dev: the human merges PR #5, then PR #4 after its blockers; notes and clicks then merge origin/dev and open PRs to dev; main merges into dev after the submission, where Phase 2 drops `is_alias`.
-- Phase 2 services: the Workers spike (wasm32 build, then a Durable Object skeleton).
-- Open with the human: encrypting note bodies; whether the 10-sat price is net or gross of the mint fee; posting the PR #4 review as a PR comment and retrying Codex; deleting the stale branches p1/ci-nix and p1/simplify-3.
+- Submission: merge the final review fixes (p1/release-fix-3) and their PR #7 doc commits, CI green, then README results at the final SHA, the deck refresh and re-audit, and the PR phase-1/polish to main for the human. Preview redeploy waits for the human.
+- Human: review and merge PR #7; final working time, demo video, AI session evidence; a real-phone check of Share, QR and the WebKit toast; the preview host is in branch history at aada70e (fixed forward; scrubbing history would need a force push).
+- dev: the human merges PR #5, then PR #4 after its blockers; notes (56ac5f7) and clicks (e9d04d6) then merge origin/dev and open PRs to dev; main merges into dev after the submission.
+- Phase 2 on Workers: port the bot first, then the wallet Durable Object, per the spike.
+- Open with the human: encrypting note bodies; the 10-sat price net or gross; whether Phase 2 moves out of PLAN.md; deleting p1/ci-nix and p1/simplify-3.
