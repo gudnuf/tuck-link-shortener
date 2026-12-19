@@ -17,7 +17,8 @@
     "check:contract": "node tests/contract-check.mjs",
     "contract:gen": "contract/contract.sh gen",
     "contract:check": "contract/contract.sh check",
-    "contract:test": "contract/contract.sh test"
+    "contract:test": "contract/contract.sh test",
+    "test:nostr": "node tests/support/nostr.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
