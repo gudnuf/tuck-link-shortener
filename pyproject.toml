@@ -19,3 +19,7 @@ src = ["src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
+
+# Generated contract copies keep the generator's line lengths.
+[tool.ruff.lint.per-file-ignores]
+"src/wallet_contract/wallet_{types,schema}.py" = ["E501"]

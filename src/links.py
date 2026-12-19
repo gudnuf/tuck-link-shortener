@@ -142,9 +142,14 @@ INSERT = (
     "ON CONFLICT(code) DO NOTHING RETURNING id"
 )
 # The only statement that changes `clicks`: read and increment in one step.
-REDIRECT = "UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url"
-LOOKUP = "SELECT url FROM links WHERE code = ?"
-LIST = "SELECT id, code, url, clicks FROM links ORDER BY created_at DESC, id DESC"
+# A reserved alias (Phase 2 checkout) neither redirects nor lists.
+REDIRECT = """UPDATE links SET clicks = clicks + 1
+WHERE code = ? AND status = 'active' RETURNING url"""
+LOOKUP = "SELECT url FROM links WHERE code = ? AND status = 'active'"
+LIST = (
+    "SELECT id, code, url, clicks FROM links WHERE status = 'active' "
+    "ORDER BY created_at DESC, id DESC"
+)
 
 
 async def _first(db: Any, sql: str, *args: object) -> dict[str, Any] | None:
