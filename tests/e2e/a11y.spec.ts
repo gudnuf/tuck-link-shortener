@@ -1,28 +1,10 @@
 // axe at WCAG 2.1 AA on every main page state, in both themes. A private server
 // keeps the empty state empty; the theme comes from the cookie, as for a user.
-import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { create, expect, field, formError, shorten, test, uniqueUrl } from "./fixtures";
+import { create, expect, field, formError, shorten, test, uniqueUrl, violations } from "./fixtures";
 import { startOwnServer, type OwnServer } from "./own-server";
 
 const THEMES = ["light", "dark"] as const;
-
-async function violations(page: Page) {
-  // Entry animations fade text in; mid-fade colors fail contrast that the
-  // settled page passes. Wait for every finite animation to end first.
-  await page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
-        .map((a) => a.finished.catch(() => {})),
-    ),
-  );
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-    .analyze();
-  return violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.map((n) => n.target.join(" ")) }));
-}
 
 test.describe("accessibility", () => {
 

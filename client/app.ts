@@ -8,13 +8,15 @@ declare const htmx: {
 };
 type HxEvent = CustomEvent<{ elt: HTMLElement; target: HTMLElement; xhr?: XMLHttpRequest; successful?: boolean }>;
 
-// 422 (invalid), 409 (taken or reserved) and 503 (no free code, try again)
-// carry the re-rendered form, so they must swap. They are marked non-errors
+// 422 (invalid), 409 (taken or reserved), 429 (paid mode: an open checkout or
+// the rate limit) and 503 (no free code, try again) carry the re-rendered
+// form, so they must swap. They are marked non-errors
 // because htmx logs error responses to the console, and the E2E suite fails on
 // any console error. They go first because htmx uses the first matching rule.
 htmx.config.responseHandling = [
   { code: "422", swap: true, error: false },
   { code: "409", swap: true, error: false },
+  { code: "429", swap: true, error: false },
   { code: "503", swap: true, error: false },
   ...htmx.config.responseHandling,
 ];
@@ -38,9 +40,10 @@ const announce = (text: string) => {
 // So the old form stays pending, its button disabled (setting it first means
 // htmx leaves it alone), until it is replaced. Only a response that swaps
 // nothing (network failure, timeout, abort, an error status) restores it here.
+// The checkout's Pay form works the same way; a poll has no such button.
 let idleLabel = "";
 const setPending = (form: HTMLElement, busy: boolean) => {
-  const button = form.id === "create-form" ? $("button[type=submit]", form) : null;
+  const button = $("button[type=submit][data-pending-label]", form);
   if (!(button instanceof HTMLButtonElement) || (!busy && form.dataset.state !== "pending")) return;
   if (busy) idleLabel = button.textContent ?? "";
   button.textContent = (busy ? button.dataset.pendingLabel : idleLabel) ?? "";
@@ -53,7 +56,7 @@ on("htmx:afterRequest", (d) => d.successful || setPending(d.elt, false));
 // No response arrived, so there is no server markup: show the form's own
 // message. The input is untouched, so the user can resend it.
 const showNetworkError = (d: HxEvent["detail"]) => {
-  const err = d.elt.id === "create-form" ? $("#form-error", d.elt) : null;
+  const err = $("[data-network-error]", d.elt);
   if (!err) return;
   err.innerHTML = icon("M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5", 1.5);
   err.append(err.dataset.networkError ?? "");
@@ -97,8 +100,10 @@ document.addEventListener("click", async (e) => {
     setTimeout(() => { delete button.dataset.state; button.textContent = "Copy"; }, 1600);
   } catch {
     const text = $("[data-short-url]", button.closest(".link") ?? document);
-    if (text) getSelection()?.selectAllChildren(text);
-    announce("Link selected. Copy it with your device's copy command.");
+    // The change token sits in a textarea, which has its own selection.
+    if (text instanceof HTMLTextAreaElement) text.select();
+    else if (text) getSelection()?.selectAllChildren(text);
+    announce(`${text instanceof HTMLTextAreaElement ? "Token" : "Link"} selected. Copy it with your device's copy command.`);
   }
 });
 

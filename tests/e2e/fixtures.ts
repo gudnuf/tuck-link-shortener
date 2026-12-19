@@ -1,5 +1,6 @@
 // Shared E2E fixtures: fail any test that logs a console error or throws a page
 // error, plus small helpers that drive the UI through accessible locators.
+import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page, type TestInfo } from "@playwright/test";
 
 // Chromium logs every non-2xx response as "Failed to load resource". 404, 409
@@ -75,4 +76,22 @@ export async function serverRowsFor(page: Page, destination: string): Promise<nu
   const html = await res.text();
   const escaped = destination.replaceAll("&", "&amp;");
   return html.split(`title="${escaped}"`).length - 1;
+}
+
+// axe at WCAG 2.1 AA, as { id, impact, nodes } per violation.
+export async function violations(page: Page) {
+  // Entry animations fade text in; mid-fade colors fail contrast that the
+  // settled page passes. Wait for every finite animation to end first.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => {})),
+    ),
+  );
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  return violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.map((n) => n.target.join(" ")) }));
 }
