@@ -148,6 +148,44 @@ class NoScriptCreate(unittest.TestCase):
             self.assertNotIn("<b>x", page.body, created)
 
 
+class Redirects(unittest.TestCase):
+    DEST = "https://example.com/x?q=1#f"
+
+    def stored(self):
+        db = FakeDB()
+        db.rows.append({"id": 1, "code": "abc234", "url": self.DEST, "clicks": 0})
+        return db
+
+    def test_get_is_an_uncached_302_to_the_stored_url_and_counts(self):
+        db = self.stored()
+        res = get(db, "/abc234")
+        self.assertEqual(res.status, 302)
+        self.assertEqual(res.headers["location"], "https://example.com/x?q=1#f")
+        self.assertEqual(res.headers["cache-control"], "no-store")
+        self.assertEqual(db.ran, ["redirect"])
+
+    def test_head_looks_the_code_up_without_counting(self):
+        db = self.stored()
+        res = asyncio.run(entry.route(Request("HEAD", f"{ORIGIN}/abc234"), db))
+        self.assertEqual(res.status, 302)
+        self.assertEqual(db.ran, ["lookup"])
+
+
+class Guardrails(unittest.TestCase):
+    def test_a_cross_site_post_is_403_and_inserts_nothing(self):
+        db = FakeDB()
+        res = post(db, "url=https%3A%2F%2Fexample.com%2Fx&alias=", {"origin": "https://evil.test"})
+        self.assertEqual(res.status, 403)
+        self.assertEqual(db.ran, [])
+
+    def test_a_hostile_destination_is_listed_as_escaped_text(self):
+        db = FakeDB()
+        post(db, "url=https%3A%2F%2Fexample.com%2F%3Cscript%3Ex%3C%2Fscript%3E&alias=", {})
+        page = get(db, "/").body
+        self.assertIn("https://example.com/&lt;script&gt;x&lt;/script&gt;", page)
+        self.assertNotIn("<script>x", page)
+
+
 class FailureLog(unittest.TestCase):
     def test_a_failure_logs_its_traceback_and_path_but_no_request_data(self):
         db = FakeDB(fail={"redirect"})
