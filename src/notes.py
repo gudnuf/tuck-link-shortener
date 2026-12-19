@@ -169,7 +169,8 @@ autocomplete="new-password"{password_invalid}>
 data-pending-label="Saving…"{submit_focus}>Save note</button>
 </div>
 <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. \
-Check your connection and try again.">{message}</p>
+Check your connection and try again." \
+data-save-error="Tuck could not save that note. Try again.">{message}</p>
 <details class="alias"{open}>
 <summary class="alias-toggle">Custom alias (optional)</summary>
 <label class="composer alias-field" for="alias">

@@ -99,6 +99,7 @@ class Editor(unittest.TestCase):
                       'hx-params="body" hx-target="#note-preview" hx-swap="outerHTML" '
                       'hx-sync="this:replace"', res.body)
         self.assertIn('<div id="note-preview" class="note-body">\n</div>', res.body)
+        self.assertIn('data-save-error="Tuck could not save that note. Try again."', res.body)
         self.assertIn('<div id="announce" class="visually-hidden" role="status" '
                       'aria-live="polite"></div>', res.body)
 

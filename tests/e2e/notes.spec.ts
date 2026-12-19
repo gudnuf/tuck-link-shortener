@@ -88,6 +88,23 @@ test("a rejected note keeps the text and its preview, and a fix saves without a 
   await expect(page.locator("#note-created")).toContainText(`/${code}`);
 });
 
+test.describe("an unexpected error", () => {
+  test.use({
+    allowedConsoleErrors:
+      /^(Failed to load resource: the server responded with a status of 500\b.*|Response Status Error Code 500 from \/notes\b.*)$/,
+  });
+
+  test("while saving says the note was not saved", async ({ page }) => {
+    await write(page, "keep me", alias());
+    await page.route("**/notes", (route) =>
+      route.request().method() === "POST" ? route.fulfill({ status: 500, body: "boom" }) : route.continue());
+    await page.getByRole("button", { name: "Save note" }).click();
+    await expect(formError(page)).toHaveText("Tuck could not save that note. Try again.");
+    await expect(page.getByRole("button", { name: "Save note" })).toBeEnabled();
+    await expect(editor(page)).toHaveValue("keep me");
+  });
+});
+
 test("five wrong passwords lock the note and say for how long", async ({ page, baseURL }) => {
   const code = alias();
   await seed(page, new URL(baseURL!).origin, code);

@@ -90,7 +90,7 @@ const showError = (d: HxDetail, text: string) => {
 for (const type of ["htmx:sendError", "htmx:timeout"]) {
   on(type, (d) => showError(d, $("#form-error", d.elt)?.dataset.networkError ?? ""));
 }
-on("htmx:responseError", (d) => showError(d, "Tuck could not save that link. Try again."));
+on("htmx:responseError", (d) => showError(d, $("#form-error", d.elt)?.dataset.saveError ?? "Tuck could not save that link. Try again."));
 
 // Without a secure context (a phone on a LAN address) the clipboard API
 // is missing or throws, so select the visible URL for a manual copy instead.
