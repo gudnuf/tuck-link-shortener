@@ -55,6 +55,8 @@ WHERE NOT EXISTS (SELECT 1 FROM links WHERE code = ?2)
   AND NOT EXISTS (SELECT 1 FROM orders WHERE requester = ?3
                   AND state IN ('reserved', 'paying', 'uncertain'))
   AND (SELECT count(*) FROM orders WHERE source = ?10 AND created_at > ?8) < ?9"""
+OPEN = """SELECT 1 FROM orders WHERE requester = ?
+  AND state IN ('reserved', 'paying', 'uncertain')"""
 HOLD = """INSERT INTO links (code, url, is_alias, status)
 SELECT alias, ?2, 1, 'reserved' FROM orders WHERE id = ?1"""
 EXPIRE = """UPDATE orders SET state = 'expired'
@@ -127,8 +129,11 @@ async def reserve(db: Any, alias: str, url: str, requester: str, now: int,
     # Only the message depends on these reads; the insert already decided.
     if await _first(db, "SELECT 1 FROM links WHERE code = ?", alias):
         raise Rejected("That alias is taken. Try another.", 409, field="alias")
-    raise Rejected("You have an open checkout or too many recent ones. Try again "
-                   "in 10 minutes.", 429, field="alias")  # fmt: skip
+    if await _first(db, OPEN, who):
+        raise Rejected("You already have an open checkout. Pay for it or let it "
+                       "expire, within 10 minutes.", 429, field="alias")  # fmt: skip
+    raise Rejected("Too many checkouts from this network in the last hour. Try "
+                   "again later.", 429, field="alias")  # fmt: skip
 
 
 async def start_paying(db: Any, order_id: str, now: int) -> bool:

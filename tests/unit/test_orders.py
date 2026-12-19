@@ -143,6 +143,7 @@ class Reserve(Base):
         with self.assertRaises(Rejected) as second:
             await self.reserve(alias="second", requester="a")
         self.assertEqual(second.exception.status, 429)
+        self.assertIn("You already have an open checkout", str(second.exception))
         self.assertIsNone(self.link("second"))
         await self.reserve(alias="second", requester="b")
 
@@ -179,6 +180,7 @@ class Reserve(Base):
             await self.reserve(alias="alias-5", requester="cookie-5",
                                source="203.0.113.7", now=T0 + 5)  # fmt: skip
         self.assertEqual(limited.exception.status, 429)
+        self.assertIn("Too many checkouts", str(limited.exception))
         await self.reserve(alias="alias-5", requester="cookie-5",
                            source="203.0.113.8", now=T0 + 5)  # fmt: skip
 
