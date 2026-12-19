@@ -89,11 +89,12 @@ markdown-it-py (pinned) on the server, `commonmark` preset with `html` off, the 
 - New contract names (in `tests/fixtures/contract.html`, state "notes"): `.note-link`, `#note-form`, `.note-form`, `.note-editor`, `.editor-label`, `#body`, `#password`, `#note-preview`, `.note-body`, `#note-created`, `.note-created`, `.note-created-title`, `.note-created-link`, `#unlock-form`, `#note`, `#note-<id>`, `data-kind`.
 
 ## Checks
-- [x] Unit (CPython, real SQLite with the migrations): create, alias, shared namespace in both directions, unlock, wrong password, lockout and expiry, view counting, markdown safety rows, size limits, preview, cross-site refusal. `python -m unittest discover -s tests/unit` on `a4cbd62`: 60 passed (28 of them notes).
-- [x] Integration (real Worker): the same flows over HTTP, a PBKDF2 known vector computed by Node's crypto, the 405 for a link code, `notes` reserved, and every Phase 1 test unchanged. `npm run test:integration` on `a4cbd62`: 116 passed.
-- [x] The tests can fail: `npm run test:mutations` on `a4cbd62`: all 22 mutations caught, 5 of them in `notes.py`.
-- [x] E2E: the existing suite passes unchanged. `npx playwright test` on `a4cbd62`: 216 passed, 8 skipped (WebKit-only skips in the suite), Chromium and WebKit.
-- [x] `npm run typecheck` (tsc, pyright strict), `npm run lint` and `npm run check:contract` on `a4cbd62`: clean.
+Backend results were first recorded on `a4cbd62`; the results below are on `d01aa5b`, after the UI and the latest `phase-1/polish` merge.
+- [x] Unit (CPython, real SQLite with the migrations): create, alias, shared namespace in both directions, unlock, wrong password, lockout and expiry, view counting, markdown safety rows, size limits, preview, cross-site refusal, list rows, htmx create responses, editor wiring. `python -m unittest discover -s tests/unit`: 67 passed (35 of them notes).
+- [x] Integration (real Worker): the same flows over HTTP, a PBKDF2 known vector computed by Node's crypto, the list row, the 405 for a link code, `notes` reserved, every Phase 1 test. `npm run test:integration`: 117 passed.
+- [x] The tests can fail: `npm run test:mutations`: all 22 mutations caught, 5 of them in `notes.py`.
+- [x] E2E, full suite once (Chromium desktop and 360px, WebKit desktop and mobile): `npx playwright test`: 240 passed, 8 skipped (the suite's WebKit-only skips). `tests/e2e/notes.spec.ts` covers the live preview, the htmx save, a wrong password, unlock, the lockout message, the no-JS save and axe in both themes.
+- [x] `npm run typecheck` (tsc, pyright strict), `npm run lint` and `npm run check:contract`: clean.
 
 ## Rules for agents on this branch
 - Standard-library Python plus one runtime dependency, markdown-it-py (pinned in `pyproject.toml`).
