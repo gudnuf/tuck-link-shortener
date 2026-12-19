@@ -8,6 +8,7 @@ running Worker.
 
 from __future__ import annotations
 
+import asyncio
 import sys
 import types
 from pathlib import Path
@@ -51,11 +52,18 @@ class DBError(RuntimeError):
 
 
 class FakeDB:
-    """Statements are named by kind: insert, list, redirect, lookup."""
+    """Statements are named by kind: insert, list, redirect, lookup.
 
-    def __init__(self, fail: set[str] | None = None):
+    `fail` kinds raise `error` (a DBError by default); `slow` kinds wait that
+    many seconds first.
+    """
+
+    def __init__(self, fail: set[str] | None = None, slow: dict[str, float] | None = None,
+                 error: Exception | None = None):
         self.rows: list[dict] = []
         self.fail = set(fail or ())
+        self.slow = dict(slow or {})
+        self.error = error
         self.ran: list[str] = []
 
     def prepare(self, sql: str) -> _Statement:
@@ -66,7 +74,7 @@ class FakeDB:
     def run(self, kind: str, args: tuple) -> object:
         self.ran.append(kind)
         if kind in self.fail:
-            raise DBError(f"D1_ERROR: {kind} failed")
+            raise self.error or DBError(f"D1_ERROR: {kind} failed")
         if kind == "insert":
             code, url, is_alias = args
             if any(r["code"] == code for r in self.rows):
@@ -89,9 +97,11 @@ class _Statement:
         return self
 
     async def first(self) -> object:
+        await asyncio.sleep(self.db.slow.get(self.kind, 0))
         return self.db.run(self.kind, self.args)
 
     async def all(self) -> SimpleNamespace:
+        await asyncio.sleep(self.db.slow.get(self.kind, 0))
         return SimpleNamespace(results=self.db.run(self.kind, self.args))
 
 

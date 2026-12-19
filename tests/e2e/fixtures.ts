@@ -43,6 +43,10 @@ export function uniqueUrl(info: TestInfo, base = "https://example.com"): string 
   return `${base}/e2e/${salt}`;
 }
 
+// Safari's Tab skips buttons and links unless "Press Tab to highlight each
+// item" is on; Option+Tab reaches every control, as Tab does elsewhere.
+export const tabKey = (page: Page) => (page.context().browser()?.browserType().name() === "webkit" ? "Alt+Tab" : "Tab");
+
 export const field = (page: Page) => page.getByLabel("Long URL");
 export const shorten = (page: Page) => page.getByRole("button", { name: /^(Shorten|Shortening…)$/ });
 export const formError = (page: Page) => page.locator("#form-error");

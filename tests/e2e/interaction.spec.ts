@@ -1,6 +1,6 @@
 // PLAN.md §3 visual goals and §8 E2E: layout, keyboard, double submit, pending
 // control, failed request recovery, the alias prefix.
-import { aliasDetails, create, expect, field, formError, openAlias, rowFor, serverRowsFor, shorten, test, uniqueUrl } from "./fixtures";
+import { aliasDetails, create, expect, field, formError, openAlias, rowFor, serverRowsFor, shorten, tabKey, test, uniqueUrl } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -27,12 +27,12 @@ test("keyboard only: every stop shows focus, Enter creates, Copy takes focus", a
   const destination = uniqueUrl(info);
   // Tab from the top of the page to the URL field, then to Shorten.
   for (let i = 0; i < 10 && !(await field(page).evaluate((el) => el === document.activeElement)); i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey(page));
   }
   await expect(field(page)).toBeFocused();
   await page.keyboard.type(destination);
   for (let i = 0; i < 10 && !(await shorten(page).evaluate((el) => el === document.activeElement)); i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey(page));
     const visible = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement;
       const s = getComputedStyle(el);

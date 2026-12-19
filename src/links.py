@@ -8,7 +8,7 @@ from __future__ import annotations
 import ipaddress
 import re
 import secrets
-from typing import Any
+from typing import Any, Protocol, TypedDict, cast
 from urllib.parse import urlsplit
 
 from js import URL
@@ -42,6 +42,32 @@ HOSTLIKE = re.compile(r"^[^/:]*(?:\.[^/:]*:|:\d)")
 HOST = re.compile(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*")
 
 
+class LinkRow(TypedDict):
+    """A row as LIST selects it and `create` returns it."""
+
+    id: int
+    code: str
+    url: str
+    clicks: int
+
+
+# The parts of a D1 binding Tuck calls. workers-runtime-sdk converts results
+# to Python values; a row's columns depend on the SQL, so rows are Any-valued.
+class D1Result(Protocol):
+    @property
+    def results(self) -> list[dict[str, Any]]: ...
+
+
+class D1Statement(Protocol):
+    def bind(self, *values: object) -> D1Statement: ...
+    async def first(self) -> dict[str, Any] | None: ...
+    async def all(self) -> D1Result: ...
+
+
+class D1Database(Protocol):
+    def prepare(self, query: str) -> D1Statement: ...
+
+
 class Rejected(ValueError):
     """A refusal shown in the form: `str(self)` is the message."""
 
@@ -52,7 +78,7 @@ class Rejected(ValueError):
 
 
 def _is_loopback(host: str) -> bool:
-    """`host` is in browser form: lowercase, no trailing dot or brackets."""
+    """`host` is in browser form without its trailing dot or brackets."""
     if host == "localhost" or host.endswith(".localhost"):
         return True
     try:
@@ -65,7 +91,7 @@ def _is_loopback(host: str) -> bool:
     return ip.is_loopback or ip.is_unspecified
 
 
-def _parse(url: str) -> Any:
+def _parse(url: str) -> URL | None:
     try:
         return URL.new(url)
     except Exception:  # a JsException: the WHATWG parser refused it
@@ -105,12 +131,22 @@ def normalize_url(raw: str, *, own_origin: str) -> str:
     # Parse the authority alone. A path other than "/" means the browser ends
     # the host earlier than urlsplit does (a backslash, for one).
     dest = _parse(f"{parts.scheme}://{parts.netloc}/")
-    # A trailing dot is the fully-qualified spelling of the same host.
-    host = dest.hostname.removesuffix(".") if dest and dest.pathname == "/" else ""
+    if dest is None or dest.pathname != "/":
+        raise Rejected("Use a full domain name, like example.com.")
+    hostname = dest.hostname
+    # A trailing dot names the same DNS host, so comparisons ignore it. The
+    # stored URL keeps it: browsers treat example.com. as a separate origin.
+    host = hostname.removesuffix(".")
     if not (host.startswith("[") or (
         HOST.fullmatch(host) and ("." in host or host == "localhost")
     )):
         raise Rejected("Use a full domain name, like example.com.")
+    # RFC 1035 limits that the WHATWG parser does not enforce. A valid IP
+    # literal is always well under both.
+    if len(host) > 253 or max(map(len, host.split("."))) > 63:
+        raise Rejected(
+            "Use a real domain name: 63 characters or fewer between dots, 253 in all."
+        )
 
     # Tuck's own hostname loops on any scheme or port. A loopback host loops
     # only on Tuck's port, so a local fixture on another port stays allowed.
@@ -125,7 +161,7 @@ def normalize_url(raw: str, *, own_origin: str) -> str:
 
     # Rebuild only the host: the rest keeps its `%XX`, lone `%`, dot segments
     # and bare trailing `?` or `#` exactly as typed.
-    netloc = f"{host}:{dest.port}" if dest.port else host
+    netloc = f"{hostname}:{dest.port}" if dest.port else hostname
     rest = s[len(parts.scheme) + 3 + len(parts.netloc) :]
     rest = "".join(
         c if c.isascii() else "".join(f"%{b:02X}" for b in c.encode()) for c in rest
@@ -171,11 +207,11 @@ LIST = """SELECT id, code, url, clicks FROM links WHERE status = 'active'
 ORDER BY created_at DESC, id DESC"""
 
 
-async def _first(db: Any, sql: str, *args: object) -> dict[str, Any] | None:
+async def _first(db: D1Database, sql: str, *args: object) -> dict[str, Any] | None:
     return await db.prepare(sql).bind(*args).first()
 
 
-async def create(db: Any, url: str, alias: str | None) -> dict[str, Any]:
+async def create(db: D1Database, url: str, alias: str | None) -> LinkRow:
     """Insert a link and return its new row, or raise `Rejected` (409 or 503)."""
     if alias is not None:
         if (saved := await _first(db, INSERT, alias, url, 1)) is None:
@@ -189,11 +225,12 @@ async def create(db: Any, url: str, alias: str | None) -> dict[str, Any]:
     raise Rejected(SAVE_FAILED, 503, field=None)
 
 
-async def destination(db: Any, code: str, *, count: bool) -> str | None:
+async def destination(db: D1Database, code: str, *, count: bool) -> str | None:
     """Return the stored URL or None, counting a click when `count` is set."""
     row = await _first(db, REDIRECT if count else LOOKUP, code)
     return row["url"] if row else None
 
 
-async def all_links(db: Any) -> list[dict[str, Any]]:
-    return (await db.prepare(LIST).all()).results
+async def all_links(db: D1Database) -> list[LinkRow]:
+    # LIST selects exactly LinkRow's columns.
+    return cast(list[LinkRow], (await db.prepare(LIST).all()).results)

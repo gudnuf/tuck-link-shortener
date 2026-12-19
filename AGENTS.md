@@ -15,7 +15,8 @@ Phase 1 is feature-complete and in release fixes. Every route in PLAN.md §4 is 
 
 ```
 wrangler.toml             # Worker config: python_workers, assets ./public, D1 binding DB
-pyproject.toml  uv.lock   # Python dev tools (workers-py/pywrangler, ruff)
+pyproject.toml  uv.lock   # Python dev tools (workers-py/pywrangler, ruff, pyright)
+typings/js.pyi            # stub for the Worker-only `js` module
 package.json  package-lock.json  tsconfig.json   # wrangler, tsc, esbuild, Playwright
 migrations/0001_links.sql # the links table
 src/entry.py              # fetch handler, explicit dispatch, HTTP only
@@ -44,7 +45,7 @@ PLAN.md  PRODUCT.md  README.md  docs/
 ```
 uv sync --locked && npm ci          # install pinned toolchain
 npm run build                       # esbuild client/app.ts → public/assets/app.js
-npm run typecheck                   # tsc --noEmit (the only type check)
+npm run typecheck                   # tsc --noEmit, then pyright strict on src/
 npm run lint                        # ruff check src
 uv run pywrangler d1 migrations apply DB --local --persist-to ./state
 uv run pywrangler dev --persist-to ./state --port 8787
@@ -62,7 +63,8 @@ npm run check:contract              # CSS/TS names must exist in contract.html
 - All HTML goes through `src/markup.py` (`h(...)` escapes every value); attributes are always double-quoted.
 - Every SQL value is bound. `clicks` changes only in `UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url`.
 - htmx vs TypeScript: use htmx attributes where declarative behavior is simpler (requests, swaps, triggers, OOB updates). Use explicit, strictly typed TypeScript in `client/app.ts` where coordinating browser behavior reads more clearly in code (theme, focus, visibility, error handling). Don't hand-roll what an `hx-` attribute does, and don't stretch `hx-` attributes into logic.
-- No JSON routes. `src/` is about 650 lines (views.py is 258 of them) and `client/app.ts` about 145 logic lines; grow them only for behavior. Comments explain why.
+- No JSON routes. `src/` is about 735 lines (views.py is 267 of them, the types about 50) and `client/app.ts` about 160 logic lines; grow them only for behavior. Comments explain why.
+- `npm run typecheck` checks TypeScript and Python (pyright strict); new code must pass it. Rows are `links.LinkRow`; D1 and the request are typed by the Protocols in `links.py` and `entry.py`.
 - Phase 2 (paid mode) sizes: `src/*.py` 1303 lines (checkout.py 374, orders.py 203, views.py 278), `client/app.ts` 147 logic lines, `tuck.css` 976 lines.
 - No dead code: `tsc` (`noUnusedLocals`/`noUnusedParameters`) and `ruff` must be clean.
 - Tests are written before code; expected values are literals, never produced by the code under test.
@@ -85,7 +87,7 @@ Applies to README.md, AI_NOTES.md, PLAN.md, this file, comments, commits and PRs
 - Keep `[assets]` `not_found_handling` at its default so short codes reach the Worker.
 - Use htmx 2.x docs only (htmx.org, not four.htmx.org).
 - No randomness at import time (Worker snapshots freeze it); call `secrets.choice` inside functions.
-- `tsc --noEmit` is the only type check; esbuild strips types without checking them.
+- esbuild strips types without checking them; `npm run typecheck` is the check. Pyright reads `workers` from the installed workers-runtime-sdk and `js` from `typings/js.pyi`: add a name there only when src/ uses it.
 - Never name a module in `src/` after a stdlib module: `src/` is on the Worker's import path, so it shadows the stdlib (a file named `html.py` broke `from html import escape`). The helper is `src/markup.py` for that reason.
 - The Open control links to the short URL (so opening counts a click). The stored destination is shown as escaped text and is never rendered as an `href`.
 - htmx logs responses marked `error: true` to the console; 422/409/429/503 are configured `swap: true, error: false` in `client/app.ts`. A 503 without an `HX-Retarget` header (`#create-form` or `#checkout`) is turned back into an error in `htmx:beforeSwap`, so plain text never replaces `#links` or the checkout.

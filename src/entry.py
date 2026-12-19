@@ -7,9 +7,11 @@ database query.
 
 from __future__ import annotations
 
+import asyncio
 import sys
+import time
 import traceback
-from typing import Any
+from typing import Any, Protocol
 from urllib.parse import parse_qs, urlsplit
 
 from workers import Response, WorkerEntrypoint
@@ -17,7 +19,8 @@ from workers import Response, WorkerEntrypoint
 import checkout
 import links
 import views
-from links import CODE_RE, RESERVED, Rejected
+from links import CODE_RE, RESERVED, D1Database, LinkRow, Rejected
+from markup import join
 
 ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD")}
 
@@ -25,6 +28,28 @@ ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD"
 # differently, and pages follow the theme cookie, so nothing may be reused.
 NO_STORE = {"cache-control": "no-store", "vary": "HX-Request"}
 RETARGET = {"hx-retarget": "#create-form", "hx-reswap": "outerHTML"}
+# Seconds from a POST's start to its 201. app.ts gives up after 10 s, and a
+# create that looks failed gets resent, so the list read after the insert
+# stops in time to send the saved row alone.
+SAVE_BUDGET = 6.0
+
+
+class Headers(Protocol):
+    def get(self, name: str, /) -> str | None: ...
+
+
+class Request(Protocol):
+    @property
+    def method(self) -> str: ...
+    @property
+    def url(self) -> str: ...
+    @property
+    def headers(self) -> Headers: ...
+    async def text(self) -> str: ...
+
+
+class Env(Protocol):
+    DB: D1Database
 
 
 def html(body: str, status: int = 200, extra: dict[str, str] | None = None,
@@ -50,7 +75,7 @@ def code_from_path(path: str) -> str | None:
     return segment if CODE_RE.match(segment) and segment not in RESERVED else None
 
 
-def cross_site(request: Any, origin: str) -> bool:
+def cross_site(request: Request, origin: str) -> bool:
     sent = request.headers.get("origin")
     return (sent is not None and sent != origin) or (
         request.headers.get("sec-fetch-site") == "cross-site"
@@ -60,24 +85,30 @@ def cross_site(request: Any, origin: str) -> bool:
 def log_failure(what: str) -> None:
     """Log a caught failure: a template bug must not pass as a D1 outage.
 
-    Only the step or method and path are named, never the request body,
-    query or headers.
+    Only the step or method and path, the exception type and its frames are
+    logged. Exception messages and chained causes are not: an adapter may
+    echo bound values (a submitted URL) in them.
     """
-    print(f"tuck: {what} failed", file=sys.stderr)
-    traceback.print_exc()
+    error = sys.exc_info()[1]
+    frames = "".join(traceback.format_tb(error.__traceback__ if error else None))
+    print(f"tuck: {what} failed: {type(error).__name__}\n"
+          f"Traceback (most recent call last):\n{frames}", end="", file=sys.stderr)
 
 
-async def rows_or_none(db: Any) -> list[dict[str, Any]] | None:
-    """The list, or None when D1 fails: pages then show it as unavailable."""
+async def rows_or_none(db: D1Database, timeout: float | None = None
+                       ) -> list[LinkRow] | None:
+    """The list, or None when D1 fails or takes over `timeout` seconds: pages
+    then show it as unavailable."""
     try:
-        return await links.all_links(db)
+        return await asyncio.wait_for(links.all_links(db), timeout)
     except Exception:
         log_failure("list read")
         return None
 
 
-async def post_link(request: Any, db: Any, origin: str, cookie: str | None,
+async def post_link(request: Request, db: D1Database, origin: str, cookie: str | None,
                     is_htmx: bool, wallet: Any) -> Response:
+    start = time.monotonic()
     fields = parse_qs(await request.text(), keep_blank_values=True)
     raw_url = fields.get("url", [""])[0]
     raw_alias = fields.get("alias", [""])[0]
@@ -98,21 +129,23 @@ async def post_link(request: Any, db: Any, origin: str, cookie: str | None,
         if not is_htmx:
             return redirect(f"/?created={link['code']}", 303)
         # The row is committed: a failed list read must not report a failure.
-        fragment = views.created_fragment(origin, await rows_or_none(db), link,
-                                          checkout.price(wallet))
+        rows = await rows_or_none(db, SAVE_BUDGET - (time.monotonic() - start))
+        fragment = views.created_fragment(origin, rows, link, checkout.price(wallet))
         return html(fragment, 201)
 
     form = views.form(origin, raw_url, raw_alias, refusal,
                       price=checkout.price(wallet))
     if is_htmx:
         # The form failed, not the list: swap it in place, without a transition.
-        return html(form, refusal.status, RETARGET)
+        # A failed save marks no field, so the live region says what happened.
+        announce = views.announce(str(refusal)) if refusal.field is None else ""
+        return html(join([form, announce]), refusal.status, RETARGET)
     # After a D1 failure the list is not read again.
     rows = None if refusal.status == 503 else await rows_or_none(db)
     return html(views.home(origin, rows, cookie, form_html=form), refusal.status)
 
 
-async def route(request: Any, db: Any, wallet: Any = None) -> Response:
+async def route(request: Request, db: D1Database, wallet: Any = None) -> Response:
     method = request.method.upper()
     parts = urlsplit(request.url)
     origin = f"{parts.scheme}://{parts.netloc}"
@@ -147,7 +180,9 @@ async def route(request: Any, db: Any, wallet: Any = None) -> Response:
 
 
 class Default(WorkerEntrypoint):
-    async def fetch(self, request: Any) -> Response:
+    env: Env
+
+    async def fetch(self, request: Request) -> Response:
         try:
             return await route(request, self.env.DB, checkout.wallet(self.env))
         except Exception:

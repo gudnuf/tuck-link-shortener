@@ -32,7 +32,8 @@ port_in_use() {
   (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null || (exec 3<>"/dev/tcp/::1/$1") 2>/dev/null
 }
 if port_in_use "$PORT"; then
-  die "port $PORT is already in use. Stop whatever is listening there, or choose another port by setting TUCK_PORT (e.g. TUCK_PORT=8788)."
+  other=$((PORT < 65535 ? PORT + 1 : PORT - 1))
+  die "port $PORT is already in use. Stop whatever is listening there, or choose another port by setting TUCK_PORT (e.g. TUCK_PORT=$other)."
 fi
 log "state: $STATE"
 log "port:  $PORT"
@@ -45,7 +46,12 @@ hash_file() {
 # path is hashed too: a copied tree has a venv that points at the original.
 STAMP=node_modules/.tuck-deps-stamp
 want="$( { hash_file uv.lock package-lock.json pyproject.toml package.json; node --version; uv --version; pwd -P; } | hash_file | cut -c1-64)"
-if [ -d .venv ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$want" ]; then
+# TUCK_SKIP_INSTALL=1 uses the installed toolchain as is. The integration
+# test sets it: an `npm ci` there would delete wrangler under the other test
+# files that run at the same time.
+if [ "${TUCK_SKIP_INSTALL:-}" = 1 ]; then
+  log "TUCK_SKIP_INSTALL=1; skipping uv sync and npm ci"
+elif [ -d .venv ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$want" ]; then
   log "dependencies unchanged since last run; skipping uv sync and npm ci"
 else
   step "uv sync --locked"
@@ -61,8 +67,11 @@ step "npm run build"
 npm run --silent build >&2
 done_step
 
+# In a terminal Wrangler asks before migrating, and closed stdin aborts that
+# prompt, so the server would start on an empty database. --force is for this
+# local database only; remote migrations keep the prompt.
 step "applying D1 migrations"
-uv run pywrangler d1 migrations apply DB --local --persist-to "$STATE" >&2
+uv run pywrangler d1 migrations apply DB --local --persist-to "$STATE" --force >&2
 done_step
 
 # The server runs in its own process group (job control on), so one signal to

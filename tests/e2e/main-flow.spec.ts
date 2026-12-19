@@ -1,6 +1,7 @@
 // PLAN.md §8 E2E: the main flow from an empty state. It needs a database no
 // other test touches, so it boots its own Tuck with a fresh state directory.
-import { DEST_ORIGIN, expect, field, shorten, test } from "./fixtures";
+import type { Page } from "@playwright/test";
+import { DEST_ORIGIN, expect, field, shorten, tabKey, test } from "./fixtures";
 import { startOwnServer, type OwnServer } from "./own-server";
 
 test.describe.configure({ mode: "serial" });
@@ -62,50 +63,64 @@ test("create, copy, open, return: the count follows without a reload", async ({ 
   expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(42);
 });
 
-// Runs after the flow above, so the list holds exactly one row.
-test("keyboard: every stop from the top to the footer shows a focus indicator", async ({ page }) => {
-  // Zero-length transitions, so the focused and blurred looks compare at once.
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto(`${tuck.origin}/`);
-  await expect(page.locator("#links tbody").getByRole("row")).toHaveCount(1);
+// One Tab press: the newly focused stop, and whether a focus ring (a solid
+// outline of 2px or more on the element or one of two ancestors, as the
+// composer rings the URL field) appears with focus and goes without it.
+async function tab(page: Page) {
+  await page.keyboard.press(tabKey(page));
+  return page.evaluate(() => {
+    const el = document.activeElement as HTMLElement;
+    if (el === document.body) return null;
+    const chain = [el, el.parentElement, el.parentElement?.parentElement].filter(Boolean) as HTMLElement[];
+    const rings = () =>
+      chain.filter((n) => {
+        const s = getComputedStyle(n);
+        return s.outlineStyle === "solid" && parseFloat(s.outlineWidth) >= 2;
+      }).length;
+    const focused = rings();
+    el.blur();
+    const blurred = rings();
+    el.focus({ focusVisible: true } as FocusOptions);
+    return { name: el.id || [el.tagName.toLowerCase(), ...el.classList].join("."), shows: focused > blurred };
+  });
+}
+
+async function tabUntil(page: Page, last: string) {
   const stops: string[] = [];
-  for (let i = 0; i < 20; i++) {
-    await page.keyboard.press("Tab");
-    // An indicator may be drawn on the element or on a parent (the composer
-    // rings the URL field), so the element and two ancestors are compared
-    // focused and blurred.
-    const stop = await page.evaluate(() => {
-      const el = document.activeElement as HTMLElement;
-      if (el === document.body) return null;
-      const chain = [el, el.parentElement, el.parentElement?.parentElement].filter(Boolean) as HTMLElement[];
-      const look = () =>
-        chain
-          .map((n) => {
-            const s = getComputedStyle(n);
-            return `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor} ${s.boxShadow}`;
-          })
-          .join("|");
-      const focused = look();
-      el.blur();
-      const blurred = look();
-      el.focus({ focusVisible: true } as FocusOptions);
-      return { name: el.id || [el.tagName.toLowerCase(), ...el.classList].join("."), shows: focused !== blurred };
-    });
+  for (let i = 0; i < 30; i++) {
+    const stop = await tab(page);
     if (!stop) break;
     expect(stop.shows, `${stop.name} shows a focus indicator`).toBe(true);
     stops.push(stop.name);
-    if (stop.name.includes("source-link")) break;
+    if (stop.name === last) break;
   }
-  expect(stops).toEqual([
-    "a.brand",
-    "button.button.about-toggle",
-    "theme-toggle",
-    "url",
-    "button.button.button-primary",
-    "summary.alias-toggle",
+  return stops;
+}
+
+// Seeds its own link, so it passes alone or after the flow above.
+test("keyboard: every stop shows a focus indicator, in the open alias disclosure and About too", async ({ page }) => {
+  // Zero-length transitions, so the focused and blurred looks compare at once.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const seeded = await page.request.post(`${tuck.origin}/links`, { form: { url: `${DEST_ORIGIN}/keyboard` }, maxRedirects: 0 });
+  expect(seeded.status()).toBe(303);
+  await page.goto(`${tuck.origin}/`);
+  const rows = await page.locator("#links tbody").getByRole("row").count();
+  expect(rows).toBeGreaterThan(0);
+
+  const top = await tabUntil(page, "summary.alias-toggle");
+  expect(top).toEqual(["a.brand", "button.button.about-toggle", "theme-toggle", "url", "button.button.button-primary", "summary.alias-toggle"]);
+  await page.keyboard.press("Enter");
+  await expect(page.locator("details.alias")).toHaveAttribute("open", "");
+  expect(await tabUntil(page, "a.source-link")).toEqual([
+    "alias",
     "refresh",
-    "button.button.copy",
-    "a.button.open",
+    ...Array.from({ length: rows }, () => ["button.button.copy", "a.button.open"]).flat(),
     "a.source-link",
   ]);
+
+  await page.goto(`${tuck.origin}/`);
+  await tabUntil(page, "button.button.about-toggle");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#about")).toBeVisible();
+  expect(await tabUntil(page, "theme-toggle")).toEqual(["a", "button.button.about-close", "theme-toggle"]);
 });

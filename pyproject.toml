@@ -11,6 +11,7 @@ dev = [
     "workers-runtime-sdk",
     "ruff",
     "datamodel-code-generator==0.114.0",
+    "pyright==1.1.414",
 ]
 
 [tool.ruff]
@@ -23,3 +24,11 @@ select = ["E", "F", "W", "I", "B", "UP"]
 # Generated contract copies keep the generator's line lengths.
 [tool.ruff.lint.per-file-ignores]
 "src/wallet_contract/wallet_{types,schema}.py" = ["E501"]
+
+[tool.pyright]
+include = ["src"]
+extraPaths = ["src"]
+pythonVersion = "3.14"
+typeCheckingMode = "strict"
+# js exists only in the Worker; typings/js.pyi stands in for it.
+reportMissingModuleSource = "none"
