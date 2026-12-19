@@ -48,8 +48,11 @@ export const formError = (page: Page) => page.locator("#form-error");
 export const rowFor = (page: Page, destination: string) =>
   page.locator("#links").getByRole("row").filter({ hasText: destination });
 
+// The folded alias section, found by the input it holds rather than by class.
+export const aliasDetails = (page: Page) => page.locator("details").filter({ has: page.locator("#alias") });
+
 export async function openAlias(page: Page) {
-  const details = page.locator("details.alias");
+  const details = aliasDetails(page);
   if (!(await details.evaluate((d) => (d as HTMLDetailsElement).open))) {
     await page.locator("summary", { hasText: "Custom alias (optional)" }).click();
   }

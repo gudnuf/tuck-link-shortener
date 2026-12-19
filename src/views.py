@@ -20,8 +20,8 @@ PAGE = """<!doctype html>
 <meta name="description" \
 content="Tuck turns long URLs into short links and counts every click.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f5f1e8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1c1a17" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#e7f0e3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111528" media="(prefers-color-scheme: dark)">
 <title>Tuck</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/tuck.css">
@@ -32,42 +32,58 @@ content="Tuck turns long URLs into short links and counts every click.">
 <header class="site-header">
 <a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false">\
 <use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
+<div class="site-tools">
+<button class="button about-toggle" type="button" popovertarget="about">About</button>
+<div id="about" class="about" popover>
+<h2 class="about-title">About Tuck</h2>
+<p>Tuck turns long URLs into short links and counts every click.</p>
+<p>It was built for a fullstack interview challenge as a Python Cloudflare Worker \
+with D1 and htmx, by a human directing a team of AI agents.</p>
+<p>The <a href="https://github.com/gudnuf/tuck-link-shortener">source and AI notes</a> \
+are on GitHub.</p>
+<button class="button about-close" type="button" popovertarget="about" \
+popovertargetaction="hide">Close</button>
+</div>
 <button id="theme-toggle" class="theme-toggle" type="button" hidden \
 aria-pressed="{pressed}" aria-label="Dark theme"><svg class="theme-icon" \
 aria-hidden="true" focusable="false" viewBox="0 0 24 24">\
-<circle cx="12" cy="12" r="5"></circle></svg></button>
+<circle cx="12" cy="12" r="8"></circle><path d="M12 4a8 8 0 0 1 0 16z"></path>\
+</svg></button>
+</div>
 </header>
-{main}</body>
+{main}<footer class="site-footer"><a class="source-link" \
+href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></footer>
+</body>
 </html>
 """
 
 FORM = """<form id="create-form" class="create" action="/links" method="post"
 {state}{oob}hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true"
 hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+<div class="composer">
 <div class="field">
 <label class="field-label" for="url">Long URL</label>
 <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
 autocapitalize="none" autocorrect="off" spellcheck="false"
 placeholder="https://" value="{url}"{url_invalid}>
 </div>
+<button class="button button-primary" type="submit" \
+data-pending-label="Shortening…">Shorten</button>
+</div>
+<p id="form-error" class="form-error" data-network-error="Could not reach Tuck. \
+Check your connection and try again.">{message}</p>
 <details class="alias"{open}>
 <summary class="alias-toggle">Custom alias (optional)</summary>
-<div class="field">
-<label class="field-label" for="alias">Custom alias (optional)</label>
-<div class="field-row">
-<span class="field-prefix">{origin}/</span>
+<label class="composer alias-field" for="alias">
+<span class="visually-hidden">Custom alias (optional)</span>
+<span class="field-prefix">{host}/</span>
 <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
 autocapitalize="none" autocorrect="off" spellcheck="false"
 value="{alias}"{alias_invalid}>
-</div>
+</label>
 <p class="field-hint">3–32 lowercase letters, digits or hyphens; \
 starts and ends with a letter or digit.</p>
-</div>
 </details>
-<button class="button button-primary" type="submit" \
-data-pending-label="Shortening…">Shorten</button>
-<p id="form-error" class="form-error" data-network-error="Could not reach Tuck. \
-Check your connection and try again.">{message}</p>
 </form>
 """
 
@@ -105,14 +121,14 @@ TABLE = """<table class="links-table">
 # Without JS the Refresh form reloads the page; app.ts updates in place instead.
 LINKS_HEAD = Markup(
     '<div class="links-head">\n'
-    '<h2 id="links-title" class="links-title">Your links</h2>\n'
+    '<h2 id="links-title" class="links-title">Links</h2>\n'
     '<form action="/" method="get"><button id="refresh" class="button" '
     'type="submit">Refresh</button></form>\n</div>\n'
 )
 
 EMPTY = Markup(
-    '<p class="empty">No links yet. Paste a long URL above to tuck it into a '
-    "short one.</p>\n"
+    '<p class="empty">No links yet. The first one you shorten lands here with '
+    "its click count.</p>\n"
 )
 
 NOT_FOUND = Markup("""<main class="not-found" data-state="404">
@@ -152,7 +168,8 @@ def form(origin: str, url: str = "", alias: str = "",
         url_invalid=INVALID if field == "url" else "",
         # A preserved alias stays visible instead of folded away.
         open=Markup(" open" if field == "alias" or alias else ""),
-        origin=origin,
+        # The prefix sits in the alias label, so a click on it focuses the input.
+        host=origin.partition("://")[2],
         alias=alias,
         alias_invalid=INVALID if field == "alias" else "",
         message=join([ERROR_ICON, str(error)]) if error else "",
@@ -182,7 +199,8 @@ def links_section(origin: str, links: list[dict[str, Any]],
 def home(origin: str, links: list[dict[str, Any]] | None, cookie: str | None,
          created: str | None = None, form_html: Markup | None = None) -> Markup:
     main = h(
-        '<main class="workspace">\n{form}{links}</main>\n<div id="announce" '
+        '<main class="workspace">\n<h1 class="lede">Tuck a long link into a short '
+        'one.</h1>\n{form}{links}</main>\n<div id="announce" '
         'class="visually-hidden" role="status" aria-live="polite"></div>\n',
         form=form_html or form(origin),
         links="" if links is None else links_section(origin, links, created),

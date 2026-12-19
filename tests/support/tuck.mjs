@@ -2,7 +2,8 @@
 // port with an absolute state directory, wait until it answers, and stop the
 // whole process group (workerd included) on stop() or on exit.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -48,6 +49,7 @@ function killGroup(child, signal) {
 
 process.on("exit", () => {
   for (const child of live) killGroup(child, "SIGKILL");
+  if (holdingLock) rmSync(SYNC_LOCK, { recursive: true, force: true });
 });
 // Ctrl-C or a runner's SIGTERM skips "exit" handlers unless we exit ourselves.
 // A caller with its own handlers (serve.mjs) cleans up itself.
@@ -57,9 +59,50 @@ function exitOnSignals() {
   }
 }
 
+// `pywrangler dev` syncs .venv-workers and python_modules when they are
+// missing. node --test and Playwright start several servers at once, and on a
+// fresh clone they race to create the same venv ("A virtual environment already
+// exists"). So sync once under a cross-process lock first: the holder does the
+// real work, and each later run finds the sync tokens current and returns.
+const SYNC_LOCK = join(tmpdir(), `tuck-sync-${createHash("sha256").update(ROOT).digest("hex").slice(0, 12)}.lock`);
+let synced;
+let holdingLock = false;
+
+async function syncOnce() {
+  synced ??= (async () => {
+    const deadline = Date.now() + 600_000;
+    for (;;) {
+      try {
+        mkdirSync(SYNC_LOCK);
+        holdingLock = true;
+        break;
+      } catch (e) {
+        if (e.code !== "EEXIST") throw e;
+      }
+      // A holder killed mid-sync leaves the lock behind; a sync never takes this long.
+      try {
+        if (Date.now() - statSync(SYNC_LOCK).mtimeMs > 300_000) rmSync(SYNC_LOCK, { recursive: true, force: true });
+      } catch {
+        // Released between the two calls.
+      }
+      if (Date.now() > deadline) throw new Error(`timed out waiting for ${SYNC_LOCK}`);
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    try {
+      const res = spawnSync("uv", ["run", "pywrangler", "sync"], { cwd: ROOT, env: ENV, encoding: "utf8" });
+      if (res.status !== 0) throw new Error(`pywrangler sync failed (${res.status}):\n${res.stdout}\n${res.stderr}`);
+    } finally {
+      rmSync(SYNC_LOCK, { recursive: true, force: true });
+      holdingLock = false;
+    }
+  })();
+  return synced;
+}
+
 // `vars` become `--var KEY:VALUE` flags (Worker env bindings), e.g. paid mode.
 export async function startTuck({ stateDir, port, vars = {}, readyTimeoutMs = 180_000 } = {}) {
   exitOnSignals();
+  await syncOnce();
   stateDir = resolve(stateDir ?? tempState());
   port ??= await freePort();
   const migrate = spawnSync(
@@ -90,6 +133,13 @@ export async function startTuck({ stateDir, port, vars = {}, readyTimeoutMs = 18
   let ready = false;
   while (!ready && Date.now() < deadline) {
     if (child.exitCode !== null) break;
+    // Other lanes run Tuck on ports in this range too. Until our own wrangler
+    // says it holds the port, an answer there may come from someone else's
+    // server and its database.
+    if (!log.includes(`Ready on ${origin}`)) {
+      await new Promise((r) => setTimeout(r, 250));
+      continue;
+    }
     try {
       const res = await fetch(`${origin}/`, { redirect: "manual" });
       await res.arrayBuffer();
@@ -120,5 +170,16 @@ export async function startTuck({ stateDir, port, vars = {}, readyTimeoutMs = 18
     }
   }
 
-  return { origin, port, stateDir, stop, log: () => log };
+  // Runs SQL against this instance's local D1 (used to cause a real database
+  // failure, e.g. renaming the links table away and back).
+  function sql(command) {
+    const res = spawnSync(
+      "uv",
+      ["run", "pywrangler", "d1", "execute", "DB", "--local", "--persist-to", stateDir, "--command", command],
+      { cwd: ROOT, env: ENV, encoding: "utf8" },
+    );
+    if (res.status !== 0) throw new Error(`d1 execute failed (${res.status}):\n${res.stdout}\n${res.stderr}`);
+  }
+
+  return { origin, port, stateDir, stop, sql, log: () => log };
 }

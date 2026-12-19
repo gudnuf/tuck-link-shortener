@@ -41,7 +41,7 @@ test("create, copy, open, return: the count follows without a reload", async ({ 
   await expect(page.locator("#announce")).toHaveText("Short link created");
 
   await copy.click();
-  await expect(row.locator(".copy")).toHaveAttribute("data-state", "copied");
+  await expect(row.locator("button[data-copy]")).toHaveAttribute("data-state", "copied");
   if (browserName === "chromium") {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(short);
   }
