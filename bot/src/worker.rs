@@ -4,6 +4,22 @@ use url::Url;
 use crate::checkout::{Checkout, OrderRequest};
 use crate::BoxError;
 
+/// The HTTP client for every Worker request: rustls with the ring provider
+/// (the one the rest of the dependency tree already links), and redirects
+/// unfollowed because codes and checkout URLs are read from the 303
+/// Location. Plain http is refused off loopback by [`crate::config::worker_url`].
+pub fn http_client() -> Result<reqwest::Client, BoxError> {
+    // rustls 0.23.48 deprecated ring's provider because it lacks
+    // post-quantum key exchange. The alternative, aws-lc-rs, adds a C build;
+    // classical X25519 is enough for a test-sats bot. Err means a provider
+    // is already installed for this process; keep it.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    Ok(reqwest::Client::builder()
+        .redirect(Policy::none())
+        .build()?)
+}
+
 /// Creates free links through the Worker's form endpoint, the same request a
 /// browser without JavaScript sends.
 pub struct Worker {
@@ -14,10 +30,7 @@ pub struct Worker {
 impl Worker {
     pub fn new(origin: &Url) -> Result<Self, BoxError> {
         Ok(Self {
-            // The code is read from the 303 Location, so redirects stay unfollowed.
-            http: reqwest::Client::builder()
-                .redirect(Policy::none())
-                .build()?,
+            http: http_client()?,
             origin: origin.origin().ascii_serialization(),
         })
     }
@@ -68,9 +81,7 @@ pub struct WorkerCheckout {
 impl WorkerCheckout {
     pub fn new(origin: &Url, secret: String) -> Result<Self, BoxError> {
         Ok(Self {
-            http: reqwest::Client::builder()
-                .redirect(Policy::none())
-                .build()?,
+            http: http_client()?,
             origin: origin.origin().ascii_serialization(),
             secret,
         })

@@ -1,7 +1,7 @@
 use std::future::Future;
 use std::time::Duration;
 
-use nostr::nips::nip17::PrivateDirectMessageBuilder;
+use nostr::nips::nip17::{extract_relay_list, InboxRelayList, PrivateDirectMessageBuilder};
 use nostr_sdk::prelude::*;
 
 use crate::checkout::{Checkout, OrderRequest};
@@ -15,6 +15,10 @@ use crate::BoxError;
 /// out of order and clocks drift; the durable dedupe absorbs the overlap.
 pub const BACKFILL_SLACK_SECS: u64 = 600;
 
+/// Bound on each relay step of a DM: the inbox lookup, connecting to an
+/// inbox relay and waiting for its `OK`.
+const DM_STEP: Duration = Duration::from_secs(5);
+
 /// What [`Bot::handle`] did with one event. Tests assert on it.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -27,6 +31,7 @@ pub enum Outcome {
 
 pub struct Bot<C> {
     client: Client,
+    relays: Relays,
     keys: Keys,
     store: Store,
     worker: Worker,
@@ -47,13 +52,101 @@ impl<C: Checkout> Bot<C> {
             client.add_relay(url.as_str()).await?;
         }
         client.connect().and_wait(Duration::from_secs(5)).await;
-        Ok(Self {
+        let bot = Self {
             client,
+            relays: relays.clone(),
             keys,
             store,
             worker,
             checkout,
-        })
+        };
+        bot.publish_inbox_relays().await;
+        Ok(bot)
+    }
+
+    /// NIP-17 kind 10050: tells clients where to send the bot DMs. Published
+    /// to the configured relays only. A failure is logged, not fatal: DMs
+    /// from the bot do not depend on it.
+    async fn publish_inbox_relays(&self) {
+        let list: Result<Vec<RelayUrl>, _> = self
+            .relays
+            .urls()
+            .iter()
+            .map(|u| RelayUrl::parse(u.as_str()))
+            .collect();
+        let sent = match list.map_err(BoxError::from).and_then(|list| {
+            InboxRelayList::new(list)
+                .into_event_builder()
+                .finalize(&self.keys)
+                .map_err(BoxError::from)
+        }) {
+            Ok(event) => self.send_to(&event, self.relays.urls()).await,
+            Err(e) => Err(e),
+        };
+        if let Err(e) = sent {
+            eprintln!("inbox relay list not published: {e}");
+        }
+    }
+
+    /// Sends to exactly `urls`, never to every relay in the pool (which also
+    /// holds recipients' inbox relays). Ok if at least one relay accepted.
+    async fn send_to(&self, event: &Event, urls: &[Url]) -> Result<(), BoxError> {
+        let out = self
+            .client
+            .send_event(event)
+            .to(urls.iter().map(Url::as_str))
+            .ok_timeout(DM_STEP)
+            .await?;
+        if out.success.is_empty() {
+            return Err(format!("no relay accepted it ({} failed)", out.failed.len()).into());
+        }
+        Ok(())
+    }
+
+    /// The recipient's NIP-17 inbox relays that pass the bot's relay
+    /// allowlist, or the configured relays if they list none.
+    async fn inbox_relays(&self, user: PublicKey) -> Vec<Url> {
+        let filter = Filter::new().author(user).kind(Kind::InboxRelays).limit(1);
+        let listed: Vec<Url> = match self.client.fetch_events(filter).timeout(DM_STEP).await {
+            Ok(events) => events
+                .into_iter()
+                .max_by_key(|e| e.created_at)
+                .map(|e| {
+                    extract_relay_list(&e)
+                        .filter_map(|r| Url::parse(r.as_str()).ok())
+                        .filter(|u| self.relays.permits(u))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            Err(e) => {
+                eprintln!("inbox relay lookup failed: {e}");
+                vec![]
+            }
+        };
+        if listed.is_empty() {
+            return self.relays.urls().to_vec();
+        }
+        listed
+    }
+
+    /// Delivers a gift wrap to the recipient's inbox relays, connecting to
+    /// any the bot is not on yet as write-only, so they never receive the
+    /// bot's subscriptions.
+    async fn send_private(&self, to: PublicKey, wrap: &Event) -> Result<(), BoxError> {
+        let urls = self.inbox_relays(to).await;
+        for url in &urls {
+            if self.relays.urls().contains(url) {
+                continue;
+            }
+            self.client
+                .add_relay(url.as_str())
+                .capabilities(RelayCapabilities::WRITE)
+                .connect_timeout(DM_STEP)
+                .await?;
+            // A relay that is down shows up as a failure in send_to.
+            let _ = self.client.try_connect_relay(url.as_str(), DM_STEP).await;
+        }
+        self.send_to(wrap, &urls).await
     }
 
     pub fn public_key(&self) -> PublicKey {
@@ -173,12 +266,7 @@ impl<C: Checkout> Bot<C> {
         // below never contains it.
         let sent =
             match PrivateDirectMessageBuilder::new(event.pubkey, private).finalize(&self.keys) {
-                Ok(wrap) => self
-                    .client
-                    .send_event(&wrap)
-                    .await
-                    .map(|_| ())
-                    .map_err(BoxError::from),
+                Ok(wrap) => self.send_private(event.pubkey, &wrap).await,
                 Err(e) => Err(e.into()),
             };
         if let Err(e) = sent {
@@ -205,12 +293,7 @@ impl<C: Checkout> Bot<C> {
                     .map_err(BoxError::from)
             });
         let sent = match built {
-            Ok(reply) => self
-                .client
-                .send_event(&reply)
-                .await
-                .map(|_| ())
-                .map_err(BoxError::from),
+            Ok(reply) => self.send_to(&reply, self.relays.urls()).await,
             Err(e) => Err(e),
         };
         if let Err(e) = sent {

@@ -3,6 +3,7 @@
 
 mod common;
 
+use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,7 +12,9 @@ use cdk::nuts::CurrencyUnit;
 use cdk::wallet::ReceiveOptions;
 use common::*;
 use serde_json::Value;
-use wallet::service::{sha256_hex, Balance, CrashPoint, Service, ServiceError, SettleInput};
+use wallet::service::{
+    sha256_hex, Balance, Clock, CrashPoint, Service, ServiceError, SettleInput, Swept,
+};
 
 fn settled(body: &Value) -> (u64, u64, u64) {
     assert_eq!(body["status"], "settled", "{body}");
@@ -466,4 +469,88 @@ async fn seed_restore_mid_swap_holds_change_from_the_pre_swap_record() {
     );
     assert_eq!(balance(svc.wallet()).await, 10);
     println!("restore mid-swap: found 15, held 5, spendable 10; reconciled with the same change");
+}
+
+/// PLAN.md §9: change still unclaimed 7 days after settlement goes back to
+/// the merchant. The clock is injected, so the window passes without waiting.
+#[tokio::test(flavor = "multi_thread")]
+async fn unclaimed_change_is_swept_after_seven_days() {
+    const WEEK: i64 = 7 * 86400;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let payer = payer(dir.path()).await;
+    fund(&payer, 64).await;
+    let t0 = wallet::service::now();
+    let clock = Arc::new(AtomicI64::new(t0));
+    let mut cfg = config(&dir.path().join("m"), &testnut());
+    cfg.clock = Clock::new({
+        let clock = clock.clone();
+        move || clock.load(SeqCst)
+    });
+    let svc = open(cfg, random_seed()).await;
+    let app = router(&svc);
+
+    // Three overpaid orders, 5 sat change each: one never claimed, one
+    // claimed just before the deadline, one claimed and redeemed in time.
+    let (unclaimed, late, redeemed) = (order_id(), order_id(), order_id());
+    for order in [&unclaimed, &late, &redeemed] {
+        let (_, body) = settle(&app, order, &pay(&payer, 16).await, PRICE).await;
+        assert_eq!(settled(&body), (16, 1, 5));
+    }
+    assert_eq!(
+        merchant(&svc).await,
+        Balance {
+            merchant_sat: 30,
+            owed_sat: 15
+        }
+    );
+
+    // One second before the deadline nothing is swept and a claim works.
+    clock.store(t0 + WEEK - 1, SeqCst);
+    assert_eq!(svc.sweep_expired().await.unwrap(), Swept::default());
+    let (_, c) = get(&app, &format!("/v1/orders/{late}/change")).await;
+    assert_eq!(c["state"], "available");
+    assert_eq!(c["expires_at"], t0 + WEEK);
+    assert!(c["token"].is_string());
+    let (_, c) = get(&app, &format!("/v1/orders/{redeemed}/change")).await;
+    payer
+        .receive(c["token"].as_str().unwrap(), ReceiveOptions::default())
+        .await
+        .expect("payer redeems change before the deadline");
+
+    // At the deadline: the two unredeemed changes become merchant funds,
+    // less the 1 sat input fee on each sweep swap, and nothing is owed.
+    clock.store(t0 + WEEK, SeqCst);
+    assert_eq!(
+        svc.sweep_expired().await.unwrap(),
+        Swept {
+            swept: 2,
+            swept_sat: 8,
+            redeemed: 1
+        }
+    );
+    assert_eq!(
+        merchant(&svc).await,
+        Balance {
+            merchant_sat: 38,
+            owed_sat: 0
+        }
+    );
+
+    // A claim after the sweep says so plainly and carries no token.
+    for order in [&unclaimed, &late] {
+        let (status, c) = get(&app, &format!("/v1/orders/{order}/change")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            (c["state"].as_str(), c["change_sat"].as_u64()),
+            (Some("expired"), Some(5))
+        );
+        assert!(c["token"].is_null());
+    }
+    let (_, c) = get(&app, &format!("/v1/orders/{redeemed}/change")).await;
+    assert_eq!(c["state"], "spent");
+
+    // Sweeping again finds nothing.
+    assert_eq!(svc.sweep_expired().await.unwrap(), Swept::default());
+    assert_eq!(merchant(&svc).await.merchant_sat, 38);
+    println!("sweep: 2 expired changes swept for 8 sat, 1 redeemed in time, owed 0");
 }

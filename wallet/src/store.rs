@@ -374,6 +374,17 @@ impl Store {
         Ok(n == 1)
     }
 
+    /// Orders whose change is still unclaimed at `now`, past its deadline.
+    pub fn expired_changes(&self, now: i64) -> rusqlite::Result<Vec<String>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT order_id FROM orders
+             WHERE change_state = 'available' AND change_expires_at <= ?1",
+        )?;
+        let rows = stmt.query_map([now], |row| row.get(0))?;
+        rows.collect()
+    }
+
     pub fn open_obligations(&self) -> rusqlite::Result<Vec<Obligation>> {
         let conn = self.conn();
         let mut stmt = conn.prepare(

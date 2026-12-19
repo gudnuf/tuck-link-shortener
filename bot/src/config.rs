@@ -8,16 +8,19 @@ use crate::BoxError;
 /// Publishing to public relays needs the human's approval first.
 pub const ALLOW_PUBLIC_RELAYS: &str = "TUCK_BOT_ALLOW_PUBLIC_RELAYS";
 
-/// Relay URLs that passed the allowlist. The field is private so the bot can
-/// only be handed relays that went through [`Relays::parse`].
+/// Relay URLs that passed the allowlist. The fields are private so the bot
+/// can only be handed relays that went through [`Relays::parse`].
 #[derive(Debug, Clone)]
-pub struct Relays(Vec<Url>);
+pub struct Relays {
+    urls: Vec<Url>,
+    allow_public: bool,
+}
 
 impl Relays {
     /// Parses a comma-separated list. Each entry must be `ws://` or `wss://`
     /// on a loopback host unless `allow_public` is set.
     pub fn parse(raw: &str, allow_public: bool) -> Result<Self, BoxError> {
-        let mut out = Vec::new();
+        let mut urls = Vec::new();
         for entry in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
             let url = Url::parse(entry).map_err(|e| format!("relay {entry:?}: {e}"))?;
             if !matches!(url.scheme(), "ws" | "wss") {
@@ -29,16 +32,35 @@ impl Relays {
                 )
                 .into());
             }
-            out.push(url);
+            urls.push(url);
         }
-        if out.is_empty() {
+        if urls.is_empty() {
             return Err("no relay given".into());
         }
-        Ok(Self(out))
+        Ok(Self { urls, allow_public })
     }
 
     pub fn urls(&self) -> &[Url] {
-        &self.0
+        &self.urls
+    }
+
+    /// Whether the bot may write to `url`, a relay it did not choose (a
+    /// recipient's NIP-17 inbox). Same rule as the configured list.
+    pub fn permits(&self, url: &Url) -> bool {
+        matches!(url.scheme(), "ws" | "wss") && (self.allow_public || is_loopback(url))
+    }
+}
+
+/// The Worker origin. The bot sends its bearer secret there, so plain http
+/// is allowed only on loopback.
+pub fn worker_url(raw: &str) -> Result<Url, BoxError> {
+    let url = Url::parse(raw).map_err(|e| format!("TUCK_BOT_WORKER {raw:?}: {e}"))?;
+    match url.scheme() {
+        "https" => Ok(url),
+        "http" if is_loopback(&url) => Ok(url),
+        _ => {
+            Err(format!("TUCK_BOT_WORKER {raw:?} must use https unless it is on localhost").into())
+        }
     }
 }
 
@@ -68,7 +90,7 @@ impl Config {
         let allow_public = std::env::var(ALLOW_PUBLIC_RELAYS).is_ok_and(|v| v == "1");
         Ok(Self {
             relays: Relays::parse(&var("TUCK_BOT_RELAYS")?, allow_public)?,
-            worker: Url::parse(
+            worker: worker_url(
                 &std::env::var("TUCK_BOT_WORKER")
                     .unwrap_or_else(|_| "http://localhost:8787".into()),
             )?,
@@ -114,6 +136,40 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    #[test]
+    fn worker_must_be_https_unless_on_loopback() {
+        for ok in [
+            "https://tuck.example",
+            "https://203.0.113.7:8443",
+            "http://localhost:8787",
+            "http://127.0.0.1:8787",
+            "http://[::1]:8787",
+        ] {
+            assert!(worker_url(ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "http://tuck.example",
+            "http://localhost.evil.example",
+            "http://10.0.0.1:8787",
+            "ftp://localhost",
+            "not a url",
+        ] {
+            let err = worker_url(bad).unwrap_err().to_string();
+            assert!(err.contains("TUCK_BOT_WORKER"), "{bad}: {err}");
+        }
+    }
+
+    #[test]
+    fn inbox_relays_follow_the_same_allowlist() {
+        let local = Relays::parse("ws://127.0.0.1:1", false).unwrap();
+        let open = Relays::parse("ws://127.0.0.1:1", true).unwrap();
+        let url = |s: &str| Url::parse(s).unwrap();
+        assert!(local.permits(&url("ws://localhost:2")));
+        assert!(!local.permits(&url("wss://relay.damus.io")));
+        assert!(!local.permits(&url("http://localhost:2")));
+        assert!(open.permits(&url("wss://relay.damus.io")));
     }
 
     #[test]
