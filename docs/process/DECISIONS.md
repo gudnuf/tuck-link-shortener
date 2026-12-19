@@ -128,3 +128,4 @@ Format: time · decision · why · who decided · alternatives rejected.
 - 22:57 · PR #4 stays open as is; Phase 2 work continues after the submission polish. · Human. · human
 - 22:57 · Add Share (native share sheet when the browser has one) and a QR code control to each link. · Human, for the submission. · human
 - 22:57 · AI_NOTES records that the name was AI-generated: the first of the names Codex suggested, taken because naming was not the priority. · Human. · human
+- 23:02 · Reframe the docs as AI-written, in the voice of Tuck (first person, a light persona, no model name): README and AI_NOTES speak for the owner without implying the owner wrote them; AGENTS.md is written for agents, readable by a human. As concise or more. Its own PR, after the docs cleanup, so the change is visible on its own. · Human: the owner did not write the docs and does not want them to read as if they did. · human
