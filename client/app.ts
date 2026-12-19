@@ -69,6 +69,18 @@ on("htmx:beforeRequest", (d) => { generation++; setPending(d.elt, true); });
 on("htmx:afterRequest", (d) => d.successful || setPending(d.elt, false));
 // A 503 carrying the re-rendered form says so with HX-Retarget. Any other 503
 // (the outer handler's plain text) must not replace the list.
+// A row is "just created" only until the list next updates or the form shows
+// an error, so the highlight never sits beside a failure. Its Copy loses the
+// accent at once: a change nobody asked for never animates.
+const clearCreated = () =>
+  document.querySelectorAll<HTMLElement>(".link[data-state]").forEach((row) => {
+    const copy = $(".copy", row);
+    copy?.style.setProperty("transition", "none");
+    delete row.dataset.state;
+    if (copy) void getComputedStyle(copy).backgroundColor;
+    copy?.style.removeProperty("transition");
+  });
+on("htmx:afterSwap", () => { if ($("#create-form")?.dataset.state === "error") clearCreated(); });
 on("htmx:beforeSwap", (d) => {
   if (d.xhr.status === 503 && d.xhr.getResponseHeader("HX-Retarget") !== "#create-form") {
     d.shouldSwap = false;
@@ -86,6 +98,7 @@ const showError = (d: HxDetail, text: string) => {
   err.append(text);
   announce(text);
   d.elt.dataset.state = "error";
+  clearCreated();
 };
 for (const type of ["htmx:sendError", "htmx:timeout"]) {
   on(type, (d) => showError(d, $("#form-error", d.elt)?.dataset.networkError ?? ""));
@@ -132,15 +145,7 @@ const update = async (auto = false): Promise<number | null | undefined> => {
     if (mine !== generation) return undefined;
     const list = $("#links");
     if (!fresh || !list) return null;
-    // A row is "just created" only until the list next updates. Its Copy
-    // loses the accent at once: a change nobody asked for never animates.
-    list.querySelectorAll<HTMLElement>(".link[data-state]").forEach((row) => {
-      const copy = $(".copy", row);
-      copy?.style.setProperty("transition", "none");
-      delete row.dataset.state;
-      if (copy) void getComputedStyle(copy).backgroundColor;
-      copy?.style.removeProperty("transition");
-    });
+    clearCreated();
     const rows = [...fresh.querySelectorAll<HTMLElement>(".link")];
     const body = $("tbody", list);
     let added = 0;
@@ -190,10 +195,17 @@ if ($("#links")) {
   addEventListener("pageshow", (e) => e.persisted && updateIfVisible());
   // Refresh is a link to / so it reloads without JS; with JS it updates in
   // place. Only a press that fetched is announced: poll ticks stay quiet.
+  // The icon turns while the update is out and stops at the end of a turn, so
+  // a fast answer still shows one whole turn. With reduced motion it never
+  // starts, so the state goes as soon as the answer is in.
   document.addEventListener("click", async (e) => {
-    if (!(e.target as Element).closest("#refresh")) return;
+    const refresh = (e.target as Element).closest<HTMLElement>("#refresh");
+    if (!refresh) return;
     e.preventDefault();
+    refresh.dataset.state = "pending";
     const added = await update();
+    const arrow = $(".icon", refresh), stop = () => delete refresh.dataset.state;
+    if (arrow?.getAnimations().length) arrow.addEventListener("animationiteration", stop, { once: true }); else stop();
     if (added === null) announce("Could not refresh. Check your connection and try again.", true);
     else if (added !== undefined) announce(added ? `${added} new link${added === 1 ? "" : "s"}` : "List updated");
   });

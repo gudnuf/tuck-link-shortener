@@ -78,28 +78,39 @@ placeholder="https://" value="{url}"{url_invalid}>
 <button class="button button-primary" type="submit" \
 data-pending-label="Shortening…"{submit_focus}>Shorten</button>
 </div>
-<p id="form-error" class="form-error" data-network-error="Could not reach Tuck. \
-Check your connection and try again.">{message}</p>
-<details class="alias"{open}>
-<summary class="alias-toggle">Custom alias (optional)</summary>
-<label class="composer alias-field" for="alias">
-<span class="visually-hidden">Custom alias (optional)</span>
+<label class="preview" for="alias">
+<span class="preview-label">Your link</span>
+<span class="preview-url">
 <span class="field-prefix">{host}/</span>
+<span class="visually-hidden">custom alias (optional, empty for a random code)</span>
+<span class="slug">
 <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
 autocapitalize="none" autocorrect="off" spellcheck="false"
-value="{alias}"{alias_invalid}>
+placeholder="random" value="{alias}"{alias_state}>
+{pencil}
+</span>
+</span>
 </label>
-<p class="field-hint">3–32 letters, digits or hyphens; starts and ends with \
-a letter or digit. Saved in lowercase.</p>
-</details>
+<p id="form-error" class="form-error" data-network-error="Could not reach Tuck. \
+Check your connection and try again.">{message}</p>
+<p id="alias-hint" class="field-hint">Leave empty for a random code, or type \
+3 to 32 letters, digits or hyphens. Saved in lowercase.</p>
 </form>
 """
 
-ERROR_ICON = Markup(
-    '<svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16">'
-    '<path d="M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5" fill="none" '
-    'stroke="currentColor" stroke-width="1.5"/></svg>'
-)
+
+def icon(box: int, path: str, width: float) -> Markup:
+    return h(
+        '<svg class="icon" aria-hidden="true" focusable="false" '
+        'viewBox="0 0 {box} {box}"><path d="{path}" fill="none" '
+        'stroke="currentColor" stroke-width="{width}"/></svg>',
+        box=box, path=path, width=width,
+    )
+
+
+ERROR_ICON = icon(16, "M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5", 1.5)
+PENCIL_ICON = icon(16, "M10.5 2.5l3 3L6 13l-3.5.5L3 10z M9 4l3 3", 1.5)
+REFRESH_ICON = icon(24, "M21 4v6h-6 M19.4 15a8 8 0 1 1-1.74-8.66L21 10", 2)
 
 # tuck.css lays the table out as blocks and grids, which drops table semantics
 # in some browsers (Safari), so every element states its role.
@@ -132,10 +143,12 @@ TABLE = """<table class="links-table" role="table">
 """
 
 # Without JS the Refresh link reloads the page; app.ts updates in place instead.
-LINKS_HEAD = Markup(
+LINKS_HEAD = h(
     '<div class="links-head">\n'
     '<h2 id="links-title" class="links-title">Links</h2>\n'
-    '<a id="refresh" class="button" href="/">Refresh</a>\n</div>\n'
+    '<a id="refresh" class="button" href="/" aria-label="Refresh" '
+    'title="Refresh">{icon}</a>\n</div>\n',
+    icon=REFRESH_ICON,
 )
 
 UNAVAILABLE = """<div class="unavailable">
@@ -172,6 +185,7 @@ JUST_CREATED = (
     Markup(' data-state="just-created"'),
     Markup(' <span class="badge">Just created</span>'),
 )
+HINTED = Markup(' aria-describedby="alias-hint"')
 AUTOFOCUS = Markup(" autofocus")
 SUBMIT_FOCUS = Markup(' aria-describedby="form-error" autofocus')
 
@@ -195,12 +209,11 @@ def form(origin: str, url: str = "", alias: str = "",
         url_invalid=INVALID if field == "url" else "",
         # A failed save blames no field: Shorten takes focus and reads the error.
         submit_focus=SUBMIT_FOCUS if error and field is None else "",
-        # A preserved alias stays visible instead of folded away.
-        open=Markup(" open" if field == "alias" or alias else ""),
         # The prefix sits in the alias label, so a click on it focuses the input.
         host=origin.partition("://")[2],
         alias=alias,
-        alias_invalid=INVALID if field == "alias" else "",
+        alias_state=INVALID if field == "alias" else HINTED,
+        pencil=PENCIL_ICON,
         message=join([ERROR_ICON, str(error)]) if error else "",
     )
 
