@@ -14,7 +14,12 @@
 
   data-state vocabulary (the only values used anywhere):
     #links[data-state]           empty | list
-    tr.link[data-state]          just-created      (absent on other rows)
+    tr.link[data-state]          just-created      (absent on other rows;
+                                 client/app.ts removes it at the next list
+                                 update, which also hides the badge)
+    #announce[data-state]        error             (set by client/app.ts for a
+                                 failed refresh: the live region shows as a
+                                 toast; absent for every other announcement)
     #create-form[data-state]     pending | error   (absent when idle; pending is
                                  set by client/app.ts with aria-busy="true")
     button.copy[data-state]      copied            (set by client/app.ts)
@@ -31,9 +36,17 @@
     [data-network-error]         on #form-error: the message shown when the
                                  request fails before any response
     style="view-transition-name: link-<id>" on each row (signature motion)
-    autofocus                    on the just-created row's Copy button only
-                                 (htmx focuses it after the swap; the browser
-                                 does on the no-JS ?created= page)
+    autofocus                    on the just-created row's Copy and Open, or on
+                                 the invalid field of an error-state form
+                                 (htmx focuses the first after the swap; the
+                                 browser does on a full page, and without JS
+                                 it skips the hidden Copy and lands on Open). The field's
+                                 aria-describedby reads #form-error with it,
+                                 so #form-error has no alert role.
+    #form-error                  one element; CSS shows it under the alias
+                                 field when #alias is the invalid one.
+    noscript                     the page head hides .copy when scripts are
+                                 off, since copying needs the clipboard API.
     #about                       the About card: a native popover in .site-tools,
                                  opened by .about-toggle (popovertarget) and
                                  closed by Esc, a click outside or .about-close.
@@ -43,9 +56,8 @@
     label.alias-field            wraps the origin prefix and #alias, so a click
                                  on the prefix focuses the input with no script.
     .site-footer .source-link    the repository link, on every page.
-    .links-head #refresh         heading row of #links and its Refresh button,
-                                 inside a GET form to / so it reloads without
-                                 JS. client/app.ts intercepts it and updates
+    .links-head #refresh         heading row of #links and its Refresh control,
+                                 a link to / so it reloads without JS. client/app.ts intercepts it and updates
                                  the list in place (counts, plus new rows at
                                  the top); the same update runs every 15 s
                                  while the tab is visible.
@@ -101,7 +113,7 @@
   <h1 class="lede">Tuck a long link into a short one.</h1>
   <form id="create-form" class="create" action="/links" method="post"
         hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true"
-        hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+        hx-sync="this:drop">
     <div class="composer">
       <div class="field">
         <label class="field-label" for="url">Long URL</label>
@@ -120,14 +132,14 @@
         <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
                autocapitalize="none" autocorrect="off" spellcheck="false" value="">
       </label>
-      <p class="field-hint">3–32 lowercase letters, digits or hyphens; starts and ends with a letter or digit.</p>
+      <p class="field-hint">3–32 letters, digits or hyphens; starts and ends with a letter or digit. Saved in lowercase.</p>
     </details>
   </form>
 
   <section id="links" class="links" data-state="empty" aria-labelledby="links-title">
     <div class="links-head">
       <h2 id="links-title" class="links-title">Links</h2>
-      <form action="/" method="get"><button id="refresh" class="button" type="submit">Refresh</button></form>
+      <a id="refresh" class="button" href="/">Refresh</a>
     </div>
     <p class="empty">No links yet. The first one you shorten lands here with its click count.</p>
   </section>
@@ -149,7 +161,7 @@
   <h1 class="lede">Tuck a long link into a short one.</h1>
   <form id="create-form" class="create" action="/links" method="post"
         hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true"
-        hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+        hx-sync="this:drop">
     <div class="composer">
       <div class="field">
         <label class="field-label" for="url">Long URL</label>
@@ -168,14 +180,14 @@
         <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
                autocapitalize="none" autocorrect="off" spellcheck="false" value="">
       </label>
-      <p class="field-hint">3–32 lowercase letters, digits or hyphens; starts and ends with a letter or digit.</p>
+      <p class="field-hint">3–32 letters, digits or hyphens; starts and ends with a letter or digit. Saved in lowercase.</p>
     </details>
   </form>
 
   <section id="links" class="links" data-state="list" aria-labelledby="links-title">
     <div class="links-head">
       <h2 id="links-title" class="links-title">Links</h2>
-      <form action="/" method="get"><button id="refresh" class="button" type="submit">Refresh</button></form>
+      <a id="refresh" class="button" href="/">Refresh</a>
     </div>
     <table class="links-table">
       <thead>
@@ -202,7 +214,7 @@
           <td class="link-count"><span data-count>0</span></td>
           <td class="link-actions">
             <button class="button copy" type="button" data-copy="http://localhost:8787/k3m9q2" data-state="copied" autofocus><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2"/></svg>Copied</button>
-            <a class="button open" href="http://localhost:8787/k3m9q2" target="_blank" rel="noopener">Open</a>
+            <a class="button open" href="http://localhost:8787/k3m9q2" target="_blank" rel="noopener" autofocus>Open</a>
           </td>
         </tr>
         <tr id="link-1" class="link" style="view-transition-name: link-1">
@@ -235,7 +247,7 @@
   <h1 class="lede">Tuck a long link into a short one.</h1>
   <form id="create-form" class="create" action="/links" method="post" data-state="pending" aria-busy="true"
         hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true"
-        hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+        hx-sync="this:drop">
     <div class="composer">
       <div class="field">
         <label class="field-label" for="url">Long URL</label>
@@ -254,14 +266,14 @@
         <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
                autocapitalize="none" autocorrect="off" spellcheck="false" value="">
       </label>
-      <p class="field-hint">3–32 lowercase letters, digits or hyphens; starts and ends with a letter or digit.</p>
+      <p class="field-hint">3–32 letters, digits or hyphens; starts and ends with a letter or digit. Saved in lowercase.</p>
     </details>
   </form>
 
   <section id="links" class="links" data-state="empty" aria-labelledby="links-title">
     <div class="links-head">
       <h2 id="links-title" class="links-title">Links</h2>
-      <form action="/" method="get"><button id="refresh" class="button" type="submit">Refresh</button></form>
+      <a id="refresh" class="button" href="/">Refresh</a>
     </div>
     <p class="empty">No links yet. The first one you shorten lands here with its click count.</p>
   </section>
@@ -283,7 +295,7 @@
   <h1 class="lede">Tuck a long link into a short one.</h1>
   <form id="create-form" class="create" action="/links" method="post" data-state="error"
         hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true"
-        hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+        hx-sync="this:drop">
     <div class="composer">
       <div class="field">
         <label class="field-label" for="url">Long URL</label>
@@ -301,16 +313,16 @@
         <span class="field-prefix">localhost:8787/</span>
         <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
                autocapitalize="none" autocorrect="off" spellcheck="false"
-               value="demo-day" aria-invalid="true" aria-describedby="form-error">
+               value="demo-day" aria-invalid="true" aria-describedby="form-error" autofocus>
       </label>
-      <p class="field-hint">3–32 lowercase letters, digits or hyphens; starts and ends with a letter or digit.</p>
+      <p class="field-hint">3–32 letters, digits or hyphens; starts and ends with a letter or digit. Saved in lowercase.</p>
     </details>
   </form>
 
   <section id="links" class="links" data-state="list" aria-labelledby="links-title">
     <div class="links-head">
       <h2 id="links-title" class="links-title">Links</h2>
-      <form action="/" method="get"><button id="refresh" class="button" type="submit">Refresh</button></form>
+      <a id="refresh" class="button" href="/">Refresh</a>
     </div>
     <table class="links-table">
       <thead>

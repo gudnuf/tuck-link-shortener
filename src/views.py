@@ -27,6 +27,7 @@ content="Tuck turns long URLs into short links and counts every click.">
 <link rel="stylesheet" href="/assets/tuck.css">
 <script src="/assets/htmx.min.js" defer></script>
 <script src="/assets/app.js" defer></script>
+<noscript><style>.copy{{display:none}}</style></noscript>
 </head>
 <body>
 <header class="site-header">
@@ -59,7 +60,7 @@ href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></foote
 
 FORM = """<form id="create-form" class="create" action="/links" method="post"
 {state}{oob}hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true"
-hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+hx-sync="this:drop">
 <div class="composer">
 <div class="field">
 <label class="field-label" for="url">Long URL</label>
@@ -81,8 +82,8 @@ Check your connection and try again.">{message}</p>
 autocapitalize="none" autocorrect="off" spellcheck="false"
 value="{alias}"{alias_invalid}>
 </label>
-<p class="field-hint">3–32 lowercase letters, digits or hyphens; \
-starts and ends with a letter or digit.</p>
+<p class="field-hint">3–32 letters, digits or hyphens; starts and ends with \
+a letter or digit. Saved in lowercase.</p>
 </details>
 </form>
 """
@@ -99,7 +100,7 @@ ROW = """<tr id="link-{id}" class="link"{state} style="view-transition-name: lin
 <td class="link-count"><span data-count>{count}</span></td>
 <td class="link-actions">
 <button class="button copy" type="button" data-copy="{short}"{autofocus}>Copy</button>
-<a class="button open" href="{short}" target="_blank" rel="noopener">Open</a>
+<a class="button open" href="{short}" target="_blank" rel="noopener"{autofocus}>Open</a>
 </td>
 </tr>
 """
@@ -118,12 +119,11 @@ TABLE = """<table class="links-table">
 </table>
 """
 
-# Without JS the Refresh form reloads the page; app.ts updates in place instead.
+# Without JS the Refresh link reloads the page; app.ts updates in place instead.
 LINKS_HEAD = Markup(
     '<div class="links-head">\n'
     '<h2 id="links-title" class="links-title">Links</h2>\n'
-    '<form action="/" method="get"><button id="refresh" class="button" '
-    'type="submit">Refresh</button></form>\n</div>\n'
+    '<a id="refresh" class="button" href="/">Refresh</a>\n</div>\n'
 )
 
 EMPTY = Markup(
@@ -139,9 +139,10 @@ Check the address, or make a new one.</p>
 </main>
 """)
 
-INVALID = Markup(' aria-invalid="true" aria-describedby="form-error"')
-# autofocus hands focus to the new row's Copy: htmx focuses it after the swap,
-# and the browser does on the no-JS ?created= page.
+# autofocus moves focus to the field at fault, which reads out its description.
+INVALID = Markup(' aria-invalid="true" aria-describedby="form-error" autofocus')
+# autofocus hands focus to the new row's Copy: htmx focuses it after the swap.
+# Without JS Copy is hidden, so the browser moves on to Open, which has it too.
 JUST_CREATED = (
     Markup(' data-state="just-created"'),
     Markup(' <span class="badge">Just created</span>'),

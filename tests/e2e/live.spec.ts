@@ -152,7 +152,7 @@ test("no request goes out while the page is hidden; polling resumes when visible
 test("the Refresh button updates the list and announces it, without a reload", async ({ page, browser }, info) => {
   await page.goto(`${tuck.origin}/`);
   await page.evaluate(() => ((window as unknown as { marker: number }).marker = 5));
-  const refresh = page.getByRole("button", { name: "Refresh" });
+  const refresh = page.locator("#refresh");
   await expect(refresh).toBeVisible();
 
   await refresh.click();
@@ -177,22 +177,21 @@ test.describe("focus after create lands on the new row's Copy", () => {
     const copy = row.getByRole("button", { name: "Copy" });
     await expect(copy).toHaveAttribute("autofocus", "");
     await expect(copy).toBeFocused();
-    await expect(page.locator("[autofocus]")).toHaveCount(1);
+    await expect(page.locator("[autofocus]")).toHaveCount(2); // Copy, then Open for no-JS
   });
 
   test.describe("JS disabled", () => {
     test.use({ javaScriptEnabled: false });
 
-    test("the /?created= page focuses the created row's Copy", async ({ page }, info) => {
+    test("the /?created= page focuses the created row's Open, since Copy needs JS", async ({ page }, info) => {
       const destination = uniqueUrl(info);
       await page.goto(`${tuck.origin}/`);
       await field(page).fill(destination);
       await shorten(page).click();
       await expect(page).toHaveURL(/\/\?created=/);
-      const copy = rowFor(page, destination).getByRole("button", { name: "Copy" });
-      await expect(copy).toHaveAttribute("autofocus", "");
-      await expect(copy).toBeFocused();
-      await expect(page.locator("[autofocus]")).toHaveCount(1);
+      const row = rowFor(page, destination);
+      await expect(row.locator("[data-copy]")).toBeHidden();
+      await expect(row.getByRole("link", { name: "Open" })).toBeFocused();
     });
   });
 });
