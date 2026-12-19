@@ -27,13 +27,13 @@ npm run test:mutations                         # plants 21 bugs; each must turn 
 npm run typecheck && npm run lint && npm run check:contract
 ```
 
-| Check | Result |
-|---|---|
-| Integration | _(pending: CI at the new head)_ |
-| E2E, 4 projects | _(pending: CI at the new head)_ |
-| Mutations | _(pending: CI at the new head)_ |
-| Typecheck, lint, contract | _(pending: CI at the new head)_ |
-| CI | _(pending: CI at the new head)_ |
+| Check | Command | Result |
+|---|---|---|
+| Integration | `npm run test:integration` | 123 passed, 0 failed at `b09ca69` (CI run 50549506877) |
+| E2E, 4 projects | `npm run test:e2e` | 365 passed, 7 skipped at `b09ca69` (CI run 50549506877, attempt 2). Attempt 1: 364 passed, 1 failed (`preview.spec.ts:274` on webkit-mobile), passed on rerun |
+| Mutations | `npm run test:mutations` | 21 of 21 turned their test red at `b09ca69` (CI run 50549506877) |
+| Typecheck, lint, contract | `npm run typecheck && npm run lint && npm run check:contract` | 0 errors, clean, ok at `b09ca69` (CI run 50549506877) |
+| Nix | `nix run` smoke, `nix.yml` | passed on Ubuntu and macOS at `b09ca69` (run 50549506889) |
 
 CI (`.github/workflows/ci.yml`) runs everything on every push: pinned actions, read-only permissions, no deploy.
 
