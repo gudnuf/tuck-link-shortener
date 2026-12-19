@@ -49,7 +49,7 @@ Cold and warm start times: _(pending: measured per entry point from the bootstra
 ```sh
 npm run test:integration                         # HTTP suite against real Wrangler + local D1
 npm run test:e2e:install && npm run test:e2e     # Playwright, includes axe (browsers download once)
-npm run typecheck                                # tsc --noEmit, the only type check
+npm run typecheck                                # tsc --noEmit, then pyright strict on src/
 npm run lint                                     # ruff check src
 npm run check:contract                           # CSS/TS names exist in the UI contract
 ```
