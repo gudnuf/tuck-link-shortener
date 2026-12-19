@@ -4,7 +4,6 @@ import asyncio
 import contextlib
 import io
 import re
-import time
 import unittest
 from unittest import mock
 
@@ -34,38 +33,93 @@ def links_state(body):
     return found[1] if found else None
 
 
-class CommittedCreate(unittest.TestCase):
-    def test_list_read_failing_after_the_insert_still_reports_success(self):
-        db = FakeDB(fail={"list"})
+class Handoff(unittest.TestCase):
+    """A create hands off to its ticket and reads nothing after the insert."""
+
+    def test_a_form_post_is_a_303_to_the_new_ticket(self):
+        db = FakeDB()
+        res = post(db, "url=https%3A%2F%2Fexample.com%2Fsaved&alias=", {})
+        self.assertEqual(res.status, 303)
+        self.assertEqual(res.headers["location"], "/links/abc234?created=1")
+        self.assertEqual(db.ran, ["insert"])
+
+    def test_an_htmx_post_redirects_the_whole_page_to_the_new_ticket(self):
+        db = FakeDB()
         res = post(db, "url=https%3A%2F%2Fexample.com%2Fsaved&alias=", HX)
-        self.assertEqual(res.status, 201)
-        self.assertEqual(db.ran, ["insert", "list"])
+        self.assertEqual(res.status, 200)
+        self.assertEqual(res.headers["hx-redirect"], "/links/abc234?created=1")
+        self.assertEqual(res.body, "")
+        self.assertEqual(db.ran, ["insert"])
+
+
+class Tickets(unittest.TestCase):
+    def stored(self, url="https://example.com/x?q=1#f"):
+        db = FakeDB()
+        db.rows.append({"id": 1, "code": "abc234", "url": url, "clicks": 7,
+                        "created_at": "2026-12-19T10:42:13.000Z"})
+        return db
+
+    def test_a_ticket_shows_the_link_and_counts_nothing(self):
+        db = self.stored()
+        res = get(db, "/links/abc234")
+        self.assertEqual(res.status, 200)
+        self.assertEqual(db.ran, ["ticket"])
+        self.assertEqual(db.rows[0]["clicks"], 7)
         self.assertIn(SHORT_TEXT, res.body)
-        self.assertIn("Short link created", res.body)
-        self.assertEqual(links_state(res.body), "unavailable")
-        self.assertIn("The full list could not load. Refresh to try again.", res.body)
-        self.assertIn('hx-swap-oob="true"', res.body)
+        self.assertIn('<a class="button ticket-open" href="https://tuck.test/abc234" '
+                      'target="_blank" rel="noopener noreferrer" '
+                      'aria-label="Open https://tuck.test/abc234 in a new tab" '
+                      'title="Open https://tuck.test/abc234 in a new tab">', res.body)
+        self.assertIn("<dt>Goes to</dt><dd>https://example.com/x?q=1#f</dd>", res.body)
+        self.assertIn("<dt>Code</dt><dd>abc234</dd>", res.body)
+        self.assertIn('<dt>Created</dt><dd><time datetime="2026-12-19T10:42:13.000Z">'
+                      "19 Dec 2026, 10:42 UTC</time></dd>", res.body)
+        self.assertIn("<dt>Clicks</dt><dd data-count>7</dd>", res.body)
+        self.assertIn('data-copy="https://tuck.test/abc234"', res.body)
+        self.assertIn('data-share="https://tuck.test/abc234"', res.body)
+        self.assertIn('data-qr="https://tuck.test/abc234"', res.body)
 
+    def test_only_a_ticket_after_a_create_has_the_badge_and_focuses_its_heading(self):
+        created = get(self.stored(), "/links/abc234?created=1").body
+        self.assertIn('<h1 class="ticket-title" tabindex="-1" autofocus>'
+                      '<span class="badge">Created</span> ' + SHORT_TEXT + "</h1>", created)
+        self.assertEqual(created.count(" autofocus"), 1)
+        reopened = get(self.stored(), "/links/abc234").body
+        self.assertIn('<h1 class="ticket-title" tabindex="-1">' + SHORT_TEXT + "</h1>", reopened)
+        self.assertNotIn("autofocus", reopened)
 
-class SlowListAfterCommit(unittest.TestCase):
-    """The client gives up after 10 s, so a committed save must answer first."""
+    def test_the_destination_is_escaped_text_and_never_a_link(self):
+        body = get(self.stored("https://example.com/<b>x</b>\"onmouseover=\""), "/links/abc234").body
+        self.assertIn("<dd>https://example.com/&lt;b&gt;x&lt;/b&gt;&quot;onmouseover=&quot;</dd>", body)
+        self.assertNotIn('href="https://example.com', body)
 
-    def test_a_list_read_that_outlasts_the_budget_still_returns_the_saved_row(self):
-        db = FakeDB(slow={"list": 3.0})
-        with mock.patch.object(entry, "SAVE_BUDGET", 0.2), \
-                contextlib.redirect_stderr(io.StringIO()):
-            start = time.monotonic()
-            res = post(db, "url=https%3A%2F%2Fexample.com%2Fslow&alias=", HX)
-            elapsed = time.monotonic() - start
-        self.assertLess(elapsed, 1.0)
-        self.assertEqual(res.status, 201)
-        self.assertEqual(len(db.rows), 1)
-        self.assertIn(SHORT_TEXT, res.body)
-        self.assertEqual(links_state(res.body), "unavailable")
-        self.assertIn("Short link created", res.body)
+    def test_the_code_is_matched_like_a_redirect(self):
+        self.assertEqual(get(self.stored(), "/links/ABC234/").status, 200)
+
+    def test_an_unknown_or_malformed_code_is_the_404_page(self):
+        for path in ["/links/nope42", "/links/links", "/links/a", "/links/abc234/x", "/links/"]:
+            db = self.stored()
+            res = get(db, path)
+            self.assertEqual(res.status, 404, path)
+            self.assertIn("Nothing is tucked here", res.body, path)
+        self.assertEqual(db.ran, [])
+
+    def test_head_answers_without_a_body(self):
+        res = asyncio.run(entry.route(Request("HEAD", f"{ORIGIN}/links/abc234"), self.stored()))
+        self.assertEqual((res.status, res.body), (200, ""))
+
+    def test_other_methods_are_405(self):
+        res = asyncio.run(entry.route(Request("POST", f"{ORIGIN}/links/abc234"), self.stored()))
+        self.assertEqual((res.status, res.headers["allow"]), (405, "GET, HEAD"))
 
 
 class Outages(unittest.TestCase):
+    def test_the_home_page_reads_only_the_list_and_ignores_created(self):
+        db = FakeDB()
+        res = get(db, "/?created=abc234")
+        self.assertEqual(db.ran, ["list"])
+        self.assertNotIn("abc234", res.body)
+
     def test_an_invalid_post_keeps_both_fields_and_its_message(self):
         db = FakeDB(fail={"list"})
         res = post(db, "url=example.com%2Fx&alias=My-Alias", {})
@@ -94,7 +148,7 @@ class Outages(unittest.TestCase):
     def test_a_failed_htmx_save_focuses_shorten_and_announces_the_error(self):
         res = post(FakeDB(fail={"insert"}), "url=https%3A%2F%2Fexample.com%2Fx&alias=", HX)
         self.assertEqual(res.status, 503)
-        self.assertEqual(res.headers["hx-retarget"], "#create-form")
+        self.assertNotIn("hx-retarget", res.headers)
         self.assertIn('aria-describedby="form-error" autofocus>Shorten</button>', res.body)
         self.assertIn('<div id="announce" hx-swap-oob="innerHTML">Something went wrong '
                       'saving your link. Try again.</div>', res.body)
@@ -110,44 +164,6 @@ class Outages(unittest.TestCase):
         self.assertEqual(res.status, 503)
         self.assertIn('id="create-form"', res.body)
         self.assertEqual(links_state(res.body), "unavailable")
-
-
-class NoScriptCreate(unittest.TestCase):
-    # ?created= is only a query parameter: nothing proves the save happened.
-    UNCONFIRMED = ('Tuck could not confirm this link was saved. Open it to check: '
-                   '<a class="short" href="https://tuck.test/abc234" target="_blank" '
-                   'rel="noopener noreferrer" '
-                   'aria-label="https://tuck.test/abc234 (opens in a new tab)" autofocus>'
-                   + SHORT_TEXT + '</a>')
-
-    def test_a_saved_link_is_shown_when_the_page_cannot_read_the_list(self):
-        db = FakeDB()
-        res = post(db, "url=https%3A%2F%2Fexample.com%2Fsaved&alias=", {})
-        self.assertEqual(res.status, 303)
-        self.assertEqual(res.headers["location"], "/?created=abc234")
-        db.fail = {"list"}
-        page = get(db, res.headers["location"])
-        self.assertEqual(page.status, 503)
-        self.assertEqual(links_state(page.body), "unavailable")
-        self.assertIn(self.UNCONFIRMED, page.body)
-        self.assertNotIn("Saved:", page.body)
-        self.assertIn('data-copy="https://tuck.test/abc234" aria-label="Copy https://tuck.test/abc234" '
-                      'title="Copy"', page.body)
-        self.assertNotIn(">Open<", page.body)
-
-    def test_a_made_up_code_is_never_reported_as_saved(self):
-        page = get(FakeDB(fail={"list"}), "/?created=made-up")
-        self.assertEqual(page.status, 503)
-        self.assertNotIn("Saved:", page.body)
-        self.assertIn("Tuck could not confirm this link was saved. Open it to check: "
-                      '<a class="short" href="https://tuck.test/made-up"', page.body)
-
-    def test_a_created_value_that_is_not_a_code_is_not_shown(self):
-        for created in ["%3Cb%3Ex%3C%2Fb%3E", "ab", "abc234%0A", "links"]:
-            page = get(FakeDB(fail={"list"}), f"/?created={created}")
-            self.assertEqual(page.status, 503, created)
-            self.assertNotIn("could not confirm", page.body, created)
-            self.assertNotIn("<b>x", page.body, created)
 
 
 class Redirects(unittest.TestCase):

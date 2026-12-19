@@ -24,13 +24,17 @@ class LongHost(unittest.TestCase):
             "<bdi>tuck-preview.example-account42.workers.dev/k3m9q2</bdi></code>",
             self.body)
 
+    def test_a_row_links_to_its_ticket_and_nowhere_else(self):
+        self.assertIn('<a class="short" href="/links/k3m9q2" aria-label=', self.body)
+        self.assertNotIn(f'href="{SHORT}"', self.body)
+        self.assertNotIn('href="https://example.com', self.body)
+        for gone in ("data-share", "data-qr", "<dialog"):
+            self.assertNotIn(gone, self.body)
+
     def test_the_link_and_every_action_keep_the_full_url(self):
         for attr in (
-            f'href="{SHORT}"',
-            f'aria-label="{SHORT} (opens in a new tab)"',
+            f'aria-label="Details for {SHORT}"',
             f'data-copy="{SHORT}" aria-label="Copy {SHORT}" title="Copy"',
-            f'data-share="{SHORT}" aria-label="Share {SHORT}" title="Share"',
-            f'data-qr="{SHORT}" aria-label="QR code for {SHORT}" title="QR code"',
         ):
             self.assertIn(attr, self.body)
 
@@ -45,12 +49,8 @@ class LongHost(unittest.TestCase):
             self.body)
 
     def test_only_a_row_with_a_code_over_28_characters_is_marked_long(self):
-        self.assertIn('<tr id="link-2" class="link" role="row" data-long-code ', self.body)
-        self.assertIn('<tr id="link-1" class="link" role="row" style=', self.body)
-
-    def test_the_home_page_carries_one_closed_qr_dialog(self):
-        self.assertEqual(self.body.count('<dialog id="qr" class="qr" '
-                                         'aria-labelledby="qr-title"'), 1)
+        self.assertIn('<tr id="link-2" class="link" role="row" data-long-code>', self.body)
+        self.assertIn('<tr id="link-1" class="link" role="row">', self.body)
 
 
 if __name__ == "__main__":

@@ -44,16 +44,16 @@ async function totalClicks() {
 }
 
 describe("redirect", () => {
-  test("create returns a link with 0 clicks, marked just created", async () => {
+  test("create lands on the new link's ticket with 0 clicks, and lists it", async () => {
     const code = await c.create(DEST);
     assert.match(code, /^[a-km-np-z2-9]{6}$/);
-    const page = await c.request(`/?created=${code}`);
+    const page = await c.request(`/links/${code}?created=1`);
     assert.equal(page.status, 200);
+    assert.match(page.body, /<span class="badge">Created<\/span>/);
+    assert.match(page.body, /<dt>Clicks<\/dt><dd data-count>0<\/dd>/);
     const row = (await c.rows()).find((r) => r.short === `${tuck.origin}/${code}`);
     assert.ok(row, `row for ${code} is listed with its absolute short URL`);
     assert.equal(row.count, 0);
-    const marked = parseRows(page.body).find((r) => r.short === `${tuck.origin}/${code}`);
-    assert.equal(marked.state, "just-created");
   });
 
   test("GET /<code> is a 302 with the exact Location and no-store", async () => {
@@ -72,6 +72,17 @@ describe("redirect", () => {
     assert.deepEqual(burst.map((r) => r.status), Array(20).fill(302));
     assert.equal((await c.request(`/${code}`)).status, 302);
     assert.equal((await c.row(code)).count, 22);
+  });
+
+  test("opening and reloading a ticket never counts", async () => {
+    const code = await c.create(DEST);
+    for (const path of [`/links/${code}`, `/links/${code}?created=1`, `/links/${code.toUpperCase()}/`]) {
+      assert.equal((await c.request(path)).status, 200, path);
+    }
+    assert.equal((await c.request(`/links/${code}`, { method: "HEAD" })).status, 200);
+    assert.equal((await c.row(code)).count, 0);
+    const ticket = await c.request(`/links/${code}`);
+    assert.match(ticket.body, /<dt>Clicks<\/dt><dd data-count>0<\/dd>/);
   });
 
   test("HEAD and an unknown code leave counts unchanged", async () => {
@@ -115,42 +126,38 @@ describe("list", () => {
 });
 
 describe("htmx create", () => {
-  test("success is 201 with the #links fragment", async () => {
-    const res = await c.post({ url: "https://example.com/htmx" }, { "hx-request": "true" });
-    assert.equal(res.status, 201);
-    assert.match(res.body, /id="links"/);
-    assert.match(res.body, /https:\/\/example\.com\/htmx/);
+  test("success redirects the page to the ticket with HX-Redirect", async () => {
+    const res = await c.post({ url: "https://example.com/htmx", alias: "htmx-made" }, { "hx-request": "true" });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("hx-redirect"), "/links/htmx-made?created=1");
+    assert.equal(res.body, "");
+    assert.equal((await c.request("/links/htmx-made")).status, 200);
   });
 
-  test("422 retargets the form with outerHTML, settled at once", async () => {
-    const res = await c.post({ url: "example.com/x" }, { "hx-request": "true" });
-    assert.equal(res.status, 422);
-    assert.equal(res.headers.get("hx-retarget"), "#create-form");
-    assert.equal(res.headers.get("hx-reswap"), "outerHTML settle:0ms");
-    assert.match(res.body, /id="create-form"/);
-    assert.equal(formErrorText(res.body), "Add https:// to the start of the link.");
-  });
-
-  test("409 retargets the form with outerHTML, settled at once", async () => {
+  test("422 and 409 answer the form alone, for htmx to swap in place", async () => {
+    const invalid = await c.post({ url: "example.com/x" }, { "hx-request": "true" });
+    assert.equal(invalid.status, 422);
+    assert.equal(invalid.headers.get("hx-retarget"), null);
+    assert.match(invalid.body, /^<form id="create-form"/);
+    assert.equal(formErrorText(invalid.body), "Add https:// to the start of the link.");
     await c.create("https://example.com/first-owner", "htmx-taken");
-    const res = await c.post({ url: "https://example.com/second", alias: "htmx-taken" }, { "hx-request": "true" });
-    assert.equal(res.status, 409);
-    assert.equal(res.headers.get("hx-retarget"), "#create-form");
-    assert.equal(res.headers.get("hx-reswap"), "outerHTML settle:0ms");
-    assert.match(res.body, /id="create-form"/);
-    assert.equal(formErrorText(res.body), "That alias is taken. Try another.");
+    const taken = await c.post({ url: "https://example.com/second", alias: "htmx-taken" }, { "hx-request": "true" });
+    assert.equal(taken.status, 409);
+    assert.match(taken.body, /^<form id="create-form"/);
+    assert.equal(formErrorText(taken.body), "That alias is taken. Try another.");
   });
 
-  test("the fragment autofocuses only the new row's Copy", async () => {
-    const res = await c.post({ url: "https://example.com/focus-fragment" }, { "hx-request": "true" });
-    assert.equal(res.status, 201);
-    assert.deepEqual(autofocused(res.body), ["button.button copy"]);
+  test("the form swaps itself and holds no alias hint", async () => {
+    const body = (await c.request("/")).body;
+    assert.match(body, /<form id="create-form" class="create" action="\/links" method="post"\nhx-post="\/links" hx-swap="outerHTML settle:0ms" hx-sync="this:drop">/);
+    assert.doesNotMatch(body, /alias-hint|hx-target/);
+    assert.deepEqual(autofocused(body), []);
   });
 
-  test("the full page autofocuses only the new row's short link", async () => {
+  test("a ticket after a create autofocuses only its heading", async () => {
     const code = await c.create("https://example.com/focus-page");
-    const page = await c.request(`/?created=${code}`);
-    assert.deepEqual(autofocused(page.body), ["a.short"]);
+    assert.deepEqual(autofocused((await c.request(`/links/${code}?created=1`)).body), ["h1.ticket-title"]);
+    assert.deepEqual(autofocused((await c.request(`/links/${code}`)).body), []);
   });
 
   test("the list keeps explicit table roles, since CSS overrides its display", async () => {
@@ -165,15 +172,15 @@ describe("htmx create", () => {
     }
   });
 
-  test("each row's Copy and link name their short link, and nothing links to the destination", async () => {
+  test("a row links only to its ticket; Copy names the short link", async () => {
     const code = await c.create("https://example.com/named");
     const row = (await c.rows()).find((r) => r.short === `${tuck.origin}/${code}`);
     assert.match(row.html, new RegExp(`<button [^>]*aria-label="Copy ${tuck.origin}/${code}"`));
     assert.match(row.html, new RegExp(`<button [^>]*title="Copy"`));
-    const links = row.html.match(/<a [^>]*>/g);
-    assert.deepEqual(links, [
-      `<a class="short" href="${tuck.origin}/${code}" target="_blank" rel="noopener noreferrer" aria-label="${tuck.origin}/${code} (opens in a new tab)">`,
+    assert.deepEqual(row.html.match(/<a [^>]*>/g), [
+      `<a class="short" href="/links/${code}" aria-label="Details for ${tuck.origin}/${code}">`,
     ]);
+    assert.equal((row.html.match(/<button /g) ?? []).length, 1);
   });
 });
 
@@ -267,7 +274,8 @@ describe("routes and 404", () => {
 
   test("nested paths and missing assets are 404 and never count", async () => {
     const code = await c.create(DEST);
-    for (const path of [`/${code}/x`, `/x/${code}`, "/assets/missing.js", `/assets/${code}`]) {
+    for (const path of [`/${code}/x`, `/x/${code}`, "/assets/missing.js", `/assets/${code}`,
+      "/links/zz9zz9", `/links/${code}/x`, "/links/assets"]) {
       const res = await c.request(path);
       assert.equal(res.status, 404, path);
     }
@@ -285,6 +293,7 @@ describe("routes and 404", () => {
       ["/", "POST", ["GET", "HEAD"]],
       ["/links", "DELETE", ["GET", "POST"]],
       ["/demo-day", "POST", ["GET", "HEAD"]],
+      ["/links/demo-day", "POST", ["GET", "HEAD"]],
     ];
     for (const [path, method, allow] of cases) {
       const res = await c.request(path, { method });
@@ -330,15 +339,19 @@ describe("aliases", () => {
     assert.equal((await c.rows()).length, before);
   });
 
-  test("badly formed alias is 422, states the rule and marks the alias field", async () => {
-    for (const alias of ["ab", "-bad", "bad-", "a_b", "x".repeat(33)]) {
+  test("badly formed alias is 422, names the problem and the rule, and marks the alias field", async () => {
+    const rule = "Use 3 to 32 letters, digits or hyphens.";
+    for (const [alias, problem] of [
+      ["ab", "That alias is too short."],
+      ["-bad", "That alias starts or ends with a hyphen."],
+      ["bad-", "That alias starts or ends with a hyphen."],
+      ["a_b", "That alias has a “_”."],
+      ["my launch!", "That alias has a space and a “!”."],
+      ["x".repeat(33), "That alias is too long."],
+    ]) {
       const res = await c.post({ url: "https://example.com/a", alias });
       assert.equal(res.status, 422, alias);
-      assert.equal(
-        formErrorText(res.body),
-        "Use 3–32 lowercase letters, digits or hyphens for the alias, starting and ending with a letter or digit.",
-        alias,
-      );
+      assert.equal(formErrorText(res.body), `${problem} ${rule}`, alias);
       const input = res.body.match(/<input id="alias"[^>]*>/)[0];
       assert.ok(input.includes(`value="${alias}"`), alias);
       assert.match(input, /aria-invalid="true"/, alias);
@@ -398,13 +411,14 @@ describe("database failure", () => {
 
       const hx = await c.post({ url: "https://example.com/while-down" }, { "hx-request": "true" });
       assert.equal(hx.status, 503);
-      assert.equal(hx.headers.get("hx-retarget"), "#create-form");
-      assert.equal(hx.headers.get("hx-reswap"), "outerHTML settle:0ms");
-      assert.match(hx.body, /id="create-form"/);
+      assert.match(hx.body, /^<form id="create-form"/);
 
       const redirect = await c.request(`/${code}`);
       assert.equal(redirect.status, 503);
       assert.equal(redirect.headers.get("location"), null);
+
+      const ticket = await c.request(`/links/${code}`);
+      assert.equal(ticket.status, 503);
     } finally {
       tuck.sql("ALTER TABLE links_off RENAME TO links");
     }
@@ -416,10 +430,11 @@ describe("database failure", () => {
 
 describe("security headers", () => {
   const html = async () => [
+    await c.request(`/links/${await c.create("https://example.com/ticket-headers")}`),
     await c.request("/"),
     await c.request("/nope42"),
     await c.post({ url: "example.com" }),
-    await c.post({ url: "https://example.com/headers" }, { "hx-request": "true" }),
+    await c.post({ url: "https://example.com/headers", alias: "links" }, { "hx-request": "true" }),
   ];
 
   test("HTML responses forbid sniffing, framing, inline scripts and referrer paths", async () => {
@@ -429,12 +444,12 @@ describe("security headers", () => {
       assert.equal(res.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
       // The whole policy: no script-src, script-src-elem or script-src-attr,
       // so every script falls back to default-src 'self'. The one inline
-      // <style> is allowed by hash; style attributes carry view-transition names.
+      // <style> is allowed by hash; no style attribute is allowed.
       assert.equal(
         res.headers.get("content-security-policy"),
         "default-src 'self'; img-src 'self' data:; " +
           "style-src 'self' 'sha256-N5na0Ltcz/eR3n0iF80/TvRadXVNYoCKKYFM5IyaDSA='; " +
-          "style-src-attr 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+          "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       );
     }
   });
@@ -463,10 +478,12 @@ describe("escaping and guardrails", () => {
   test("a hostile destination renders escaped, never as an href", async () => {
     const evil = 'https://a.com/?q="><script>x</script>';
     const code = await c.create(evil);
-    const page = await c.request("/");
-    assert.ok(!page.body.includes("<script>x</script>"), "no raw script");
-    assert.ok(page.body.includes(escapeHtml(evil)), "escaped destination text");
-    assert.ok(!page.body.includes(`href="${escapeHtml(evil)}"`), "destination is not an href");
+    for (const path of ["/", `/links/${code}`]) {
+      const page = await c.request(path);
+      assert.ok(!page.body.includes("<script>x</script>"), `no raw script on ${path}`);
+      assert.ok(page.body.includes(escapeHtml(evil)), `escaped destination text on ${path}`);
+      assert.ok(!page.body.includes(`href="${escapeHtml(evil)}"`), `destination is not an href on ${path}`);
+    }
     const res = await c.request(`/${code}`, { method: "HEAD" });
     assert.equal(res.headers.get("location"), evil);
   });
