@@ -80,10 +80,17 @@ The human asked for all their feedback and UI polish in Phase 1, the docs rewrit
 - The deck became a briefing to the human, audited claim by claim by a separate agent (12 of 179 failed, all fixed).
 - Final release review at 15299bd by Opus, Codex, Fable and Neon: all "ship with fixes", no blockers. Triage verified 34 findings; 13 are being fixed, 14 deferred.
 
+## Morning: focus rings, the redesign and cleanup (from 09:00, 2026-12-19)
+
+- The human's UI feedback: a ring after clicking Copy, Share or QR, and Copy lighting up after create. Fixed in p1/focus-rings (6fa9a03, then 4cfe80c for Linux WebKit's QR opener); CI green at 5df4dca.
+- The human merged PR #5 (dev deploys) and asked for a cleaner create flow. A designer lane made four mockup directions, then the final design: the ticket view at /links/<code>, rows that open it with only an inline Copy, the alias rule only in its error, Save image per device, and green-black dark tokens. The human made it part of the submission.
+- PR #7 merged after the human's review: "my human" replaces "my owner", and the session count is gone from AI_NOTES.
+- Answers: note bodies are encrypted, the alias price is 10 sats net, the list stays global. Fourteen remote branches deleted.
+- The redesign lane (p1/ticket) is building, tests first: contract 0792ba9, failing server tests e807a61.
+
 ## Open
 
-- Submission: the final review fixes are merged, CI is green at 435fc3d, README results are filled, and the deck is refreshed and re-audited. PR #8 (phase-1/polish into main) is open with every check passing; it waits for the human after PR #7. Preview redeploy waits for the human.
-- Human: review and merge PR #7; final working time, demo video, AI session evidence; a real-phone check of Share, QR and the WebKit toast; the preview host is in branch history at aada70e (fixed forward; scrubbing history would need a force push).
-- dev: the human merges PR #5, then PR #4 after its blockers; notes (56ac5f7) and clicks (e9d04d6) then merge origin/dev and open PRs to dev; main merges into dev after the submission.
-- Phase 2 on Workers: port the bot first, then the wallet Durable Object, per the spike.
-- Open with the human: encrypting note bodies; the 10-sat price net or gross; whether Phase 2 moves out of PLAN.md; deleting p1/ci-nix and p1/simplify-3.
+- Submission: p1/ticket lands in phase-1/polish after a lead check and green CI, then the human checks it. Then refresh README results and the deck, a final Codex polish pass, and the human merges PR #8.
+- Human: final working time, demo video, AI session evidence; a real-phone check; the preview host in history at aada70e; preview redeploy approval.
+- dev: PR #4 waits on its blockers. Notes (56ac5f7) and clicks (e9d04d6) merge main into dev after the submission, then open PRs to dev. Notes later gain encrypted bodies. No Phase 2 work until the human says so.
+- Open with the human: whether Phase 2 moves out of PLAN.md.
