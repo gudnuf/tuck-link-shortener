@@ -25,6 +25,7 @@ test.describe("alias preview line", () => {
     await expect(page.locator("details")).toHaveCount(0);
     await expect(alias).toHaveAccessibleName(`Your link ${host}/ custom alias (optional, empty for a random code)`);
     await expect(alias).toHaveAccessibleDescription("Leave empty for a random code, or type 3 to 32 letters, digits or hyphens. Saved in lowercase.");
+    await expect(page.locator("#alias-hint")).toBeVisible();
     await expect(alias).toHaveAttribute("placeholder", "random");
     await expect(page.getByText("Your link", { exact: true })).toBeVisible();
     // Reads as one address: the slug starts where the prefix ends, on its line.

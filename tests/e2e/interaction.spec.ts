@@ -135,7 +135,6 @@ test("clicking the server prefix or the pencil in the preview line focuses the e
   // Human report: the prefix looked clickable but did nothing.
   // A native label click focuses the input; with text already typed the
   // browser puts the caret at the end, which is standard and left alone.
-  await page.goto("/");
   const alias = aliasField(page);
   const line = page.locator("label", { has: alias });
   for (const target of [line.getByText(`${new URL(baseURL!).host}/`, { exact: true }), line.locator("svg")]) {
