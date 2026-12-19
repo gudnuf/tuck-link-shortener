@@ -6,6 +6,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { after, before, describe, test } from "node:test";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { client, escapeHtml, parseRows, seenContentTypes } from "../support/http.mjs";
 import jsQR from "jsqr";
 import { decodeGrayPng } from "../support/png.mjs";
@@ -512,6 +514,48 @@ describe("security headers", () => {
     const res = await c.request(`/${code}`);
     assert.equal(res.status, 302);
     assert.equal(res.headers.get("cache-control"), "no-store");
+  });
+});
+
+describe("llms.txt", () => {
+  // The origin llms.txt uses in its examples, replaced by the test server's.
+  const PLACEHOLDER = "https://tuck.example";
+
+  test("GET /llms.txt is Markdown served as UTF-8 text and shows the create call", async () => {
+    const res = await c.request("/llms.txt");
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), "text/plain; charset=utf-8");
+    assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+    assert.match(res.body, /^# Tuck\n\n> /);
+    assert.ok(res.body.includes(
+      'curl -i -X POST --data-urlencode "url=https://example.com/a/long/path" https://tuck.example/links',
+    ));
+  });
+
+  test("llms.txt can never be a short code", async () => {
+    const res = await c.post({ url: DEST, alias: "llms.txt" });
+    assert.equal(res.status, 422);
+  });
+
+  test("each documented curl create runs as written: 303 to the new ticket", async () => {
+    const doc = (await c.request("/llms.txt")).body;
+    const calls = doc.split("\n").filter((line) => line.startsWith("curl -i -X POST "));
+    assert.equal(calls.length, 2);
+    const codes = [];
+    for (const call of calls) {
+      // curl sends no Origin or Sec-Fetch-Site header, as an agent's would.
+      const { stdout } = await promisify(execFile)("sh", ["-c", call.replaceAll(PLACEHOLDER, tuck.origin)]);
+      const head = stdout.split("\r\n\r\n")[0];
+      assert.match(head, /^HTTP\/1\.1 303 /);
+      const location = head.match(/^location: (.*)$/im)?.[1];
+      assert.match(location, /^\/links\/[a-z0-9-]+\?created=1$/);
+      codes.push(location.slice("/links/".length, -"?created=1".length));
+    }
+    assert.match(codes[0], /^[a-km-np-z2-9]{6}$/);
+    assert.equal(codes[1], "launch");
+    const hop = await c.request("/launch", { method: "HEAD" });
+    assert.equal(hop.status, 302);
+    assert.equal(hop.headers.get("location"), "https://example.com/a/long/path");
   });
 });
 
