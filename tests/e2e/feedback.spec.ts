@@ -107,6 +107,8 @@ test.describe("first paint", () => {
     await page.goto("/", { waitUntil: "commit" });
     const about = page.getByRole("button", { name: "About" });
     await expect(about).toBeVisible();
+    // A box read before the stylesheet arrives is the unstyled layout.
+    await expect(about).toHaveCSS("min-height", "44px");
     await expect(page.locator("#theme-toggle")).toBeHidden();
     const before = (await about.boundingBox())!.x;
     await expect(page.locator("#theme-toggle")).toBeVisible();
