@@ -708,9 +708,11 @@ describe("escaping and guardrails", () => {
     assert.ok(res.body.includes(escapeHtml('"><b>x</b>')));
   });
 
-  test("?created= is never echoed", async () => {
-    const res = await c.request(`/?created=${encodeURIComponent("<script>alert(1)</script>")}`);
+  test("?created= on a ticket is never echoed", async () => {
+    const code = await c.create(DEST);
+    const res = await c.request(`/links/${code}?created=${encodeURIComponent("<script>alert(1)</script>")}`);
     assert.equal(res.status, 200);
+    assert.ok(res.body.includes('class="badge"'), "the parameter reached the ticket");
     assert.ok(!res.body.includes("alert(1)"));
   });
 
