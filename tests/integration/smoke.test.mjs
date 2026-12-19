@@ -124,12 +124,16 @@ describe("list", () => {
   });
 
   test("GET /links without HX-Request is the page of every link", async () => {
+    const made = [];
+    for (let i = 0; i < 7; i++) made.push(await c.create(`https://example.com/every-${i}`));
     const res = await c.request("/links");
     assert.equal(res.status, 200);
     assert.match(res.body, /<h1 id="links-title" class="links-title">All links<\/h1>/);
     assert.match(res.body, /<a id="refresh" class="button" href="\/links"/);
-    assert.equal(parseRows(res.body).length, (await c.rows()).length);
-    assert.ok(parseRows(res.body).length > 5);
+    // Newest first: this test's seven links are the first seven rows.
+    const shorts = parseRows(res.body).map((r) => r.short);
+    assert.deepEqual(shorts.slice(0, 7), made.reverse().map((x) => `${tuck.origin}/${x}`));
+    assert.ok(shorts.length >= 7);
   });
 
   test("GET / with HX-Request is the home page's five-row fragment", async () => {
@@ -569,6 +573,28 @@ describe("llms.txt", () => {
     assert.match(all.body, />All links<\/h1>/);
   });
 
+  // A documented curl line as its argv, run without a shell. Words are split
+  // on single spaces; a word may be one double-quoted string. Anything a shell
+  // would read differently (quotes, $, `, backslash, ;, |, &, <, >, globs) or a flag
+  // outside -i -X POST --data-urlencode fails the test.
+  function curlArgv(line) {
+    const words = line.split(" ").map((word) => {
+      const quoted = word.match(/^"([^"$`\\]*)"$/);
+      if (quoted) return quoted[1];
+      assert.match(word, /^[A-Za-z0-9:/._=-]+$/, `plain word: ${word}`);
+      return word;
+    });
+    assert.deepEqual(words.slice(0, 4), ["curl", "-i", "-X", "POST"]);
+    const rest = words.slice(4);
+    assert.equal(rest.pop(), `${PLACEHOLDER}/links`);
+    assert.ok(rest.length === 2 || rest.length === 4, line);
+    for (let i = 0; i < rest.length; i += 2) {
+      assert.equal(rest[i], "--data-urlencode");
+      assert.match(rest[i + 1], /^(url|alias)=\S+$/);
+    }
+    return words.slice(1);
+  }
+
   test("each documented curl create runs as written: 303 to the new ticket", async () => {
     const doc = (await c.request("/llms.txt")).body;
     const calls = doc.split("\n").filter((line) => line.startsWith("curl -i -X POST "));
@@ -576,7 +602,8 @@ describe("llms.txt", () => {
     const codes = [];
     for (const call of calls) {
       // curl sends no Origin or Sec-Fetch-Site header, as an agent's would.
-      const { stdout } = await promisify(execFile)("sh", ["-c", call.replaceAll(PLACEHOLDER, tuck.origin)]);
+      const argv = curlArgv(call).map((arg) => arg.replaceAll(PLACEHOLDER, tuck.origin));
+      const { stdout } = await promisify(execFile)("curl", argv);
       const head = stdout.split("\r\n\r\n")[0];
       assert.match(head, /^HTTP\/1\.1 303 /);
       const location = head.match(/^location: (.*)$/im)?.[1];

@@ -41,7 +41,30 @@ test("the home page shows the five newest; All links shows every link", async ({
   await expect(page).toHaveURL(`${tuck.origin}/links`);
 });
 
+test("Links on a ticket with no list behind it goes to /", async ({ page, context }) => {
+  const code = await seed(page, "https://example.com/list-tab", "", tuck.origin);
+  // Opened in a new tab from the list: the referrer is the list, but the tab
+  // has no history to go back to.
+  await page.goto(`${tuck.origin}/links`);
+  const [tab] = await Promise.all([
+    context.waitForEvent("page"),
+    page.getByRole("link", { name: `Details for ${tuck.origin}/${code}` }).click({ modifiers: ["ControlOrMeta"] }),
+  ]);
+  await expect(tab).toHaveURL(`${tuck.origin}/links/${code}`);
+  await tab.waitForLoadState("load");
+  await tab.getByRole("link", { name: "Links" }).click();
+  await expect(tab).toHaveURL(`${tuck.origin}/`);
+
+  // A fresh tab whose referrer names the list, with history behind it that
+  // is not the list (about:blank).
+  const fresh = await context.newPage();
+  await fresh.goto(`${tuck.origin}/links/${code}`, { referer: `${tuck.origin}/links` });
+  await fresh.getByRole("link", { name: "Links" }).click();
+  await expect(fresh).toHaveURL(`${tuck.origin}/`);
+});
+
 test("each page's poll updates its own list: the home page keeps five", async ({ page, browser }) => {
+  for (let i = 1; i <= 5; i++) await seed(page, `https://example.com/poll-${i}`, "", tuck.origin);
   await page.clock.install();
   await page.goto(`${tuck.origin}/`);
   const ids = () => page.locator("#links tbody tr").evaluateAll((trs) => trs.map((tr) => tr.id));

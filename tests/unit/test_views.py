@@ -55,10 +55,6 @@ class LongHost(unittest.TestCase):
         self.assertIn('<tr id="link-1" class="link" role="row">', self.body)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class Shell(unittest.TestCase):
     def test_the_footer_is_the_github_mark_named_source_on_github(self):
         body = views.page(views.Markup("<main></main>\n"), None)
@@ -68,3 +64,7 @@ class Shell(unittest.TestCase):
                       '<svg class="github-mark" aria-hidden="true" focusable="false" '
                       'viewBox="0 0 16 16"><path fill="currentColor" d="M8 0c4.42', body)
         self.assertNotIn(">Source on GitHub<", body)
+
+
+if __name__ == "__main__":
+    unittest.main()

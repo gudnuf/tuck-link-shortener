@@ -180,8 +180,9 @@ test.describe("list updates", () => {
   test("the 404 page never requests the list", async ({ page }) => {
     await page.clock.install();
     let lists = 0;
+    // Either list: the home page's (/) or every link's (/links).
     page.on("request", (r) => {
-      if (new URL(r.url()).pathname === "/links") lists++;
+      if (["/", "/links"].includes(new URL(r.url()).pathname)) lists++;
     });
     await page.goto("/nope42");
     await expect(page.locator('main[data-state="404"]')).toBeVisible();

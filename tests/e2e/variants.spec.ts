@@ -1,5 +1,5 @@
 // PLAN.md §8 E2E variants: JS disabled, reduced motion.
-import { create, expect, field, formError, shorten, test, uniqueUrl } from "./fixtures";
+import { create, expect, field, formError, seed, shorten, test, uniqueUrl } from "./fixtures";
 
 test.describe("JS disabled", () => {
   test.use({ javaScriptEnabled: false });
@@ -32,6 +32,33 @@ test.describe("JS disabled", () => {
     await expect(page).toHaveURL(/:\d+\/links$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("All links");
     await expect(page.locator("#links tbody").getByRole("row").filter({ hasText: destination })).toHaveCount(1);
+  });
+
+  // A control either works without JS or is not shown: no half-drawn split
+  // button, no control that only asks for JavaScript.
+  test("every control shown works without JS, and Save image is one whole pill", async ({ page }, info) => {
+    const code = await seed(page, uniqueUrl(info));
+    const shown = () => page.locator("button, [role=button]").evaluateAll((els) => els
+      .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+      .map((el) => el.getAttribute("aria-label") ?? el.textContent!.trim()));
+    for (const [path, buttons] of [["/", ["Shorten", "About"]], ["/links", ["About"]], [`/links/${code}`, ["About"]]] as const) {
+      await page.goto(path);
+      expect(await shown(), path).toEqual(buttons);
+      await expect(page.locator("body"), path).not.toContainText("JavaScript");
+    }
+    // On the ticket: Save image is a download link drawn as one full pill.
+    const save = page.getByRole("link", { name: "Save image" });
+    await expect(save).toBeVisible();
+    const corners = await save.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius];
+    });
+    expect(new Set(corners).size, corners.join(" ")).toBe(1);
+    expect(parseFloat(corners[0])).toBeGreaterThan(0);
+    // Nothing covers or clips it: its four corners hit the link itself.
+    const box = (await save.boundingBox())!;
+    for (const [x, y] of [[box.x + box.width / 2, box.y + 2], [box.x + 2, box.y + box.height / 2], [box.x + box.width - 2, box.y + box.height / 2]])
+      expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("#save-image") != null, [x, y])).toBe(true);
   });
 
   test("an error re-renders the form and focuses the field; loading /links then shows every link", async ({ page }) => {

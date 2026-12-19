@@ -62,8 +62,9 @@ Spec, routes and validation table: [PLAN.md](PLAN.md).
 - Open redirect by design: any http(s) destination; no allowlist, reputation check, rate limit or auth, including the review-only preview deploy.
 - No pagination on `/links`; deployed, every visitor sees every destination. That page loads and refreshes the whole list every 15 s, so it grows heavy with many links; the next step is showing the newest 50 with a Show more button.
 - Without JS, a fast double submit can create two rows.
-- Only Share and Copy image need JavaScript. Share also needs a browser share sheet; Copy image needs a browser that can copy PNG images.
+- Share, Copy link, the save menu (Copy image, Print) and the QR modal need JavaScript; without it the QR code opens the full-size SVG.
 - IDN hosts show as punycode, to defeat look-alikes.
+- At a 150% default font size on a 360px screen, the home page measured wider than the screen in Linux CI (run 50542076866 on `ebf4341`; macOS fits). The form error still shows whole; the overflowing element is _(pending: not traced)_.
 - Checks that a URL is well formed, not that its site exists: `https://lasjdfljas.com` is accepted. A DNS lookup on create was weighed and left out: it adds latency and an outside dependency, and refuses domains that are registered later or only resolve on an intranet.
 - Windows: use WSL2; native `pywrangler dev` fails. WSL2 Ubuntu passed `./dev` and the integration tests in a one-off CI matrix (`5427f6d`).
 - `nix run` passes create, redirect, count and restart on x86_64 Ubuntu and macOS arm64 in the non-blocking `nix.yml` (`bfe6f81`); aarch64-linux, Intel Macs, NixOS and Linux desktops are untried. CI runs the npm scripts on Ubuntu.
