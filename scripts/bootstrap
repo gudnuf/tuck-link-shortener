@@ -46,7 +46,12 @@ hash_file() {
 # path is hashed too: a copied tree has a venv that points at the original.
 STAMP=node_modules/.tuck-deps-stamp
 want="$( { hash_file uv.lock package-lock.json pyproject.toml package.json; node --version; uv --version; pwd -P; } | hash_file | cut -c1-64)"
-if [ -d .venv ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$want" ]; then
+# TUCK_SKIP_INSTALL=1 uses the installed toolchain as is. The integration
+# test sets it: an `npm ci` there would delete wrangler under the other test
+# files that run at the same time.
+if [ "${TUCK_SKIP_INSTALL:-}" = 1 ]; then
+  log "TUCK_SKIP_INSTALL=1; skipping uv sync and npm ci"
+elif [ -d .venv ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$want" ]; then
   log "dependencies unchanged since last run; skipping uv sync and npm ci"
 else
   step "uv sync --locked"
