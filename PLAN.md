@@ -2,7 +2,7 @@
 
 Tuck turns a long URL into a short link, redirects visitors, counts each redirect and lists every link on one page (`/links`; the home page shows the five newest). It is a calm, single-surface utility: one field, one action, one honest list. The memorable moment is the long URL being tucked into a short link. Phase 1 is the complete standalone challenge: a Python Cloudflare Worker with local D1 and server-rendered HTML enhanced by htmx. Phase 2 is a separate, later extension. It adds paid custom aliases (Cashu test sats via CDK) and a Nostr bot.
 
-**Status:** Phase 1 is built and merged into `main` (`16869e0`); release polish is on `phase-1/polish`. Phase 2 (§9) is not part of the submission; it is in review on the `dev` track (PR #4). Current results are in the [README](README.md#test-it); the checklists below are the acceptance criteria as approved at Gate 1.
+**Status:** Phase 1 shipped on `main`. Phase 2 is not part of it; it is on the `dev` track in PR #4 (§9).
 **Clock:** times are America/Los_Angeles. Planning started at 13:50 PST in an earlier Codex session. This build session started at 14:30:49 PST. Review waits are recorded separately from active work. Phase 2 never counts toward the one-hour Phase 1 target.
 
 ---
@@ -12,7 +12,7 @@ Tuck turns a long URL into a short link, redirects visitors, counts each redirec
 | Decision | Choice | Why |
 |---|---|---|
 | Runtime | Python Worker via `pywrangler`, local D1 binding `DB` | The challenge prefers Python. A probe ran the critical D1 path end to end (§11). |
-| Rendering | Standard-library Python functions plus a small escape-by-default helper, `markup.py` | No template engine or Python dependency. Every interpolation is escaped and every attribute is quoted. |
+| Rendering | Standard-library Python functions plus a small escape-by-default helper, `markup.py` | No template engine. The one Python runtime dependency is `segno`, which draws the QR code (README, Decisions). Every interpolation is escaped and every attribute is quoted. |
 | Interactivity | htmx 2.0.11, vendored and served locally | Progressive enhancement of the same routes. No CDN and no SPA. |
 | Client code | Real TypeScript in `client/app.ts`, strict `tsc --noEmit` (`npm run typecheck`), bundled by pinned esbuild to `public/assets/app.js` (`npm run build`) | Decided at Gate 1. esbuild over Vite: one build command, no second dev server competing with Wrangler. The build output is git-ignored and produced by the bootstrap, so it cannot drift. |
 | JSON API / codegen | None in Phase 1 | The browser consumes only HTML, so Phase 1 has no structured cross-language boundary. Schema codegen starts with Phase 2's Python↔Rust wallet contract. |
@@ -24,7 +24,7 @@ Tuck turns a long URL into a short link, redirects visitors, counts each redirec
 
 | | Phase 1 (required checkpoint) | Phase 2 (only on "Start Phase 2") |
 |---|---|---|
-| In | Create (random code or alias), 302 redirect with atomic count, newest-first list, D1 persistence across restarts, server validation, designed 404, every UI state, View Transitions, Nix and `./dev` launch, integration and E2E suites, hands-on agent pass, cross-model review, README and AI_NOTES | Paid new aliases (10 test sats, Testnut only) from the web and from Nostr, a private Rust CDK wallet service, a Python↔Rust schema contract, a Nostr bot on a local relay, change recovery, Phase 1 regressions |
+| In | Create (random code or alias), 302 redirect with atomic count, newest-first list, D1 persistence across restarts, server validation, designed 404, every UI state, Nix and `./dev` launch, integration and E2E suites, hands-on agent pass, cross-model review, README and AI_NOTES | Paid new aliases (10 test sats, Testnut only) from the web and from Nostr, a private Rust CDK wallet service, a Python↔Rust schema contract, a Nostr bot on a local relay, change recovery, Phase 1 regressions |
 | Out | Accounts, wallet or Nostr code, JSON API, deployment (except the review-only preview, §5), Docker, Rust | Accounts, real funds, public broadcasts or deployment without approval, a rewrite of the web app |
 | Never | AI in the product, RMP or native apps, analytics beyond the click count, fake stats or marketing hero | Same |
 
@@ -217,7 +217,7 @@ Human review waits and reviewer queue time are logged separately. Any overrun is
 | M2 | Create, redirect and count work. | `npm run test:integration` (suite created in M2–M3) |
 | M3 | The list renders newest first, and data survives a restart. | Integration restart test |
 | M4 | The validation table, 404, 405 and namespace rules pass. | Integration validation and route tests |
-| M5 | htmx enhancement, the success hand-off, error retargeting and the count-only refresh work. | `npm run test:e2e` (created in M5) |
+| M5 | htmx enhancement, the success hand-off, in-place error swaps and the count-only refresh work. | `npm run test:e2e` (created in M5) |
 | M6 | Every state is designed, and the signature motion runs. | E2E plus Impeccable critique screenshots at 360px and desktop |
 | M7 | Aliases work: create, 409 on a taken or reserved alias, case-insensitive lookup. | Integration and E2E alias specs |
 | M8 | All suites are green on one SHA, the guardrails pass (including the break-it check), and the hands-on pass is complete. | `npm run typecheck && npm run test:integration && npm run test:e2e` |
@@ -254,7 +254,7 @@ Human review waits and reviewer queue time are logged separately. Any overrun is
 - [ ] No page errors or console errors occur in any test.
 - [ ] Variant, JS disabled: the POST redirects to `/links/<code>?created=1` with the badge and the heading focused. Loading `/links` after an error answers 200 with the All links page.
 - [ ] Variant, reduced motion: no animations run, and the result is the same.
-- [ ] Variant, View Transitions removed: the result is the same, applied instantly.
+- [ ] ~~Variant, View Transitions removed~~ Superseded: Tuck has no View Transitions since `bf2503a`.
 
 **AI-risk guardrails** (from a pre-build pitfall review; every worker gets these as rules)
 - [ ] **Tests can fail.** Before M8, the lead breaks the increment, the `Location` header and the scheme check one at a time; each must turn a test red.
@@ -273,7 +273,7 @@ Human review waits and reviewer queue time are logged separately. Any overrun is
 **Impeccable loop**
 - [ ] The critique runs on the working flow, and its highest-impact issues are fixed. The fixes are listed in the PR.
 - [ ] Polish and audit run on the finished flow at desktop and 360px. Contrast, focus and overflow findings are resolved or listed as limitations.
-- [ ] The motion is watched at normal speed, with normal motion, reduced motion and no View Transitions. No clipping, flicker, layout jump or lost focus is seen.
+- [ ] The motion is watched at normal speed, with normal and reduced motion. No clipping, flicker, layout jump or lost focus is seen.
 
 **Cross-model release review** (on a committed candidate SHA; fresh reviewers; the plan audit does not count)
 - [ ] Fresh Claude (independent of the implementation) walks the result as an interviewer: design, accessibility, motion, demo flow, docs and code clarity.
@@ -284,7 +284,7 @@ Human review waits and reviewer queue time are logged separately. Any overrun is
 
 **Handoff**
 - [ ] The README starts with actual start and end times, timezone, active time and breaks (including planning and review). It covers setup with and without Nix, the alias and who benefits from it, verification commands and results, limitations and next steps, and the security points (open redirect by design, what is escaped, no rate limit, cross-site POST rejected). The separate **Security notes** section was superseded by the docs trim: the open redirect and missing rate limit sit in the README's Known limits; escaping and the cross-site 403 are specified in this plan. Every "verified" claim names its command and SHA.
-- [ ] The lead gives the human a one-page walkthrough of the four most-asked areas: the redirect statement, `normalize_url`, error retargeting, and the bootstrap.
+- [ ] The lead gives the human a one-page walkthrough of the four most-asked areas: the redirect statement, `normalize_url`, the in-place error swap, and the bootstrap.
 - [ ] AI_NOTES.md is written. The 90-second demo script follows the challenge's order. The demo is rehearsed once on the final SHA with a fresh `TUCK_STATE` and a warm cache. The bootstrap fails fast with a clear message if the port is taken. The app is left running at `http://localhost:8787`.
 
 ## 9. Phase 2: Nostr and Cashu (only after the human's "Start Phase 2" cue)
@@ -380,10 +380,10 @@ Every reviewer saw the same synthetic candidate plan, with no source, no challen
 **Verified later in CI** (once listed as assumptions)
 - Linux: `nix run` passes create, redirect, count and restart on x86_64 Ubuntu in `nix.yml` (`bfe6f81`), and CI runs the npm scripts on Ubuntu.
 - WebKit installs for Playwright; CI runs the WebKit projects (README, Known limits).
+- htmx 2.0.11 `responseHandling` swaps 422, 409 and 503 in place (`errors.spec.ts`, `failure.spec.ts`). `HX-Retarget` and `transition:true` were dropped from the design.
 
 **Assumptions (unproven)**
 - Cold-start time under Nix is acceptable.
-- htmx 2.0.11 `responseHandling`, combined with `HX-Retarget`, behaves as specified. `transition:true` keeps the input and scroll position still.
 - `secrets.choice` and IDNA encoding behave normally under Pyodide.
 - A computer-use surface is available for the hands-on pass.
 - Phase 2: the pinned CDK's receive/send and split-swap APIs; Testnut availability, keysets and input fees; NUT-09 restore of in-flight outputs; container storage durability; NIP-17 support in the requester's client.

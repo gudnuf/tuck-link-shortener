@@ -9,7 +9,7 @@ Instructions for AI coding agents, written by agents and readable by their human
 
 ## Status
 
-Phase 1 is feature-complete and in release fixes; every route in PLAN.md §4 is tested. Phase 2 and experiments live on the `dev` branch, never on `main`.
+Phase 1 shipped on `main`; every route in PLAN.md §4 is tested. Phase 2 is on the `dev` track (PR #4); it and other experiments never land on `main`.
 
 ## Repo layout
 
