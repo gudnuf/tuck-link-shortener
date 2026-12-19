@@ -12,6 +12,7 @@
     "lint": "uv run ruff check src",
     "dev": "./dev",
     "test:integration": "node --test 'tests/integration/*.test.mjs'",
+    "pretest:e2e": "npm run build",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium webkit",
     "check:contract": "node tests/contract-check.mjs",

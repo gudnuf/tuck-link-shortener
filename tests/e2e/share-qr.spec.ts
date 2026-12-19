@@ -153,6 +153,8 @@ test.describe("QR code", () => {
     await second.getByRole("button", { name: /^QR code for/ }).click();
     await expect(dialog.getByText(first.short, { exact: true })).toHaveCount(0);
     await expect(dialog.getByRole("img")).toHaveCount(1);
+    const secondShort = `${new URL(page.url()).protocol}//${(await second.locator("a.short bdi").textContent())!}`;
+    expect(await decode(page, dialog.getByRole("img", { name: `QR code for ${secondShort}`, exact: true }))).toBe(secondShort);
   });
 });
 

@@ -115,6 +115,36 @@ test("a count bumped elsewhere updates in place; focus and scroll stay put", asy
   expect(await page.evaluate(() => scrollY)).toBe(scroll);
 });
 
+test("a list request that never answers does not stop the poll", async ({ page, browser }, info) => {
+  test.setTimeout(90_000);
+  await page.clock.install();
+  const { short } = await seed(page, info);
+  await page.goto(`${tuck.origin}/`);
+  const row = page.locator("#links tbody tr").filter({ has: page.locator(`[data-short-url]`, { hasText: short }) });
+  // Hold the first list update forever; later ones reach the server.
+  let held = false;
+  await page.route(`${tuck.origin}/links`, (route) => {
+    if (route.request().method() === "GET" && !held) {
+      held = true;
+      return;
+    }
+    return route.fallback();
+  });
+  await page.clock.fastForward(TICK);
+  await expect.poll(() => held).toBe(true);
+
+  const other = await elsewhere(browser, info);
+  await other.visit(short);
+  await other.visit(short);
+  await other.close();
+  // Each check moves the poll on a tick; real time also passes, so this holds
+  // whether or not the page's request timeout runs on the fake clock.
+  await expect.poll(async () => {
+    await page.clock.fastForward(TICK);
+    return row.locator("[data-count]").textContent();
+  }, { timeout: 60_000 }).toBe("2");
+});
+
 test("no request goes out while the page is hidden; polling resumes when visible", async ({ page }) => {
   // Headless Chromium never hides a page, so visibility is overridden here.
   await page.addInitScript(() => {

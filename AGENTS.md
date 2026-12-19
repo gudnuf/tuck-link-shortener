@@ -31,7 +31,7 @@ tests/fixtures/validation.json  # PLAN.md §4 validation table as literal rows
 tests/unit/               # CPython unit tests: in-memory D1, stubbed js/workers
 tests/integration/  tests/e2e/  # real Worker over HTTP; Playwright
 public/_headers           # nosniff for static assets
-PLAN.md  PRODUCT.md  README.md  docs/
+PLAN.md  README.md  docs/
 ```
 
 ## Stack
@@ -65,7 +65,7 @@ npm run test:mutations              # plants each bug in tests/mutations.json in
 - All HTML goes through `src/markup.py` (`h(...)` escapes every value); attributes are always double-quoted.
 - Every SQL value is bound. `clicks` changes only in `UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url`.
 - htmx vs TypeScript: use htmx attributes where declarative behavior is simpler (requests, swaps, triggers, OOB updates). Use explicit, strictly typed TypeScript in `client/app.ts` where coordinating browser behavior reads more clearly in code (theme, focus, visibility, error handling). Don't hand-roll what an `hx-` attribute does, and don't stretch `hx-` attributes into logic.
-- No JSON routes. `src/` is about 785 lines (views.py is 323 of them, the types about 50) and `client/app.ts` about 220 logic lines; grow them only for behavior. Comments explain why.
+- No JSON routes. `src/` is about 785 lines (views.py is 323 of them, the types about 50) and `client/app.ts` about 230 logic lines; grow them only for behavior. Comments explain why.
 - `npm run typecheck` checks TypeScript and Python (pyright strict); new code must pass it. Rows are `links.LinkRow`; D1 and the request are typed by the Protocols in `links.py` and `entry.py`.
 - No dead code: `tsc` (`noUnusedLocals`/`noUnusedParameters`) and `ruff` must be clean.
 - Tests are written before code; expected values are literals, never produced by the code under test.

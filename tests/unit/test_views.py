@@ -5,7 +5,7 @@ import unittest
 
 from long_host_page import page
 
-SHORT = "https://tuck-preview.damiangoodenough1.workers.dev/k3m9q2"
+SHORT = "https://tuck-preview.example-account42.workers.dev/k3m9q2"
 
 
 class LongHost(unittest.TestCase):
@@ -15,13 +15,13 @@ class LongHost(unittest.TestCase):
     def test_the_preview_line_isolates_the_host_so_its_slash_stays_last(self):
         self.assertIn(
             '<span class="field-prefix">'
-            "<bdi>tuck-preview.damiangoodenough1.workers.dev/</bdi></span>",
+            "<bdi>tuck-preview.example-account42.workers.dev/</bdi></span>",
             self.body)
 
     def test_a_row_isolates_host_and_code_after_a_scheme_of_its_own(self):
         self.assertIn(
             '<code data-short-url><span class="short-scheme">https://</span>'
-            "<bdi>tuck-preview.damiangoodenough1.workers.dev/k3m9q2</bdi></code>",
+            "<bdi>tuck-preview.example-account42.workers.dev/k3m9q2</bdi></code>",
             self.body)
 
     def test_the_link_and_every_action_keep_the_full_url(self):

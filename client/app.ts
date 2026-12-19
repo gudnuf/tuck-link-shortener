@@ -122,11 +122,19 @@ on("htmx:beforeSwap", (d) => {
 });
 // No form markup came back: show the form's own message and give the control
 // back. The input is untouched, so the user can resend it. responseError
-// fires before afterRequest, so the control is restored here.
+// fires before afterRequest, so the control is restored here. No field is at
+// fault, so a mark left by an earlier 409 or 422 goes and Shorten takes the
+// message, as in the server's 503 form.
 const showError = (d: HxDetail, text: string) => {
   const err = $("#form-error", d.elt);
   if (!err) return;
   setPending(d.elt, false);
+  for (const input of d.elt.querySelectorAll("input")) input.removeAttribute("aria-invalid");
+  $("#url", d.elt)?.removeAttribute("aria-describedby");
+  $("#alias", d.elt)?.setAttribute("aria-describedby", "alias-hint");
+  const button = $("button[type=submit]", d.elt);
+  button?.setAttribute("aria-describedby", "form-error");
+  button?.focus();
   err.innerHTML = icon("M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5", 1.5);
   err.append(text);
   announce(text);
@@ -192,6 +200,9 @@ document.addEventListener("click", (e) => {
 // an older response must never move a count back. An automatic update waits
 // out one in flight instead of overtaking it, or a server slower than the
 // poll would never land one.
+// A hung update would block every automatic one, so it is abandoned after two
+// polls: longer than one, so a server slower than the poll still lands one.
+const POLL = 15_000;
 const update = async (auto = false): Promise<number | null | undefined> => {
   // A create is about to swap the list itself.
   if ($("#create-form")?.dataset.state === "pending") return undefined;
@@ -201,7 +212,7 @@ const update = async (auto = false): Promise<number | null | undefined> => {
   const mine = ++generation;
   outstanding++;
   try {
-    const res = await fetch("/links", { headers: { "HX-Request": "true" } });
+    const res = await fetch("/links", { headers: { "HX-Request": "true" }, signal: AbortSignal.timeout(2 * POLL) });
     const page = res.ok ? new DOMParser().parseFromString(await res.text(), "text/html") : null;
     const fresh = page && $("#links", page);
     if (mine !== generation) return undefined;
@@ -255,7 +266,7 @@ const update = async (auto = false): Promise<number | null | undefined> => {
 // Only a page with the list polls it: the 404 page never downloads it.
 if ($("#links")) {
   const updateIfVisible = () => { if (document.visibilityState === "visible") void update(true); };
-  setInterval(updateIfVisible, 15_000);
+  setInterval(updateIfVisible, POLL);
   document.addEventListener("visibilitychange", updateIfVisible);
   addEventListener("pageshow", (e) => e.persisted && updateIfVisible());
   // Refresh is a link to / so it reloads without JS; with JS it updates in
