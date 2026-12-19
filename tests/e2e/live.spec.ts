@@ -1,6 +1,7 @@
 // Live list updates (PR review): a Refresh button and a 15 s poll while the tab
 // is visible. Updates change counts in place and add new rows at the top; they
-// never drop or reorder rows and never move focus or scroll. The button
+// never reorder rows and never move focus or scroll. On the home page, rows
+// past the five newest leave. The button
 // announces; poll ticks are silent. Runs on its own server so "N new links"
 // counts only this file's rows.
 import type { Browser, Page, TestInfo } from "@playwright/test";
