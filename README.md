@@ -59,6 +59,6 @@ The full spec, routes and validation table are in [PLAN.md](PLAN.md).
 - Share and the QR code need JS, and Share shows only where the browser has a share sheet (`navigator.share`).
 - IDN hosts show as punycode on purpose, to defeat look-alike hosts.
 - Windows: use WSL2. Native Windows fails at `pywrangler dev` (uv can't run the Pyodide interpreter it downloads); WSL2 Ubuntu passed `./dev` and the integration tests in a one-off CI matrix at `5427f6d`.
-- `nix run` passes a create, redirect, count and restart check on x86_64 Ubuntu and macOS arm64 in the non-blocking `nix.yml` workflow _(pending: run on the final SHA)_; aarch64-linux, Intel Macs, NixOS and a Linux desktop are untried. CI covers the npm scripts on Ubuntu.
+- `nix run` passes a create, redirect, count and restart check on x86_64 Ubuntu and macOS arm64 in the non-blocking `nix.yml` workflow (`bfe6f81`); aarch64-linux, Intel Macs, NixOS and a Linux desktop are untried. CI covers the npm scripts on Ubuntu.
 
 How AI was used: [AI_NOTES.md](AI_NOTES.md). Agents start with [AGENTS.md](AGENTS.md).
