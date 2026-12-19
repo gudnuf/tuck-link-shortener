@@ -14,11 +14,11 @@ curl -i -X POST --data-urlencode "url=https://example.com/a/long/path" --data-ur
 ```
 
 - `303` with `Location: /links/<code>?created=1`: created. The short link is `https://tuck.example/<code>`.
-- `url`: an `http` or `https` link of 2048 characters or fewer that does not point back to Tuck.
-- `alias`: 3 to 32 letters, digits or hyphens, starting and ending with a letter or digit, stored lowercased. Without it, Tuck picks a random six-character code.
+- `url`: an `http` or `https` link that does not point back to Tuck, 2048 characters or fewer after normalization (the host in ASCII form, other non-ASCII characters percent-encoded).
+- `alias`: 3 to 32 ASCII letters, digits or hyphens, starting and ending with a letter or digit, stored lowercased. Without it, Tuck picks a random six-character code.
 - `422`: the URL or alias is invalid. The HTML page states the rule in the element with `id="form-error"`.
 - `409`: the alias is taken or reserved.
-- `503`: the store is unavailable. Try again.
+- `503`: the store is unavailable, or 5 random codes in a row were taken. Try again.
 - `403`: refused as cross-site. Send no `Origin` header (or exactly Tuck's origin) and no `Sec-Fetch-Site: cross-site`.
 
 ## Read a link
