@@ -2,7 +2,13 @@
 // htmx and adds the pending control, copy, the list update and the theme toggle.
 interface ResponseRule { code: string; swap: boolean; error?: boolean }
 declare const htmx: {
-  config: { responseHandling: ResponseRule[]; timeout: number; includeIndicatorStyles: boolean };
+  config: {
+    responseHandling: ResponseRule[];
+    timeout: number;
+    includeIndicatorStyles: boolean;
+    allowEval: boolean;
+    allowScriptTags: boolean;
+  };
 };
 type HxDetail = { elt: HTMLElement; successful?: boolean; xhr: XMLHttpRequest; shouldSwap: boolean; isError: boolean };
 
@@ -20,6 +26,10 @@ htmx.config.timeout = 10_000;
 // htmx would inject an inline <style> for indicators, which the CSP blocks and
 // Tuck does not use (the pending control is its own).
 htmx.config.includeIndicatorStyles = false;
+// Tuck uses no hx-on handlers or response scripts. Turning both off keeps a
+// missed escape in a fragment from running code (the CSP is the second wall).
+htmx.config.allowEval = false;
+htmx.config.allowScriptTags = false;
 
 const $ = (sel: string, root: ParentNode = document) => root.querySelector<HTMLElement>(sel);
 const on = (type: string, fn: (d: HxDetail) => void) =>
@@ -94,7 +104,7 @@ document.addEventListener("click", async (e) => {
     announce("Copied");
     setTimeout(() => { delete button.dataset.state; button.textContent = "Copy"; }, 1600);
   } catch {
-    const text = $("[data-short-url]", button.closest(".link") ?? document);
+    const text = $("[data-short-url]", button.closest(".link, .unavailable") ?? document);
     if (text) getSelection()?.selectAllChildren(text);
     announce("Link selected. Copy it with your device's copy command.");
   }

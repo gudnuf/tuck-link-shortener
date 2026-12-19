@@ -89,7 +89,8 @@ Applies to README.md, AI_NOTES.md, PLAN.md, this file, comments, commits and PRs
 - The Open control links to the short URL (so opening counts a click). The stored destination is shown as escaped text and is never rendered as an `href`.
 - htmx logs responses marked `error: true` to the console; 422/409/503 are configured `swap: true, error: false` in `client/app.ts`. A 503 without `HX-Retarget: #create-form` is turned back into an error in `htmx:beforeSwap`, so it never replaces `#links`.
 - Destination hosts are canonicalized with the runtime's WHATWG parser (`from js import URL` in `src/links.py`), not Python's `idna` codec (IDNA 2003 maps `faß` to `fass`). Under CPython, `tests/unit/harness.py` stubs `js` and `workers`.
-- The CSP allows no inline scripts and one inline `<style>` by hash (`views.NOSCRIPT_HASH`). A new inline style or script fails E2E with a console error. `htmx.config.includeIndicatorStyles` is off for the same reason.
+- The CSP allows no inline scripts and one inline `<style>` by hash (`views.NOSCRIPT_HASH`). A new inline style or script fails E2E with a console error. `htmx.config.includeIndicatorStyles`, `allowEval` and `allowScriptTags` are off.
+- The links table carries explicit ARIA roles because `tuck.css` changes its `display`; keep them on new table markup.
 - Referrer-Policy is `strict-origin-when-cross-origin`: `no-referrer` makes Chromium send `Origin: null` on the no-JS form POST, which the cross-site check refuses.
 - `pywrangler` regenerates `pylock.toml`, `python_modules/` and `.venv-workers/` on every sync/dev; all are git-ignored.
 - Stop the dev server by process group; check `pgrep workerd` is empty afterward.

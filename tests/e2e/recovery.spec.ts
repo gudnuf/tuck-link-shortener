@@ -54,8 +54,8 @@ test("a link saved while the list read failed is shown and focused; Refresh rest
     const res = await route.fetch();
     const body = (await res.text())
       .replace('data-state="list"', 'data-state="unavailable"')
-      .replace("<table", '<p class="unavailable">The full list could not load. Refresh to try again.</p>\n<table')
-      .replace(/(<tbody>\n<tr[\s\S]*?<\/tr>\n)[\s\S]*?(<\/tbody>)/, "$1$2");
+      .replace("<table", '<div class="unavailable">\n<p>The full list could not load. Refresh to try again.</p>\n</div>\n<table')
+      .replace(/(<tbody[^>]*>\n<tr[\s\S]*?<\/tr>\n)[\s\S]*?(<\/tbody>)/, "$1$2");
     await route.fulfill({ response: res, body });
   });
   await field(page).fill(destination);

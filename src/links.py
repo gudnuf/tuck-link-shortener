@@ -45,7 +45,7 @@ HOST = re.compile(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*")
 class Rejected(ValueError):
     """A refusal shown in the form: `str(self)` is the message."""
 
-    def __init__(self, message: str, status: int = 422, *, field: str = "url"):
+    def __init__(self, message: str, status: int = 422, *, field: str | None = "url"):
         super().__init__(message)
         self.status = status
         self.field = field
@@ -178,7 +178,8 @@ async def create(db: Any, url: str, alias: str | None) -> dict[str, Any]:
         code = new_code()
         if code not in RESERVED and (saved := await _first(db, INSERT, code, url, 0)):
             return {"id": saved["id"], "code": code, "url": url, "clicks": 0}
-    raise Rejected(SAVE_FAILED, 503)
+    # Nothing the user typed is wrong, so no field is marked invalid.
+    raise Rejected(SAVE_FAILED, 503, field=None)
 
 
 async def destination(db: Any, code: str, *, count: bool) -> str | None:

@@ -11,7 +11,7 @@ import hashlib
 import re
 from typing import Any
 
-from links import Rejected
+from links import CODE_RE, RESERVED, Rejected
 from markup import Markup, h, join
 
 # Without JS, Copy cannot copy. The CSP in entry.py allows this by hash.
@@ -102,11 +102,14 @@ ERROR_ICON = Markup(
     'stroke="currentColor" stroke-width="1.5"/></svg>'
 )
 
-ROW = """<tr id="link-{id}" class="link"{state} style="view-transition-name: link-{id}">
-<td class="link-short"><code data-short-url>{short}</code>{badge}</td>
-<td class="link-dest"><span class="link-url" title="{url}">{url}</span></td>
-<td class="link-count"><span data-count>{count}</span></td>
-<td class="link-actions">
+# tuck.css lays the table out as blocks and grids, which drops table semantics
+# in some browsers (Safari), so every element states its role.
+ROW = """<tr id="link-{id}" class="link" role="row"{state} \
+style="view-transition-name: link-{id}">
+<td class="link-short" role="cell"><code data-short-url>{short}</code>{badge}</td>
+<td class="link-dest" role="cell"><span class="link-url" title="{url}">{url}</span></td>
+<td class="link-count" role="cell"><span data-count>{count}</span></td>
+<td class="link-actions" role="cell">
 <button class="button copy" type="button" data-copy="{short}" \
 aria-label="Copy {short}"{copy_focus}>Copy</button>
 <a class="button open" href="{short}" target="_blank" rel="noopener" \
@@ -115,16 +118,16 @@ aria-label="Open {short}"{open_focus}>Open</a>
 </tr>
 """
 
-TABLE = """<table class="links-table">
-<thead>
-<tr>
-<th scope="col">Short link</th>
-<th scope="col">Destination</th>
-<th scope="col" class="col-count">Clicks</th>
-<th scope="col"><span class="visually-hidden">Actions</span></th>
+TABLE = """<table class="links-table" role="table">
+<thead role="rowgroup">
+<tr role="row">
+<th scope="col" role="columnheader">Short link</th>
+<th scope="col" role="columnheader">Destination</th>
+<th scope="col" role="columnheader" class="col-count">Clicks</th>
+<th scope="col" role="columnheader"><span class="visually-hidden">Actions</span></th>
 </tr>
 </thead>
-<tbody>
+<tbody role="rowgroup">
 {rows}</tbody>
 </table>
 """
@@ -136,9 +139,18 @@ LINKS_HEAD = Markup(
     '<a id="refresh" class="button" href="/">Refresh</a>\n</div>\n'
 )
 
-UNAVAILABLE = Markup(
-    '<p class="unavailable">The full list could not load. Refresh to try again.</p>\n'
-)
+UNAVAILABLE = """<div class="unavailable">
+<p>The full list could not load. Refresh to try again.</p>
+{saved}</div>
+"""
+# The no-JS hand-off when the list cannot be read: ?created= is shown only as
+# a well-formed code, escaped, so a crafted link can show nothing else.
+SAVED = """<p>Saved: <code data-short-url>{short}</code>
+<button class="button copy" type="button" data-copy="{short}" \
+aria-label="Copy {short}">Copy</button>
+<a class="button open" href="{short}" target="_blank" rel="noopener" \
+aria-label="Open {short}" autofocus>Open</a></p>
+"""
 
 EMPTY = Markup(
     '<p class="empty">No links yet. The first one you shorten lands here with '
@@ -205,13 +217,15 @@ def links_section(origin: str, links: list[dict[str, Any]], created: str | None 
     # (the no-JS hand-off, where Copy is hidden) focuses Open.
     rows = join(row(origin, link, created, focus) for link in links)
     state = "unavailable" if unavailable else "list" if links else "empty"
+    saved = not links and created and CODE_RE.match(created) and created not in RESERVED
+    note = h(UNAVAILABLE, saved=h(SAVED, short=f"{origin}/{created}") if saved else "")
     return h(
         '<section id="links" class="links" data-state="{state}" '
         'aria-labelledby="links-title">\n'
         '{head}{note}{body}</section>\n',
         head=LINKS_HEAD,
         state=state,
-        note=UNAVAILABLE if unavailable else "",
+        note=note if unavailable else "",
         body=h(TABLE, rows=rows) if links else "" if unavailable else EMPTY,
     )
 

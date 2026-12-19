@@ -355,13 +355,15 @@
 
 <!-- ============================================================ unavailable -->
 <section class="contract-state" data-contract="unavailable">
-<p class="contract-label">state: unavailable (the link was saved, then reading the list failed; the full page shows the note without a table)</p>
+<p class="contract-label">state: unavailable (the link was saved, then reading the list failed. The full page shows the note without a table; after a no-JS create it adds "Saved: &lt;short url&gt;" with Copy and Open inside .unavailable)</p>
 <section id="links" class="links" data-state="unavailable" aria-labelledby="links-title">
   <div class="links-head">
     <h2 id="links-title" class="links-title">Links</h2>
     <a id="refresh" class="button" href="/">Refresh</a>
   </div>
-  <p class="unavailable">The full list could not load. Refresh to try again.</p>
+  <div class="unavailable">
+    <p>The full list could not load. Refresh to try again.</p>
+  </div>
   <table class="links-table">
     <thead>
       <tr>

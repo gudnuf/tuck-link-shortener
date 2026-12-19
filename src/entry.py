@@ -7,6 +7,8 @@ database query.
 
 from __future__ import annotations
 
+import sys
+import traceback
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -66,11 +68,22 @@ def cross_site(request: Any, origin: str) -> bool:
     )
 
 
+def log_failure(what: str) -> None:
+    """Log a caught failure: a template bug must not pass as a D1 outage.
+
+    Only the step or method and path are named, never the request body,
+    query or headers.
+    """
+    print(f"tuck: {what} failed", file=sys.stderr)
+    traceback.print_exc()
+
+
 async def rows_or_none(db: Any) -> list[dict[str, Any]] | None:
     """The list, or None when D1 fails: pages then show it as unavailable."""
     try:
         return await links.all_links(db)
     except Exception:
+        log_failure("list read")
         return None
 
 
@@ -86,7 +99,8 @@ async def post_link(request: Any, db: Any, origin: str, cookie: str | None,
         refusal = error
     except Exception:
         # A D1 failure: re-render the form so the input survives a retry.
-        refusal = Rejected(links.SAVE_FAILED, 503)
+        log_failure("save")
+        refusal = Rejected(links.SAVE_FAILED, 503, field=None)
     else:
         if not is_htmx:
             return redirect(f"/?created={link['code']}", 303)
@@ -140,6 +154,8 @@ class Default(WorkerEntrypoint):
         try:
             return await route(request, self.env.DB)
         except Exception:
-            # A D1 error answers 503: no traceback, and no 302 for a failed count.
+            log_failure(f"{request.method.upper()} {urlsplit(request.url).path}")
+            # A D1 error answers 503: the traceback goes to the log, never to the
+            # visitor, and a failed count is never a 302.
             return plain("Tuck could not reach its database. Try again.\n", 503,
                          {"cache-control": "no-store"})
