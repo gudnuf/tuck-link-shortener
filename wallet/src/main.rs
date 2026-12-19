@@ -1,13 +1,83 @@
-//! Local wallet service. P0 only answers a health check; P1 adds the
-//! authenticated order routes.
+//! Local wallet service. Loopback only: the wallet has no public endpoint
+//! (PLAN.md §9).
+//!
+//! Environment:
+//! - `TUCK_WALLET_SECRET`: shared bearer secret, at least 32 characters.
+//! - `TUCK_WALLET_MNEMONIC`: BIP39 seed words (test-only identity).
+//! - `TUCK_WALLET_STATE`: state directory (default `wallet/state`).
+//! - `TUCK_WALLET_ADDR`: listen address (default `127.0.0.1:8790`).
 
-use axum::{routing::get, Router};
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::Arc;
+
+use bip39::Mnemonic;
+use tracing::Level;
+use tracing_subscriber::filter::Targets;
+use tracing_subscriber::prelude::*;
+use wallet::redact::Redacted;
+use wallet::service::{Config, Service};
+
+fn env(name: &str) -> Result<Redacted, String> {
+    std::env::var(name)
+        .map(Redacted::new)
+        .map_err(|_| format!("{name} is not set"))
+}
+
+async fn run() -> Result<(), String> {
+    let secret = env("TUCK_WALLET_SECRET")?;
+    if secret.expose().len() < 32 {
+        return Err("TUCK_WALLET_SECRET must be at least 32 characters".into());
+    }
+    // The error names the variable only; the words never reach a log.
+    let seed = Mnemonic::parse(env("TUCK_WALLET_MNEMONIC")?.expose().trim())
+        .map_err(|_| "TUCK_WALLET_MNEMONIC is not a valid BIP39 mnemonic".to_string())?
+        .to_seed("");
+    let addr: SocketAddr = std::env::var("TUCK_WALLET_ADDR")
+        .unwrap_or_else(|_| "127.0.0.1:8790".into())
+        .parse()
+        .map_err(|_| "TUCK_WALLET_ADDR is not an address".to_string())?;
+    if !addr.ip().is_loopback() {
+        return Err("TUCK_WALLET_ADDR must be a loopback address".into());
+    }
+    let state = std::env::var("TUCK_WALLET_STATE").unwrap_or_else(|_| "wallet/state".into());
+
+    let service = Service::open(Config::testnut(PathBuf::from(state)), seed)
+        .await
+        .map_err(|e| format!("open wallet: {e:?}"))?;
+    let balance = service
+        .balance()
+        .await
+        .map_err(|e| format!("balance: {e:?}"))?;
+    tracing::info!(
+        merchant_sat = balance.merchant_sat,
+        owed_sat = balance.owed_sat,
+        %addr,
+        "wallet listening"
+    );
+    let app = wallet::http::router(Arc::new(service), secret);
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .map_err(|e| format!("bind: {e}"))?;
+    axum::serve(listener, app).await.map_err(|e| e.to_string())
+}
 
 #[tokio::main]
-async fn main() -> std::io::Result<()> {
-    // Loopback only: the wallet has no public endpoint (PLAN.md §9).
-    let addr = std::env::var("TUCK_WALLET_ADDR").unwrap_or_else(|_| "127.0.0.1:8790".into());
-    let app = Router::new().route("/healthz", get(|| async { "ok" }));
-    let listener = tokio::net::TcpListener::bind(&addr).await?;
-    axum::serve(listener, app).await
+async fn main() -> ExitCode {
+    // CDK logs at debug and trace with request details; keep it at warn.
+    let filter = Targets::new()
+        .with_target("wallet", Level::INFO)
+        .with_default(Level::WARN);
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::fmt::layer())
+        .with(filter)
+        .init();
+    match run().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            tracing::error!("{e}");
+            ExitCode::FAILURE
+        }
+    }
 }

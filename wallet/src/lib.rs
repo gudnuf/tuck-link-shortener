@@ -1,5 +1,10 @@
 //! Tuck's merchant wallet: token checks and settlement for paid aliases.
 
+pub mod http;
+pub mod redact;
+pub mod service;
+pub mod store;
+
 use std::fmt;
 use std::str::FromStr;
 
@@ -86,9 +91,10 @@ pub struct Settlement {
     pub change: Option<ChangeToken>,
 }
 
-/// Input fee the mint charges to swap `token`, from the mint's keyset fees.
-pub async fn receive_fee(wallet: &Wallet, token: &Token) -> Result<u64, cdk::Error> {
-    let infos: Vec<KeySetInfo> = wallet
+/// The mint's keysets in the form `Token::proofs` needs to resolve V4 short
+/// keyset ids. Served from the local cache when it is fresh.
+pub async fn keyset_infos(wallet: &Wallet) -> Result<Vec<KeySetInfo>, cdk::Error> {
+    Ok(wallet
         .keysets(Default::default())
         .await?
         .into_iter()
@@ -99,7 +105,12 @@ pub async fn receive_fee(wallet: &Wallet, token: &Token) -> Result<u64, cdk::Err
             input_fee_ppk: k.input_fee_ppk,
             final_expiry: k.final_expiry,
         })
-        .collect();
+        .collect())
+}
+
+/// Input fee the mint charges to swap `token`, from the mint's keyset fees.
+pub async fn receive_fee(wallet: &Wallet, token: &Token) -> Result<u64, cdk::Error> {
+    let infos = keyset_infos(wallet).await?;
     let proofs = token.proofs(&infos)?;
     Ok(wallet.get_proofs_fee(&proofs).await?.total.to_u64())
 }

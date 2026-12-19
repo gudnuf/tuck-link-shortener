@@ -3044,8 +3044,18 @@ dependencies = [
  "bip39",
  "cdk",
  "cdk-sqlite",
+ "http-body-util",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "subtle",
  "tempfile",
  "tokio",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "wallet",
+ "wallet-contract",
 ]
 
 [[package]]
