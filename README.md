@@ -69,5 +69,6 @@ The full spec, routes and validation table are in [PLAN.md](PLAN.md).
 - Without JS, a fast double submit can create two rows; the fix is client-side.
 - IDN hosts show as punycode on purpose, to defeat look-alike hosts.
 - The Nix launch and `./dev` have not been tried on a Linux desktop; CI covers the npm scripts on Ubuntu.
+- Paid mode runs only locally. The wallet listens on loopback only (`wallet/src/main.rs`), so a deployed Worker cannot reach it, and deployed builds keep `PAID_MODE` off. Where the wallet would run when deployed is open ([PLAN.md](PLAN.md) §9, Hosting).
 
 How AI was used: [AI_NOTES.md](AI_NOTES.md). Agents start with [AGENTS.md](AGENTS.md).
