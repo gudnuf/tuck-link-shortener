@@ -10,7 +10,7 @@ permissions:
 # A newer push to the same branch or PR makes the older run pointless.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/dev' }}
 
 env:
   # pywrangler picks the Worker's Python from the compatibility date; uv needs
@@ -83,3 +83,41 @@ jobs:
             test-results/
           retention-days: 7
           if-no-files-found: ignore
+
+  deploy-dev:
+    name: Deploy tuck-dev
+    needs: [checks, tests]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.DEPLOY_TUCK_DEV == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: tuck-dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: uv sync --locked
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: uv run pywrangler deploy --env dev --dry-run
+      # Keep migrations compatible with the running Worker if publishing fails.
+      - name: Migrate and publish the integration Worker
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing account ID}" "${CLOUDFLARE_API_TOKEN:?Missing deploy token}"
+          if [ "$(git ls-remote origin refs/heads/dev | cut -f1)" != "$GITHUB_SHA" ]; then
+            echo "Skipping superseded dev commit"
+            exit 0
+          fi
+          uv run pywrangler d1 migrations apply DB --env dev --remote
+          uv run pywrangler deploy --env dev 2>&1 | sed -E 's/https:[^ ]+\.workers\.dev/[dev URL]/g'
