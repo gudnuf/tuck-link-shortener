@@ -4,6 +4,7 @@ isolation and the stats page. Expected values are literals."""
 import asyncio
 import contextlib
 import io
+import re
 import sqlite3
 import unittest
 from datetime import UTC, date, datetime, timedelta, timezone
@@ -15,6 +16,7 @@ from unittest import mock
 from harness import FakeDB, Request
 
 import entry
+import links
 import visits
 
 ORIGIN = "https://tuck.test"
@@ -281,6 +283,11 @@ class StatsPage(unittest.TestCase):
         self.assertNotIn("FR", body)
         self.assertNotIn("other.example", body)
         self.assertEqual(body.count('<li class="bar"'), 2 + 2 + 3 + 2 + 14)
+        # The only inline style is the bar length.
+        styles = re.findall(r'style="([^"]*)"', body)
+        self.assertEqual(len(styles), 23)
+        for style in styles:
+            self.assertRegex(style, r"\A--share: \d+%\Z")
 
     def test_a_link_with_no_recent_clicks_says_so(self):
         self.db.visits.clear()
@@ -289,7 +296,8 @@ class StatsPage(unittest.TestCase):
         self.assertNotIn('class="bar"', body)
 
     def test_unknown_codes_and_other_paths_are_404_without_a_stats_read(self):
-        for path in ["/nope42/stats", "/links/stats", "/abc234/stats/", "/abc234/more"]:
+        reserved = [f"/{word}/stats" for word in sorted(links.RESERVED)]
+        for path in ["/nope42/stats", "/abc234/stats/", "/abc234/more", *reserved]:
             self.assertEqual(self.get(path).status, 404, path)
         self.assertNotIn("stats", self.db.ran)
 
