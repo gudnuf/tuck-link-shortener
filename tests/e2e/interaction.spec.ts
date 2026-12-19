@@ -1,6 +1,6 @@
 // PLAN.md §3 visual goals and §8 E2E: layout, keyboard, double submit, pending
 // control, failed request recovery, the alias prefix.
-import { aliasField, create, expect, field, formError, rowFor, serverRowsFor, shorten, tabKey, test, uniqueUrl } from "./fixtures";
+import { aliasField, create, expect, field, formError, serverRowsFor, shorten, tabKey, test, ticketDest, uniqueUrl } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -23,7 +23,7 @@ test("a 2,000-character URL causes no horizontal overflow", async ({ page }, inf
   expect(overflow.scroll).toBeLessThanOrEqual(overflow.client);
 });
 
-test("keyboard only: Tab reaches Shorten, Enter creates, Copy takes focus", async ({ page }, info) => {
+test("keyboard only: Tab reaches Shorten, Enter opens the ticket with its heading focused", async ({ page }, info) => {
   const destination = uniqueUrl(info);
   // Tab from the top of the page to the URL field, then to Shorten.
   for (let i = 0; i < 10 && !(await field(page).evaluate((el) => el === document.activeElement)); i++) {
@@ -36,12 +36,11 @@ test("keyboard only: Tab reaches Shorten, Enter creates, Copy takes focus", asyn
   }
   await expect(shorten(page)).toBeFocused();
   await page.keyboard.press("Enter");
-  const row = rowFor(page, destination);
-  await expect(row).toHaveCount(1);
-  await expect(row.getByRole("button", { name: "Copy" })).toBeFocused();
+  await expect(ticketDest(page)).toHaveText(destination);
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 });
 
-test("a rapid double submit creates exactly one row", async ({ page }, info) => {
+test("a rapid double submit creates exactly one link", async ({ page }, info) => {
   const destination = uniqueUrl(info);
   const posts: Promise<unknown>[] = [];
   page.on("request", (r) => {
@@ -49,13 +48,12 @@ test("a rapid double submit creates exactly one row", async ({ page }, info) => 
   });
   await field(page).fill(destination);
   await shorten(page).dblclick();
-  await field(page).press("Enter");
-  await expect(rowFor(page, destination)).toHaveCount(1);
+  await expect(ticketDest(page)).toHaveText(destination);
   await Promise.all(posts);
   expect(await serverRowsFor(page, destination)).toBe(1);
 });
 
-test("a slow create shows a pending control readable from its first frame, then restores it", async ({ page }, info) => {
+test("a slow create shows a pending control readable from its first frame; Back finds it restored", async ({ page }, info) => {
   const destination = uniqueUrl(info);
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
@@ -88,15 +86,17 @@ test("a slow create shows a pending control readable from its first frame, then 
   await expect(shorten(page)).toBeDisabled();
   await expect(form).toHaveAttribute("aria-busy", "true");
   await expect(form).toHaveAttribute("data-state", "pending");
-  await expect(rowFor(page, destination)).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as unknown as { pill?: number }).pill)).toBeGreaterThan(3);
   await expect(form).not.toHaveAttribute("hx-disabled-elt", /.*/);
 
   release();
-  await expect(rowFor(page, destination)).toHaveCount(1);
+  await expect(ticketDest(page)).toHaveText(destination);
+  // Back from the ticket, the form is ready again, not left pending.
+  await page.goBack();
   await expect(shorten(page)).toHaveText("Shorten");
   await expect(shorten(page)).toBeEnabled();
-  await expect(page.locator("#create-form")).not.toHaveAttribute("aria-busy", /.*/);
+  await expect(form).not.toHaveAttribute("aria-busy", /.*/);
+  await expect(form).not.toHaveAttribute("data-state", /.*/);
 });
 
 test.describe("failed request", () => {
@@ -104,7 +104,7 @@ test.describe("failed request", () => {
   // failure and htmx logs its sendError and afterRequest events.
   test.use({ allowedConsoleErrors: /^(Failed to load resource: net::ERR_FAILED|htmx:(sendError|afterRequest)\b.*)$/ });
 
-  test("restores the control, shows an error, adds no row, and a retry succeeds", async ({ page }, info) => {
+  test("restores the control, shows an error, saves nothing, and a retry succeeds", async ({ page }, info) => {
     const destination = uniqueUrl(info);
     await page.route("**/links", (route) =>
       route.request().method() === "POST" ? route.abort("failed") : route.fallback(),
@@ -115,23 +115,21 @@ test.describe("failed request", () => {
     await expect(shorten(page)).toHaveText("Shorten");
     await expect(shorten(page)).toBeEnabled();
     await expect(field(page)).toHaveValue(destination);
-    await expect(rowFor(page, destination)).toHaveCount(0);
     expect(await serverRowsFor(page, destination)).toBe(0);
 
     await page.unroute("**/links");
     await shorten(page).click();
-    await expect(rowFor(page, destination)).toHaveCount(1);
+    await expect(ticketDest(page)).toHaveText(destination);
     expect(await serverRowsFor(page, destination)).toBe(1);
   });
 });
 
-test("clicking the server prefix or the pencil in the preview line focuses the empty alias, caret right after the prefix", async ({ page, baseURL }) => {
-  // Human report: the prefix looked clickable but did nothing.
+test("clicking the label or the host prefix focuses the empty alias, caret at the start", async ({ page, baseURL }) => {
   // A native label click focuses the input; with text already typed the
   // browser puts the caret at the end, which is standard and left alone.
   const alias = aliasField(page);
-  const line = page.locator("label", { has: alias });
-  for (const target of [line.getByText(`${new URL(baseURL!).host}/`, { exact: true }), line.locator("svg")]) {
+  const label = page.locator("label", { has: alias });
+  for (const target of [label.getByText("Alias, optional", { exact: true }), label.getByText(`${new URL(baseURL!).host}/`, { exact: true })]) {
     await field(page).focus();
     await target.click();
     expect(await page.evaluate(() => document.activeElement?.id)).toBe("alias");

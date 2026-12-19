@@ -50,17 +50,22 @@ test.describe("accessibility", () => {
   });
 
   for (const theme of THEMES) {
-    test(`${theme}: the list, the QR dialog, the error state and the 404 have no violations`, async ({ page }, info) => {
+    test(`${theme}: the ticket, the list, the error states and the 404 have no violations`, async ({ page }, info) => {
       await useTheme(page, theme);
       await page.goto(`${tuck.origin}/`);
       await expect(page.locator("html")).toHaveClass(`theme-${theme}`);
       await create(page, uniqueUrl(info));
-      expect.soft(await violations(page), `with rows, ${theme}`).toEqual([]);
+      expect.soft(await violations(page), `ticket, ${theme}`).toEqual([]);
+      if (await page.locator(".save-more").isVisible()) {
+        await page.locator(".save-more").click();
+        await expect(page.locator("#save-menu")).toBeVisible();
+        expect.soft(await violations(page), `save menu, ${theme}`).toEqual([]);
+        await page.keyboard.press("Escape");
+      }
 
-      await page.getByRole("button", { name: /^QR code for/ }).first().click();
-      await expect(page.getByRole("dialog", { name: "QR code" })).toBeVisible();
-      expect.soft(await violations(page), `QR dialog, ${theme}`).toEqual([]);
-      await page.keyboard.press("Escape");
+      await page.getByRole("link", { name: "Links" }).click();
+      await expect(page.locator("#links tbody").getByRole("row")).not.toHaveCount(0);
+      expect.soft(await violations(page), `with rows, ${theme}`).toEqual([]);
 
       await field(page).fill("not a url");
       await shorten(page).click();

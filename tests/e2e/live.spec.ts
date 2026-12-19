@@ -4,7 +4,7 @@
 // announces; poll ticks are silent. Runs on its own server so "N new links"
 // counts only this file's rows.
 import type { Browser, Page, TestInfo } from "@playwright/test";
-import { expect, field, rowFor, shorten, test, uniqueUrl } from "./fixtures";
+import { expect, field, rowFor, seed, test, uniqueUrl } from "./fixtures";
 import { startOwnServer, type OwnServer } from "./own-server";
 
 test.describe.configure({ mode: "serial" });
@@ -29,12 +29,7 @@ async function elsewhere(browser: Browser, info: TestInfo) {
   const context = await browser.newContext();
   const page = await context.newPage();
   return {
-    async create(destination: string) {
-      await page.goto(`${tuck.origin}/`);
-      await field(page).fill(destination);
-      await shorten(page).click();
-      await expect(rowFor(page, destination)).toHaveCount(1);
-    },
+    create: (destination: string) => seed(page, destination, "", tuck.origin),
     async visit(short: string) {
       const res = await context.request.get(short, { maxRedirects: 0 });
       expect(res.status()).toBe(302);
@@ -44,17 +39,9 @@ async function elsewhere(browser: Browser, info: TestInfo) {
   };
 }
 
-async function seed(page: Page, info: TestInfo) {
-  const destination = uniqueUrl(info);
-  await page.goto(`${tuck.origin}/`);
-  await field(page).fill(destination);
-  await shorten(page).click();
-  const row = rowFor(page, destination);
-  await expect(row).toHaveCount(1);
-  const short = (await row.locator("[data-short-url]").textContent())!.trim();
-  return { row, short };
+async function saved(page: Page, info: TestInfo) {
+  return `${tuck.origin}/${await seed(page, uniqueUrl(info), "", tuck.origin)}`;
 }
-
 // Runs first, while this server still has no links.
 test("Refresh on the empty state adds the first row and keeps focus", async ({ page, request }) => {
   await page.goto(`${tuck.origin}/`);
@@ -70,8 +57,8 @@ test("Refresh on the empty state adds the first row and keeps focus", async ({ p
 
 test("a link created elsewhere appears at the top within one tick; order and focus in the form stay", async ({ page, browser }, info) => {
   await page.clock.install();
-  await seed(page, info);
-  await seed(page, info);
+  await saved(page, info);
+  await saved(page, info);
   await page.goto(`${tuck.origin}/`);
   const before = await rowIds(page);
   await field(page).fill("https://example.com/half-typed");
@@ -93,7 +80,7 @@ test("a link created elsewhere appears at the top within one tick; order and foc
 
 test("a count bumped elsewhere updates in place; focus and scroll stay put", async ({ page, browser }, info) => {
   await page.clock.install();
-  const { short } = await seed(page, info);
+  const short = await saved(page, info);
   await page.goto(`${tuck.origin}/`);
   const row = page.locator("#links tbody tr").filter({ has: page.locator(`[data-short-url]`, { hasText: short }) });
   await expect(row.locator("[data-count]")).toHaveText("0");
@@ -118,7 +105,7 @@ test("a count bumped elsewhere updates in place; focus and scroll stay put", asy
 test("a list request that never answers does not stop the poll", async ({ page, browser }, info) => {
   test.setTimeout(90_000);
   await page.clock.install();
-  const { short } = await seed(page, info);
+  const short = await saved(page, info);
   await page.goto(`${tuck.origin}/`);
   const row = page.locator("#links tbody tr").filter({ has: page.locator(`[data-short-url]`, { hasText: short }) });
   // Hold the first list update forever; later ones reach the server.

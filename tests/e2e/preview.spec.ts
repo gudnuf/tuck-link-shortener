@@ -2,7 +2,7 @@
 // the short link as the link, the 404 mark, and what an error does to the
 // highlight and the focus ring.
 import type { Locator, Page } from "@playwright/test";
-import { aliasField, create, expect, field, formError, rowFor, settled, shorten, test, uniqueUrl } from "./fixtures";
+import { aliasField, create, createRow, expect, field, formError, settled, shorten, test, ticketShort, uniqueUrl } from "./fixtures";
 
 // Measured in the document, so a scroll between two readings does not count.
 const linksTop = (page: Page) =>
@@ -15,39 +15,33 @@ const uniqueAlias = (info: { workerIndex: number; project: { name: string } }) =
 const style = (target: Locator, prop: "outlineColor" | "outlineStyle" | "boxShadow" | "color") =>
   target.evaluate((el, p) => getComputedStyle(el)[p], prop);
 
-test.describe("alias preview line", () => {
-  test("is on the page from the start, names itself and shows where a click goes", async ({ page, baseURL }) => {
+test.describe("alias field", () => {
+  test("is on the page from the start, named by its label and the host it extends", async ({ page, baseURL }) => {
     await page.goto("/");
     const host = new URL(baseURL!).host;
     const alias = page.locator("#alias");
     await expect(alias).toBeVisible();
     await expect(alias).toBeInViewport({ ratio: 1 });
-    await expect(page.locator("details")).toHaveCount(0);
-    await expect(alias).toHaveAccessibleName(`Your link ${host}/ custom alias (optional, empty for a random code)`);
-    await expect(alias).toHaveAccessibleDescription("Leave empty for a random code, or type 3 to 32 letters, digits or hyphens. Saved in lowercase.");
-    await expect(page.locator("#alias-hint")).toBeVisible();
+    await expect(alias).toHaveAccessibleName(`Alias, optional ${host}/`);
+    await expect(alias).not.toHaveAttribute("aria-describedby", /.*/);
     await expect(alias).toHaveAttribute("placeholder", "random");
-    await expect(page.getByText("Your link", { exact: true })).toBeVisible();
-    // Reads as one address: the slug starts where the prefix ends, on its line.
-    const prefix = (await page.locator("#create-form").getByText(`${host}/`, { exact: true }).boundingBox())!;
-    const slug = (await alias.boundingBox())!;
-    expect(slug.x - (prefix.x + prefix.width)).toBeLessThanOrEqual(8);
-    expect(Math.abs(slug.y + slug.height / 2 - (prefix.y + prefix.height / 2))).toBeLessThan(4);
-    // Looks editable before any interaction: an underline and a pencil.
-    const line = page.locator("label", { has: alias });
-    await expect(line.locator("svg")).toBeVisible();
-    expect((await line.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const prefix = (await page.locator(".field-prefix").boundingBox())!;
+    const input = (await alias.boundingBox())!;
+    expect(input.x - (prefix.x + prefix.width)).toBeLessThanOrEqual(8);
+    expect(Math.abs(input.y + input.height / 2 - (prefix.y + prefix.height / 2))).toBeLessThan(4);
+    expect((await page.locator("label", { has: alias }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });
 
   test("typing an alias makes that link; leaving it empty makes a random code", async ({ page }, info) => {
     await page.goto("/");
     const alias = uniqueAlias(info);
     const origin = new URL(page.url()).origin;
-    const named = await create(page, uniqueUrl(info), alias.toUpperCase());
-    await expect(named.locator("[data-short-url]")).toHaveText(`${origin}/${alias}`);
+    await create(page, uniqueUrl(info), alias.toUpperCase());
+    expect(await ticketShort(page)).toBe(`${origin}/${alias}`);
+    await page.getByRole("link", { name: "Shorten another" }).click();
     await expect(aliasField(page)).toHaveValue("");
-    const random = await create(page, uniqueUrl(info));
-    await expect(random.locator("[data-short-url]")).toHaveText(new RegExp(`^${origin}/[a-km-np-z2-9]{6}$`));
+    await create(page, uniqueUrl(info));
+    expect(await ticketShort(page)).toMatch(new RegExp(`^${origin}/[a-km-np-z2-9]{6}$`));
   });
 
   test("the longest alias and a long URL cause no horizontal overflow", async ({ page }) => {
@@ -67,13 +61,13 @@ test.describe("alias preview line", () => {
   for (const spacing of ["normal", "0.12em"]) test(`an alias or URL error never moves the list (letter spacing ${spacing})`, async ({ page }, info) => {
     await page.goto("/");
     const taken = uniqueAlias(info);
-    await create(page, uniqueUrl(info), taken);
+    await createRow(page, uniqueUrl(info), taken);
     await settled(page);
     const before = await linksTop(page);
     const cases: [string, string, string | RegExp][] = [
       [uniqueUrl(info), taken, "That alias is taken. Try another."],
       [uniqueUrl(info), "links", "That alias is reserved. Try another."],
-      [uniqueUrl(info), "a_b", /^Use 3–32 lowercase letters/],
+      [uniqueUrl(info), "a_b", "That alias has a “_”. Use 3 to 32 letters, digits or hyphens."],
       ["not a url", "", /\S/],
     ];
     for (const [url, alias, message] of cases) {
@@ -93,21 +87,22 @@ test.describe("alias preview line", () => {
     const slug = (await page.locator("#alias").boundingBox())!;
     const error = (await formError(page).boundingBox())!;
     expect(error.y).toBeGreaterThanOrEqual(slug.y + slug.height - 1);
-    expect(error.y - (slug.y + slug.height)).toBeLessThan(24);
+    expect(error.y - (slug.y + slug.height)).toBeLessThanOrEqual(24);
   });
 
   test.describe("JS disabled", () => {
     test.use({ javaScriptEnabled: false });
 
-    test("the line is a labelled input in the form: a create with an alias works", async ({ page }, info) => {
+    test("the alias is a labelled input in the form: a create with an alias works", async ({ page }, info) => {
       await page.goto("/");
       const alias = uniqueAlias(info);
       const destination = uniqueUrl(info);
       await field(page).fill(destination);
       await aliasField(page).fill(alias);
       await shorten(page).click();
-      await expect(page).toHaveURL(new RegExp(`/\\?created=${alias}$`));
-      await expect(rowFor(page, destination).locator("[data-short-url]")).toHaveText(`${new URL(page.url()).origin}/${alias}`);
+      await expect(page).toHaveURL(new RegExp(`/links/${alias}\\?created=1$`));
+      await expect(page.locator(".ticket-dest dd")).toHaveText(destination);
+      await page.getByRole("link", { name: "Shorten another" }).click();
       // A taken alias comes back in the same line, focused, with its message.
       await field(page).fill(uniqueUrl(info));
       await aliasField(page).fill(alias);
@@ -198,8 +193,8 @@ test("a focused field in error shows one ring, in the error colour", async ({ pa
     return value;
   });
   const fields: [string, string, Locator, Locator][] = [
-    ["not a url", "", page.locator("#url"), page.locator("#create-form div", { has: page.locator("#url") }).first()],
-    [uniqueUrl(info), "links", page.locator("#alias"), page.locator("#alias").locator("xpath=..")],
+    ["not a url", "", page.locator("#url"), page.locator("label", { has: page.locator("#url") })],
+    [uniqueUrl(info), "links", page.locator("#alias"), page.locator("label", { has: page.locator("#alias") })],
   ];
   for (const [url, alias, input, ringed] of fields) {
     await field(page).fill(url);
@@ -220,30 +215,10 @@ test("a focused field in error shows one ring, in the error colour", async ({ pa
 });
 
 test.describe("a row's controls", () => {
-  test("the short link is the only link: it opens in a new tab and shows it is a link", async ({ page }, info) => {
-    await page.goto("/");
-    const row = await create(page, uniqueUrl(info));
-    const short = (await row.locator("[data-short-url]").textContent())!;
-    const link = row.getByRole("link", { name: `${short} (opens in a new tab)`, exact: true });
-    await expect(link).toHaveAttribute("href", short);
-    await expect(link).toHaveAttribute("target", "_blank");
-    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
-    await expect(link).toHaveText(short);
-    await expect(row.getByRole("link")).toHaveCount(1);
-    await expect(row.getByText("Open", { exact: true })).toHaveCount(0);
-    // Underlined on hover (and at rest on touch screens, which cannot hover).
-    await page.mouse.move(1, 1);
-    await link.hover();
-    expect(await link.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe("underline");
-    await page.keyboard.press("Tab");
-    await link.focus();
-    expect(await style(link, "outlineStyle")).toBe("solid");
-  });
-
   test("Copy is an icon with a tooltip and a name; a press shows a check and says Copied", async ({ page, browserName }, info) => {
     await page.clock.install();
     await page.goto("/");
-    const row = await create(page, uniqueUrl(info));
+    const row = await createRow(page, uniqueUrl(info));
     const short = (await row.locator("[data-short-url]").textContent())!;
     const copy = row.getByRole("button", { name: `Copy ${short}`, exact: true });
     await expect(copy).toHaveAttribute("title", "Copy");

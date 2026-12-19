@@ -65,20 +65,36 @@ export const formError = (page: Page) => page.locator("#form-error");
 export const rowFor = (page: Page, destination: string) =>
   page.locator("#links").getByRole("row").filter({ hasText: destination });
 
-// The slug of the "Your link" preview line, found by its accessible name.
-export const aliasField = (page: Page) => page.getByRole("textbox", { name: /custom alias \(optional/ });
+// "Alias, optional", named with the host prefix its label also holds.
+export const aliasField = (page: Page) => page.getByRole("textbox", { name: /^Alias, optional / });
 
-// Create through the real form; resolves with the new row.
+// The ticket page: its destination, and its short URL as text.
+export const ticketDest = (page: Page) => page.locator(".ticket-dest dd");
+export const ticketShort = async (page: Page) => (await page.locator(".ticket [data-short-url]").textContent())!.trim();
+
+// Create through the real form; resolves once the new link's ticket shows.
 export async function create(page: Page, destination: string, alias?: string) {
   await field(page).fill(destination);
   if (alias !== undefined) await aliasField(page).fill(alias);
   await shorten(page).click();
+  await expect(ticketDest(page)).toHaveText(destination);
+}
+
+// Create through the form, then go back to the list with Links; resolves
+// with the new row.
+export async function createRow(page: Page, destination: string, alias?: string) {
+  await create(page, destination, alias);
+  await page.locator("#back").click();
   const row = rowFor(page, destination);
   await expect(row).toHaveCount(1);
-  // The fresh form swaps in out of band and can land after the row; a fill
-  // before it lands is lost with the old form.
-  await expect(field(page)).toHaveValue("");
   return row;
+}
+
+// Create over HTTP, without the UI; resolves with the code.
+export async function seed(page: Page, destination: string, alias = "", origin = ""): Promise<string> {
+  const res = await page.request.post(`${origin}/links`, { form: { url: destination, alias }, maxRedirects: 0 });
+  expect(res.status()).toBe(303);
+  return res.headers().location!.match(/^\/links\/([a-z0-9-]+)\?created=1$/)![1];
 }
 
 // Server truth, independent of what the page currently shows.
