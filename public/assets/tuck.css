@@ -141,6 +141,7 @@ a {
 /* ---------------------------------------------------------------- shell */
 .site-header,
 .workspace,
+.checkout,
 .not-found,
 .site-footer {
   width: 100%;
@@ -271,13 +272,15 @@ a {
 }
 
 .button-primary,
-.link[data-state="just-created"] .copy {
+.link[data-state="just-created"] .copy,
+.checkout .copy {
   background: var(--accent);
   color: var(--on-accent);
 }
 
 .button-primary:hover,
-.link[data-state="just-created"] .copy:hover {
+.link[data-state="just-created"] .copy:hover,
+.checkout .copy:hover {
   background: color-mix(in srgb, var(--accent) 86%, var(--ink));
 }
 
@@ -295,9 +298,13 @@ a {
   text-wrap: balance;
 }
 
-.create {
+.create,
+.pay {
   display: grid;
   gap: 0.25rem;
+}
+
+.create {
   margin-top: 1.25rem;
 }
 
@@ -315,7 +322,7 @@ a {
 }
 
 /* The line shows the ring for its input; Shorten keeps its own. */
-.composer:has(input:focus-visible) {
+.composer:has(input:focus-visible, textarea:focus-visible) {
   outline: var(--focus-ring);
   outline-offset: 2px;
 }
@@ -366,20 +373,23 @@ a {
   color: var(--ink-muted);
 }
 
-.create .button-primary {
+.create .button-primary,
+.pay .button-primary {
   /* Fits "Shortening…" too, so the pending label never resizes the input. */
   min-width: 7.5rem;
 }
 
 /* Pending: the pill keeps its place and reads "Shortening…" (set by app.ts). */
-#create-form[data-state="pending"] .button-primary {
+#create-form[data-state="pending"] .button-primary,
+#pay-form[data-state="pending"] .button-primary {
   background: var(--accent-wash);
   color: var(--accent);
   cursor: progress;
   scale: 1;
 }
 
-#create-form[data-state="pending"] #url {
+#create-form[data-state="pending"] #url,
+#pay-form[data-state="pending"] #token {
   color: var(--ink-muted);
 }
 
@@ -398,7 +408,8 @@ a {
 }
 
 /* A resend makes the last error stale; hidden, not removed, so nothing jumps. */
-#create-form[data-state="pending"] .form-error {
+#create-form[data-state="pending"] .form-error,
+#pay-form[data-state="pending"] .form-error {
   visibility: hidden;
 }
 
@@ -618,9 +629,113 @@ a {
 
 /* The hand-off moves focus here by script, which browsers often leave
    without :focus-visible after a mouse submit; show the ring anyway. */
-.link[data-state="just-created"] .copy:focus {
+.link[data-state="just-created"] .copy:focus,
+.checkout .copy:focus {
   outline: var(--focus-ring);
   outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- checkout
+   Paid aliases (PLAN.md §9). One column like the workspace: the headline says
+   the state, the order is a row from the list between two hairlines, and the
+   token sits in a taller composer. Cobalt stays on the one live action: Pay,
+   then Copy once the alias or the change token exists. */
+.checkout {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  padding-block: 1.25rem 2rem;
+}
+
+.checkout > * {
+  min-width: 0;
+}
+
+/* A swap moves focus to the heading so it is read out; it is not a control. */
+.checkout .lede:focus {
+  outline: 0;
+}
+
+.order {
+  display: grid;
+  grid-template: "short" "dest" "act" / minmax(0, 1fr);
+  align-items: center;
+  gap: 0.125rem 0.75rem;
+  padding-block: 0.875rem;
+  border-block: 1px solid var(--rule);
+}
+
+/* Paid: the same wash as a just-created row, reaching past the column. */
+#checkout[data-state="active"] .order {
+  margin-inline: -0.75rem;
+  padding-inline: 0.75rem;
+  border-color: transparent;
+  border-radius: var(--radius);
+  background: var(--accent-wash);
+}
+
+.badge-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+}
+
+.badge-live::before {
+  content: "";
+  width: 0.5em;
+  height: 0.5em;
+  border-radius: 50%;
+  background: currentColor;
+  animation: pulse 900ms ease-in-out infinite alternate;
+}
+
+.checkout-text {
+  max-width: 60ch;
+  text-wrap: pretty;
+}
+
+.checkout-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* The composer, stood up: label, a few lines of token, then the action. */
+.token-field {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+  padding: 0.75rem 0.5rem 0.5rem var(--inset);
+  cursor: text;
+}
+
+.token-field .field-label {
+  position: static;
+}
+
+#token,
+#change-token {
+  display: block;
+  width: 100%;
+  min-height: 6rem;
+  margin: 0;
+  padding: 0 0.5rem 0 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  /* 16px keeps iOS from zooming the page on focus. */
+  font: 1rem/1.5 var(--font-code);
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+
+#token::placeholder {
+  color: var(--ink-muted);
+}
+
+.token-field .button {
+  align-self: flex-end;
 }
 
 /* ---------------------------------------------------------------- about
@@ -688,8 +803,14 @@ a {
     --inset: 1.375rem;
   }
 
-  .workspace {
+  .workspace,
+  .checkout {
     padding-block: 7vh 3rem;
+  }
+
+  .order {
+    grid-template: "short act" "dest act" / minmax(0, 1fr) auto;
+    column-gap: 1.25rem;
   }
 
   .not-found {
@@ -784,12 +905,14 @@ a {
 @media (prefers-reduced-motion: no-preference) {
   .site-header,
   .workspace,
+  .checkout,
   .not-found,
   .site-footer {
     animation: settle var(--dur-base) var(--ease-out) backwards;
   }
 
   .workspace,
+  .checkout,
   .not-found,
   .site-footer {
     animation-delay: 60ms;
@@ -813,11 +936,18 @@ a {
   }
 }
 
+@keyframes pulse {
+  to {
+    opacity: 0.3;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*),
-  .alias[open] > .alias-field {
+  .alias[open] > .alias-field,
+  .badge-live::before {
     animation: none !important;
   }
 }

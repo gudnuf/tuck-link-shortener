@@ -70,7 +70,8 @@ function d1(sql) {
   return JSON.parse(run.stdout.slice(run.stdout.indexOf("[")))[0].results;
 }
 
-const stateOf = (res) => res.body.match(/Order state: <strong>(\w+)<\/strong>/)?.[1];
+// The checkout page names its state on <main>, as the 404 page does.
+const stateOf = (res) => res.body.match(/<main id="checkout"[^>]*\bdata-state="(\w+)"/)?.[1];
 const settles = () => wallet.requests.filter((r) => r.path === "/v1/settle");
 const lastOrderId = () => settles().at(-1).body.order_id;
 
@@ -87,10 +88,18 @@ describe("reservation", () => {
     const page = await c.request(path);
     assert.equal(page.status, 200);
     assert.equal(stateOf(page), "reserved");
+    // What is being paid for: the destination as text, never as a link.
+    assert.ok(page.body.includes('title="https://example.com/paid?x=1"'), "destination shown");
+    assert.doesNotMatch(page.body, /href="https:\/\/example\.com/);
+    assert.match(page.body, /<textarea id="token" name="token"/);
     assert.equal((await c.request("/held-alias")).status, 404);
     assert.equal((await c.request("/held-alias", { method: "HEAD" })).status, 404);
     assert.equal(await c.row("held-alias"), undefined);
     assert.equal((await c.post({ url: DEST, alias: "held-alias" }, requester())).status, 409);
+  });
+
+  test("the home page states the price of an alias", async () => {
+    assert.match((await c.request("/")).body, /A custom alias costs 10 sat/);
   });
 
   test("random links stay free", async () => {
@@ -152,7 +161,7 @@ describe("reservation", () => {
     const unpaidChange = await c.request(`${over}/change`);
     await pay(over, "cashuAover");
     const change = await c.request(`${over}/change`);
-    assert.match(change.body, /<textarea readonly>cashuB/);
+    assert.match(change.body, /<textarea[^>]*\breadonly>cashuB/);
     const changePost = await c.request(`${over}/change`, { method: "POST", headers: { origin: tuck.origin } });
     for (const res of [page, refused, paid, missing, wrongMethod, unpaidChange, change, changePost]) {
       assertCheckoutHeaders(res);
@@ -239,6 +248,9 @@ describe("payment cases", () => {
     const path = await reserve("pay-under");
     const res = await payExpect(path, "cashuAunder", "reserved");
     assert.match(res.body, /worth less than the price and fees\. Nothing was spent\./);
+    // The refusal is tied to the token field, which takes focus.
+    assert.match(res.body, /<textarea id="token"[^>]*aria-invalid="true" aria-describedby="pay-error" autofocus>/);
+    assert.match(res.body, /<p id="pay-error"[^>]*><svg/);
     assert.equal((await c.request("/pay-under")).status, 404);
     await payExpect(path, "cashuAexact", "active");
   });
@@ -304,9 +316,20 @@ describe("payment cases", () => {
     const paid = await reserve("pend-paid");
     await payExpect(paid, "cashuApending", "uncertain");
     const paidId = lastOrderId();
-    assert.equal(stateOf(await c.request(paid)), "uncertain");
+    const shown = await c.request(paid);
+    assert.equal(stateOf(shown), "uncertain");
+    assert.ok(shown.body.includes(`hx-get="${paid}" hx-trigger="every 3s"`), "the page polls itself");
+    // An htmx poll that finds nothing new answers 204, so nothing is swapped.
+    const poll = () => c.request(paid, { headers: { "hx-request": "true" } });
+    const unchanged = await poll();
+    assert.equal(unchanged.status, 204);
+    assert.equal(unchanged.body, "");
+    assertCheckoutHeaders(unchanged);
     wallet.settleLater(paidId);
-    assert.equal(stateOf(await c.request(paid)), "active");
+    const settled = await poll();
+    assert.equal(settled.status, 200);
+    assert.equal(stateOf(settled), "active");
+    assert.doesNotMatch(settled.body, /hx-trigger/);
 
     const refused = await reserve("pend-refused");
     await payExpect(refused, "cashuApending", "uncertain");
@@ -344,7 +367,11 @@ describe("D1 batch atomicity", () => {
     d1(`CREATE TRIGGER fail_publish BEFORE UPDATE OF status ON links
         WHEN NEW.code = 'batch-fail' BEGIN SELECT RAISE(ABORT, 'test: publish fails'); END`);
     try {
-      assert.equal((await pay(path, "cashuAexact")).status, 503);
+      const failed = await pay(path, "cashuAexact");
+      assert.equal(failed.status, 503);
+      // A page, not plain text, so an htmx submit has something to swap in.
+      assert.equal(stateOf(failed), "unavailable");
+      assertCheckoutHeaders(failed);
       // The settlement committed on its own; the batch's order update did not.
       assert.deepEqual(d1("SELECT state FROM orders WHERE alias = 'batch-fail'"), [{ state: "paid" }]);
       assert.deepEqual(d1("SELECT status FROM links WHERE code = 'batch-fail'"), [{ status: "reserved" }]);
