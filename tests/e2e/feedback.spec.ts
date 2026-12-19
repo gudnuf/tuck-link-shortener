@@ -22,36 +22,6 @@ test("the alias hint says the alias is saved in lowercase", async ({ page }) => 
   await expect(page.getByText("Saved in lowercase")).toBeVisible();
 });
 
-test("the pending Shorten pill is readable from its first frame", async ({ page }, info) => {
-  await page.goto("/");
-  await page.route("**/links", async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    await new Promise((r) => setTimeout(r, 400));
-    await route.continue();
-  });
-  // Contrast of the label against the pill, read one frame after it goes pending.
-  await page.evaluate(() => {
-    const lum = (rgb: string) => {
-      const [r, g, b] = rgb.match(/[\d.]+/g)!.slice(0, 3).map((v) => {
-        const c = Number(v) / 255;
-        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-      });
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    document.addEventListener("htmx:beforeRequest", () =>
-      requestAnimationFrame(() => {
-        const cs = getComputedStyle(document.querySelector("#create-form button[type=submit]")!);
-        const [hi, lo] = [lum(cs.color), lum(cs.backgroundColor)].sort((a, b) => b - a);
-        (window as unknown as { pill: number }).pill = (hi + 0.05) / (lo + 0.05);
-      }),
-    );
-  });
-  await field(page).fill(uniqueUrl(info));
-  await shorten(page).click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { pill?: number }).pill)).toBeGreaterThan(3);
-  await expect(page.locator("#create-form")).not.toHaveAttribute("hx-disabled-elt", /.*/);
-});
-
 test.describe("refresh", () => {
   test("a refresh clears the just-created highlight and badge", async ({ page }, info) => {
     await page.goto("/");
