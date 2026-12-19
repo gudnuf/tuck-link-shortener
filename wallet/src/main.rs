@@ -10,8 +10,10 @@
 //! - `TUCK_WALLET_TEST_MNEMONIC`: BIP39 seed words (test-only identity).
 //! - `TUCK_WALLET_STATE`: state directory (default `wallet/state`).
 //! - `TUCK_WALLET_ADDR`: listen address (default `127.0.0.1:8790`).
-//! - `TUCK_WALLET_TEST_CRASH_AT`: `after-persist` or `after-mint-accept`; only
-//!   in a `test-hooks` build. The process exits at that point of a settle.
+//! - `TUCK_WALLET_TEST_CRASH_AT`: `after-persist`, `after-mint-accept`,
+//!   `after-sweep-persist` or `after-sweep-swap`; only
+//!   in a `test-hooks` build. The process exits at that point of a settle
+//!   or sweep.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -57,6 +59,8 @@ async fn run() -> Result<(), String> {
         cfg.crash_at = match std::env::var("TUCK_WALLET_TEST_CRASH_AT").as_deref() {
             Ok("after-persist") => Some(CrashPoint::AfterPersist),
             Ok("after-mint-accept") => Some(CrashPoint::AfterMintAccept),
+            Ok("after-sweep-persist") => Some(CrashPoint::AfterSweepPersist),
+            Ok("after-sweep-swap") => Some(CrashPoint::AfterSweepSwap),
             Ok(other) => return Err(format!("unknown TUCK_WALLET_TEST_CRASH_AT {other:?}")),
             Err(_) => None,
         };

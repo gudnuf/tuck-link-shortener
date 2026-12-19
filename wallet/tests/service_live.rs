@@ -554,3 +554,88 @@ async fn unclaimed_change_is_swept_after_seven_days() {
     assert_eq!(merchant(&svc).await.merchant_sat, 38);
     println!("sweep: 2 expired changes swept for 8 sat, 1 redeemed in time, owed 0");
 }
+
+/// Settles one overpaid order (5 sat change), then crashes the first sweep
+/// at `point`. A restart on the same state and seed must finish that sweep:
+/// the merchant keeps the swept value and owes nothing.
+async fn sweep_crash_recovers(point: CrashPoint) {
+    const WEEK: i64 = 7 * 86400;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let payer = payer(dir.path()).await;
+    fund(&payer, 32).await;
+    let seed = random_seed();
+    let state = dir.path().join("m");
+    let t0 = wallet::service::now();
+    let clock = Arc::new(AtomicI64::new(t0));
+    let cfg = |crash: Option<CrashPoint>| {
+        let mut cfg = config(&state, &testnut());
+        cfg.clock = Clock::new({
+            let clock = clock.clone();
+            move || clock.load(SeqCst)
+        });
+        cfg.crash_at = crash;
+        cfg
+    };
+
+    let svc = open(cfg(Some(point)), seed).await;
+    let order = order_id();
+    let (_, body) = settle(&router(&svc), &order, &pay(&payer, 16).await, PRICE).await;
+    assert_eq!(settled(&body), (16, 1, 5));
+    clock.store(t0 + WEEK, SeqCst);
+    match svc.sweep_expired().await {
+        Err(ServiceError::Crashed(p)) if p == point => {}
+        other => panic!("expected the {point:?} crash, got {other:?}"),
+    }
+    // Nothing is recorded as swept yet: the change is still owed.
+    assert_eq!(
+        merchant(&svc).await,
+        Balance {
+            merchant_sat: 10,
+            owed_sat: 5
+        }
+    );
+    drop(svc);
+
+    // Restart. The first pass finishes the planned sweep. Treating the
+    // signed change as redeemed by the payer would leave merchant 10.
+    let svc = open(cfg(None), seed).await;
+    assert_eq!(
+        svc.sweep_expired().await.unwrap(),
+        Swept {
+            swept: 1,
+            swept_sat: 4,
+            redeemed: 0
+        }
+    );
+    assert_eq!(
+        merchant(&svc).await,
+        Balance {
+            merchant_sat: 14,
+            owed_sat: 0
+        }
+    );
+    let (_, claim) = get(&router(&svc), &format!("/v1/orders/{order}/change")).await;
+    assert_eq!(claim["state"], "expired");
+    assert!(claim["token"].is_null());
+    // The swept proofs are real: the merchant can spend all 14 sat.
+    assert_eq!(
+        svc.wallet()
+            .total_balance()
+            .await
+            .expect("merchant balance")
+            .to_u64(),
+        14
+    );
+    assert_eq!(svc.sweep_expired().await.unwrap(), Swept::default());
+    println!("sweep crash at {point:?}: restart swept 4 sat, merchant 14, owed 0");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn crash_after_the_sweep_swap_recovers_the_swept_proofs_via_nut09() {
+    sweep_crash_recovers(CrashPoint::AfterSweepSwap).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn crash_before_the_sweep_swap_is_sent_retries_it() {
+    sweep_crash_recovers(CrashPoint::AfterSweepPersist).await;
+}

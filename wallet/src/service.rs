@@ -22,7 +22,7 @@ use cdk::nuts::{
 };
 use cdk::secp256k1::hashes::{sha256, Hash};
 use cdk::wallet::types::ProofInfo;
-use cdk::wallet::{ReceiveOptions, Wallet};
+use cdk::wallet::Wallet;
 use cdk::Amount;
 use cdk_sqlite::WalletSqliteDatabase;
 use wallet_contract::{
@@ -32,7 +32,9 @@ use wallet_contract::{
 };
 
 use crate::redact::Redacted;
-use crate::store::{Change, ChangeStatus, Failure, OrderRecord, Plan, RecordState, Store};
+use crate::store::{
+    Change, ChangeStatus, Failure, OrderRecord, Plan, RecordState, Store, SweepPlan,
+};
 use crate::{check_token, hold_owed_ys, keyset_infos, GuardError, TESTNUT_URL};
 use uuid::Uuid;
 
@@ -45,6 +47,10 @@ pub enum CrashPoint {
     AfterPersist,
     /// The mint signed the outputs; nothing about it was stored.
     AfterMintAccept,
+    /// The sweep plan is on disk; the sweep swap was never sent.
+    AfterSweepPersist,
+    /// The mint signed the sweep's outputs; nothing about it was stored.
+    AfterSweepSwap,
 }
 
 #[derive(Debug, Clone)]
@@ -261,6 +267,15 @@ pub fn to_result(r: &OrderRecord) -> Result<OrderResult, ServiceError> {
             .into()
         }
     })
+}
+
+/// What a NUT-09 restore of a planned output range found.
+enum Restored {
+    /// Every planned output is signed, in plan order.
+    All(Vec<BlindSignature>),
+    /// None is signed: the swap never reached the mint, or was refused.
+    Nothing,
+    Unreachable,
 }
 
 enum Net<T> {
@@ -575,31 +590,10 @@ impl Service {
         let plan = record.plan.as_ref().ok_or_else(|| internal("no plan"))?;
         let keyset = Id::from_str(&plan.keyset_id).map_err(internal)?;
         let n = plan.merchant_count + plan.change_count;
-        let premints = PreMintSecrets::restore_batch(
-            keyset,
-            &self.seed,
-            plan.counter_start,
-            plan.counter_start + n,
-        )
-        .map_err(internal)?;
-        if signatures.len() != premints.len() {
+        if signatures.len() as u32 != n {
             return Err(internal("mint returned the wrong number of signatures"));
         }
-        let keys = self.wallet.keyset(keyset).await.map_err(internal)?.keys;
-        for (sig, pm) in signatures.iter().zip(premints.iter()) {
-            if sig.keyset_id != keyset {
-                return Err(internal("signature keyset differs from the plan"));
-            }
-            let key = keys
-                .amount_key(sig.amount)
-                .ok_or_else(|| internal("no key for amount"))?;
-            match sig.verify_dleq(key, pm.blinded_message.blinded_secret) {
-                Ok(()) | Err(cdk::nuts::nut12::Error::MissingDleqProof) => {}
-                Err(_) => return Err(internal("DLEQ proof does not verify")),
-            }
-        }
-        let proofs = construct_proofs(signatures, premints.rs(), premints.secrets(), &keys)
-            .map_err(internal)?;
+        let proofs = self.unblind(keyset, plan.counter_start, signatures).await?;
         let (merchant, change): (Proofs, Proofs) = {
             let mut merchant = proofs;
             let change = merchant.split_off(plan.merchant_count as usize);
@@ -645,34 +639,7 @@ impl Service {
 
         // A crash between these two writes is safe: reconcile re-adds only
         // proofs the store lacks, then writes the ledger.
-        let merchant_ys = merchant.ys().map_err(internal)?;
-        let known: HashSet<PublicKey> = self
-            .wallet
-            .localstore
-            .get_proofs_by_ys(merchant_ys)
-            .await
-            .map_err(internal)?
-            .into_iter()
-            .map(|p| p.y)
-            .collect();
-        let added = merchant
-            .into_iter()
-            .filter(|p| p.y().map(|y| !known.contains(&y)).unwrap_or(false))
-            .map(|p| {
-                ProofInfo::new(
-                    p,
-                    self.cfg.mint_url.clone(),
-                    State::Unspent,
-                    CurrencyUnit::Sat,
-                )
-            })
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(internal)?;
-        self.wallet
-            .localstore
-            .update_proofs(added, vec![])
-            .await
-            .map_err(internal)?;
+        self.store_merchant(merchant).await?;
 
         let settled_at = self.cfg.clock.now();
         let change_ys = ys_hex(&change.ys().map_err(internal)?);
@@ -716,6 +683,105 @@ impl Service {
         to_result(&stored)
     }
 
+    /// NUT-09 restore of `count` outputs from `start`, derived from the seed.
+    async fn restore_range(
+        &self,
+        keyset: Id,
+        start: u32,
+        count: u32,
+    ) -> Result<Restored, ServiceError> {
+        let premints = PreMintSecrets::restore_batch(keyset, &self.seed, start, start + count)
+            .map_err(internal)?;
+        let restore = RestoreRequest {
+            outputs: premints.blinded_messages(),
+        };
+        let resp = match self
+            .net(self.wallet.mint_connector().post_restore(restore))
+            .await
+        {
+            Net::Ok(r) => r,
+            _ => return Ok(Restored::Unreachable),
+        };
+        if resp.signatures.is_empty() {
+            return Ok(Restored::Nothing);
+        }
+        let by_secret: HashMap<PublicKey, BlindSignature> = resp
+            .outputs
+            .iter()
+            .zip(resp.signatures)
+            .map(|(o, s)| (o.blinded_secret, s))
+            .collect();
+        premints
+            .iter()
+            .map(|pm| by_secret.get(&pm.blinded_message.blinded_secret).cloned())
+            .collect::<Option<Vec<_>>>()
+            .map(Restored::All)
+            .ok_or_else(|| internal("mint signed only part of the planned outputs"))
+    }
+
+    /// Checks the mint's signatures for the outputs at `start..` and turns
+    /// them into proofs.
+    async fn unblind(
+        &self,
+        keyset: Id,
+        start: u32,
+        signatures: Vec<BlindSignature>,
+    ) -> Result<Proofs, ServiceError> {
+        let premints = PreMintSecrets::restore_batch(
+            keyset,
+            &self.seed,
+            start,
+            start + signatures.len() as u32,
+        )
+        .map_err(internal)?;
+        let keys = self.wallet.keyset(keyset).await.map_err(internal)?.keys;
+        for (sig, pm) in signatures.iter().zip(premints.iter()) {
+            if sig.keyset_id != keyset {
+                return Err(internal("signature keyset differs from the plan"));
+            }
+            let key = keys
+                .amount_key(sig.amount)
+                .ok_or_else(|| internal("no key for amount"))?;
+            match sig.verify_dleq(key, pm.blinded_message.blinded_secret) {
+                Ok(()) | Err(cdk::nuts::nut12::Error::MissingDleqProof) => {}
+                Err(_) => return Err(internal("DLEQ proof does not verify")),
+            }
+        }
+        construct_proofs(signatures, premints.rs(), premints.secrets(), &keys).map_err(internal)
+    }
+
+    /// Adds merchant proofs the store does not hold yet, so a recovery that
+    /// repeats this step after a crash adds nothing twice.
+    async fn store_merchant(&self, proofs: Proofs) -> Result<(), ServiceError> {
+        let known: HashSet<PublicKey> = self
+            .wallet
+            .localstore
+            .get_proofs_by_ys(proofs.ys().map_err(internal)?)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .map(|p| p.y)
+            .collect();
+        let added = proofs
+            .into_iter()
+            .filter(|p| p.y().map(|y| !known.contains(&y)).unwrap_or(false))
+            .map(|p| {
+                ProofInfo::new(
+                    p,
+                    self.cfg.mint_url.clone(),
+                    State::Unspent,
+                    CurrencyUnit::Sat,
+                )
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(internal)?;
+        self.wallet
+            .localstore
+            .update_proofs(added, vec![])
+            .await
+            .map_err(internal)
+    }
+
     /// Decides a `swapping` record from the mint: NUT-09 restore of its
     /// planned outputs, then NUT-07 on its inputs if nothing was signed.
     async fn reconcile(&self, record: OrderRecord) -> Result<OrderResult, ServiceError> {
@@ -725,41 +791,13 @@ impl Service {
         let plan = record.plan.as_ref().ok_or_else(|| internal("no plan"))?;
         let keyset = Id::from_str(&plan.keyset_id).map_err(internal)?;
         let n = plan.merchant_count + plan.change_count;
-        let premints = PreMintSecrets::restore_batch(
-            keyset,
-            &self.seed,
-            plan.counter_start,
-            plan.counter_start + n,
-        )
-        .map_err(internal)?;
-        let restore = RestoreRequest {
-            outputs: premints.blinded_messages(),
-        };
-        let resp = match self
-            .net(self.wallet.mint_connector().post_restore(restore))
-            .await
-        {
-            Net::Ok(r) => r,
-            _ => return to_result(&record),
-        };
-        if !resp.signatures.is_empty() {
-            let by_secret: HashMap<PublicKey, BlindSignature> = resp
-                .outputs
-                .iter()
-                .zip(resp.signatures)
-                .map(|(o, s)| (o.blinded_secret, s))
-                .collect();
-            let ordered: Option<Vec<BlindSignature>> = premints
-                .iter()
-                .map(|pm| by_secret.get(&pm.blinded_message.blinded_secret).cloned())
-                .collect();
-            return match ordered {
-                Some(sigs) => {
-                    tracing::info!(order_id = %record.order_id, "recovered by NUT-09 restore");
-                    self.finish(&record, sigs).await
-                }
-                None => Err(internal("mint signed only part of the planned outputs")),
-            };
+        match self.restore_range(keyset, plan.counter_start, n).await? {
+            Restored::All(sigs) => {
+                tracing::info!(order_id = %record.order_id, "recovered by NUT-09 restore");
+                return self.finish(&record, sigs).await;
+            }
+            Restored::Unreachable => return to_result(&record),
+            Restored::Nothing => {}
         }
 
         let ys = parse_ys(&plan.input_ys)?;
@@ -918,53 +956,237 @@ impl Service {
 
     /// The claim window ended: the change token is swapped into fresh
     /// merchant proofs, so a payer who kept a copy can no longer spend it.
-    /// Returns the status the change was closed with and the value gained,
-    /// or `None` if the mint could not be reached and it stays available.
+    /// Crash-safe like settlement: the output range is on disk before the
+    /// swap is sent, and a later pass restores it (NUT-09) before deciding
+    /// anything else. Returns the status the change was closed with and the
+    /// value gained, or `None` if the mint's answer is not known yet and the
+    /// change stays available.
     async fn sweep(
         &self,
         record: &OrderRecord,
         change: &Change,
     ) -> Result<Option<(ChangeStatus, u64)>, ServiceError> {
+        let order_id = record.order_id.as_str();
         let token = change
             .token
             .as_ref()
             .ok_or_else(|| internal("no change token"))?;
-        // A seed restore may have stored these proofs under a hold. CDK's
-        // receive would refuse proofs it already holds; once swapped they
-        // are spent anyway.
+        let token = Token::from_str(token.expose()).map_err(internal)?;
+        let infos = match self.net(keyset_infos(&self.wallet)).await {
+            Net::Ok(i) => i,
+            _ => return Ok(None),
+        };
+        let inputs = token.proofs(&infos).map_err(internal)?;
+
+        let plan = match self.store.sweep_plan(order_id)? {
+            Some(plan) => {
+                match self.decide_sweep(order_id, change, &plan).await? {
+                    Some(done) => return Ok(Some(done)),
+                    // Nothing signed and the change is unspent: send again.
+                    None if self.change_unspent(change).await? => plan,
+                    None => return Ok(None),
+                }
+            }
+            None => {
+                let Some(plan) = self.plan_sweep(&inputs).await? else {
+                    return Ok(None);
+                };
+                if !self.store.begin_sweep(order_id, &plan)? {
+                    return Err(internal("sweep plan already exists"));
+                }
+                self.crash(CrashPoint::AfterSweepPersist)?;
+                plan
+            }
+        };
+
+        let keyset = Id::from_str(&plan.keyset_id).map_err(internal)?;
+        let fees_and_amounts = match self
+            .net(self.wallet.get_keyset_fees_and_amounts_by_id(keyset))
+            .await
+        {
+            Net::Ok(f) => f,
+            _ => return Ok(None),
+        };
+        let outputs = PreMintSecrets::from_seed(
+            keyset,
+            plan.counter_start,
+            &self.seed,
+            Amount::from(plan.amount_sat),
+            &SplitTarget::None,
+            &fees_and_amounts,
+        )
+        .map_err(internal)?;
+        if outputs.len() as u32 != plan.output_count {
+            return Err(internal("sweep outputs differ from the plan"));
+        }
+        let request = SwapRequest::new(inputs, outputs.blinded_messages());
+        match self
+            .net(self.wallet.mint_connector().post_swap(request))
+            .await
+        {
+            Net::Ok(resp) => {
+                self.crash(CrashPoint::AfterSweepSwap)?;
+                self.finish_sweep(order_id, change, &plan, resp.signatures)
+                    .await
+                    .map(Some)
+            }
+            // Refused, or no answer: the restore decides whether it landed.
+            // CDK error texts are not logged: they could quote proof data.
+            _ => {
+                let done = self.decide_sweep(order_id, change, &plan).await?;
+                if done.is_none() {
+                    tracing::warn!(order_id, "sweep not confirmed by the mint; will retry");
+                }
+                Ok(done)
+            }
+        }
+    }
+
+    /// Reserves the counter range for a sweep of `inputs`, or `None` if the
+    /// mint is unreachable.
+    async fn plan_sweep(&self, inputs: &Proofs) -> Result<Option<SweepPlan>, ServiceError> {
+        let gross = inputs.total_amount().map_err(internal)?.to_u64();
+        let fee = self
+            .wallet
+            .get_proofs_fee(inputs)
+            .await
+            .map_err(internal)?
+            .total
+            .to_u64();
+        let amount = gross
+            .checked_sub(fee)
+            .filter(|a| *a > 0)
+            .ok_or_else(|| internal("change is worth less than the sweep fee"))?;
+        let keyset = match self.net(self.wallet.active_keyset()).await {
+            Net::Ok(k) => k.id,
+            _ => return Ok(None),
+        };
+        let fees_and_amounts = match self
+            .net(self.wallet.get_keyset_fees_and_amounts_by_id(keyset))
+            .await
+        {
+            Net::Ok(f) => f,
+            _ => return Ok(None),
+        };
+        let count = Amount::from(amount)
+            .split(&fees_and_amounts)
+            .map_err(internal)?
+            .len() as u32;
+        let end = self
+            .wallet
+            .localstore
+            .increment_keyset_counter(&keyset, count)
+            .await
+            .map_err(internal)?;
+        Ok(Some(SweepPlan {
+            keyset_id: keyset.to_string(),
+            counter_start: end - count,
+            output_count: count,
+            amount_sat: amount,
+            started_at: self.cfg.clock.now(),
+        }))
+    }
+
+    /// Settles a planned sweep from the mint's state: its outputs signed
+    /// (finish it), or the change spent with none of them signed (the payer
+    /// redeemed it). `None` while neither is known.
+    async fn decide_sweep(
+        &self,
+        order_id: &str,
+        change: &Change,
+        plan: &SweepPlan,
+    ) -> Result<Option<(ChangeStatus, u64)>, ServiceError> {
+        let keyset = Id::from_str(&plan.keyset_id).map_err(internal)?;
+        match self
+            .restore_range(keyset, plan.counter_start, plan.output_count)
+            .await?
+        {
+            Restored::All(sigs) => {
+                tracing::info!(order_id, "sweep recovered by NUT-09 restore");
+                return self
+                    .finish_sweep(order_id, change, plan, sigs)
+                    .await
+                    .map(Some);
+            }
+            Restored::Unreachable => return Ok(None),
+            Restored::Nothing => {}
+        }
+        let ys = parse_ys(&change.ys)?;
+        let n = ys.len();
+        let states = match self
+            .net(
+                self.wallet
+                    .mint_connector()
+                    .post_check_state(CheckStateRequest { ys: ys.clone() }),
+            )
+            .await
+        {
+            Net::Ok(r) => r.states,
+            _ => return Ok(None),
+        };
+        if states.len() == n && states.iter().all(|s| s.state == State::Spent) {
+            self.wallet
+                .localstore
+                .update_proofs(vec![], ys)
+                .await
+                .map_err(internal)?;
+            self.store.close_change(order_id, ChangeStatus::Spent)?;
+            tracing::info!(order_id, "change redeemed before the sweep");
+            return Ok(Some((ChangeStatus::Spent, 0)));
+        }
+        Ok(None)
+    }
+
+    async fn change_unspent(&self, change: &Change) -> Result<bool, ServiceError> {
+        let ys = parse_ys(&change.ys)?;
+        let n = ys.len();
+        Ok(
+            match self
+                .net(
+                    self.wallet
+                        .mint_connector()
+                        .post_check_state(CheckStateRequest { ys }),
+                )
+                .await
+            {
+                Net::Ok(r) => {
+                    r.states.len() == n && r.states.iter().all(|s| s.state == State::Unspent)
+                }
+                _ => false,
+            },
+        )
+    }
+
+    /// Stores the swept proofs as merchant funds and closes the change.
+    async fn finish_sweep(
+        &self,
+        order_id: &str,
+        change: &Change,
+        plan: &SweepPlan,
+        signatures: Vec<BlindSignature>,
+    ) -> Result<(ChangeStatus, u64), ServiceError> {
+        if signatures.len() as u32 != plan.output_count {
+            return Err(internal("mint returned the wrong number of signatures"));
+        }
+        let keyset = Id::from_str(&plan.keyset_id).map_err(internal)?;
+        let proofs = self.unblind(keyset, plan.counter_start, signatures).await?;
+        if proofs.total_amount().map_err(internal)?.to_u64() != plan.amount_sat {
+            return Err(internal("swept amount differs from the plan"));
+        }
+        self.store_merchant(proofs).await?;
+        // A seed restore may hold the change proofs; they are spent now.
         self.wallet
             .localstore
             .update_proofs(vec![], parse_ys(&change.ys)?)
             .await
             .map_err(internal)?;
-        let order_id = record.order_id.as_str();
-        let (status, sat) = match self
-            .net(
-                self.wallet
-                    .receive(token.expose(), ReceiveOptions::default()),
-            )
-            .await
-        {
-            Net::Ok(amount) => {
-                tracing::info!(
-                    order_id,
-                    swept_sat = amount.to_u64(),
-                    "change expired; swept"
-                );
-                (ChangeStatus::Expired, amount.to_u64())
-            }
-            Net::Err(cdk::Error::TokenAlreadySpent) => {
-                tracing::info!(order_id, "change redeemed before the sweep");
-                (ChangeStatus::Spent, 0)
-            }
-            // CDK error texts are not logged: they could quote proof data.
-            Net::Err(_) | Net::Timeout => {
-                tracing::warn!(order_id, "sweep could not reach the mint; will retry");
-                return Ok(None);
-            }
-        };
-        self.store.close_change(order_id, status)?;
-        Ok(Some((status, sat)))
+        self.store.close_change(order_id, ChangeStatus::Expired)?;
+        tracing::info!(
+            order_id,
+            swept_sat = plan.amount_sat,
+            "change expired; swept"
+        );
+        Ok((ChangeStatus::Expired, plan.amount_sat))
     }
 
     /// Merchant funds exclude change still owed, even if its proofs sit in
