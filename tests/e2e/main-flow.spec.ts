@@ -48,7 +48,7 @@ test("create, copy, open, return: the count follows without a reload", async ({ 
   }
 
   for (const expected of ["1", "2"]) {
-    const [popup] = await Promise.all([page.waitForEvent("popup"), row.getByRole("link", { name: "Open" }).click()]);
+    const [popup] = await Promise.all([page.waitForEvent("popup"), row.getByRole("link", { name: `${short} (opens in a new tab)` }).click()]);
     await expect(popup).toHaveTitle("Destination");
     await expect(popup.locator("#path")).toHaveText("/landing/deep");
     await expect(popup.locator("#query")).toHaveText("?x=1&y=two");
@@ -115,7 +115,7 @@ test("keyboard: every stop shows a focus indicator, in the alias preview and Abo
     "button.button.button-primary",
     "alias",
     "refresh",
-    ...Array.from({ length: rows }, () => ["button.button.copy", "a.button.open"]).flat(),
+    ...Array.from({ length: rows }, () => ["a.short", "button.button.copy"]).flat(),
     "a.source-link",
   ]);
 

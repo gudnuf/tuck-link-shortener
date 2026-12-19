@@ -50,7 +50,7 @@ test.describe("database failure (503)", () => {
     expect((await res.text()).split(`title="${destination}"`).length - 1).toBe(1);
   });
 
-  test("the unconfirmed hand-off fits 360px, and the list that replaces it keeps focus on Open", async ({ page }, info) => {
+  test("the unconfirmed hand-off fits 360px, and the list that replaces it keeps focus on the link", async ({ page }, info) => {
     await page.setViewportSize({ width: 360, height: 640 });
     // The longest alias (32 characters), unique per run.
     const alias = `w${info.workerIndex}${Date.now().toString(36)}`.padEnd(32, "q");
@@ -65,7 +65,7 @@ test.describe("database failure (503)", () => {
     }
     const note = page.locator("#links .unavailable");
     await expect(note).toContainText(`Tuck could not confirm this link was saved. Open it to check: ${short}`);
-    const open = page.getByRole("link", { name: `Open ${short}` });
+    const open = page.getByRole("link", { name: `${short} (opens in a new tab)` });
     await expect(open).toBeFocused();
     expect(await note.locator("[data-short-url]").evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(360);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
@@ -73,7 +73,7 @@ test.describe("database failure (503)", () => {
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(page.locator("#links")).toHaveAttribute("data-state", "list");
     await expect(note).toHaveCount(0);
-    await expect(page.locator("#links tbody").getByRole("link", { name: `Open ${short}` })).toBeFocused();
+    await expect(page.locator("#links tbody").getByRole("link", { name: `${short} (opens in a new tab)` })).toBeFocused();
   });
 });
 

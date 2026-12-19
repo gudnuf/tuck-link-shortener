@@ -1,5 +1,6 @@
-// The "Your link" preview line (the alias input in place), the Refresh icon,
-// the 404 mark, and what an error does to the highlight and the focus ring.
+// The "Your link" preview line (the alias input in place), the icon controls,
+// the short link as the link, the 404 mark, and what an error does to the
+// highlight and the focus ring.
 import type { Locator, Page } from "@playwright/test";
 import { aliasField, create, expect, field, formError, rowFor, shorten, test, uniqueUrl } from "./fixtures";
 
@@ -226,4 +227,50 @@ test("a focused field in error shows one ring, in the error colour", async ({ pa
     expect(await style(ringed, "outlineStyle")).toBe("none");
     await page.keyboard.press("Escape");
   }
+});
+
+test.describe("a row's controls", () => {
+  test("the short link is the only link: it opens in a new tab and shows it is a link", async ({ page }, info) => {
+    await page.goto("/");
+    const row = await create(page, uniqueUrl(info));
+    const short = (await row.locator("[data-short-url]").textContent())!;
+    const link = row.getByRole("link", { name: `${short} (opens in a new tab)`, exact: true });
+    await expect(link).toHaveAttribute("href", short);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(link).toHaveText(short);
+    await expect(row.getByRole("link")).toHaveCount(1);
+    await expect(row.getByText("Open", { exact: true })).toHaveCount(0);
+    // Underlined on hover (and at rest on touch screens, which cannot hover).
+    await page.mouse.move(1, 1);
+    await link.hover();
+    expect(await link.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe("underline");
+    await page.keyboard.press("Tab");
+    await link.focus();
+    expect(await style(link, "outlineStyle")).toBe("solid");
+  });
+
+  test("Copy is an icon with a tooltip and a name; a press shows a check and says Copied", async ({ page, browserName }, info) => {
+    await page.clock.install();
+    await page.goto("/");
+    const row = await create(page, uniqueUrl(info));
+    const short = (await row.locator("[data-short-url]").textContent())!;
+    const copy = row.getByRole("button", { name: `Copy ${short}`, exact: true });
+    await expect(copy).toHaveAttribute("title", "Copy");
+    await expect(copy).toHaveText("");
+    const box = (await copy.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBe(box.width);
+    const idle = await copy.innerHTML();
+    await copy.click();
+    await expect(copy).toHaveAttribute("data-state", "copied");
+    await expect(page.locator("#announce")).toHaveText("Copied");
+    await expect(copy).toHaveText("");
+    expect(await copy.innerHTML()).not.toBe(idle);
+    expect((await copy.boundingBox())!.width).toBe(box.width);
+    if (browserName === "chromium") expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(short);
+    await page.clock.runFor(1_700);
+    await expect(copy).not.toHaveAttribute("data-state", /.*/);
+    expect(await copy.innerHTML()).toBe(idle);
+  });
 });

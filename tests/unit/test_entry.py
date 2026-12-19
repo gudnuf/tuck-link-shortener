@@ -116,7 +116,10 @@ class Outages(unittest.TestCase):
 class NoScriptCreate(unittest.TestCase):
     # ?created= is only a query parameter: nothing proves the save happened.
     UNCONFIRMED = ('Tuck could not confirm this link was saved. Open it to check: '
-                   '<code data-short-url>https://tuck.test/abc234</code>')
+                   '<a class="short" href="https://tuck.test/abc234" target="_blank" '
+                   'rel="noopener noreferrer" '
+                   'aria-label="https://tuck.test/abc234 (opens in a new tab)" autofocus>'
+                   '<code data-short-url>https://tuck.test/abc234</code></a>')
 
     def test_a_saved_link_is_shown_when_the_page_cannot_read_the_list(self):
         db = FakeDB()
@@ -129,16 +132,16 @@ class NoScriptCreate(unittest.TestCase):
         self.assertEqual(links_state(page.body), "unavailable")
         self.assertIn(self.UNCONFIRMED, page.body)
         self.assertNotIn("Saved:", page.body)
-        self.assertIn('data-copy="https://tuck.test/abc234" aria-label="Copy https://tuck.test/abc234"', page.body)
-        self.assertIn('href="https://tuck.test/abc234" target="_blank" rel="noopener" '
-                      'aria-label="Open https://tuck.test/abc234" autofocus', page.body)
+        self.assertIn('data-copy="https://tuck.test/abc234" aria-label="Copy https://tuck.test/abc234" '
+                      'title="Copy"', page.body)
+        self.assertNotIn(">Open<", page.body)
 
     def test_a_made_up_code_is_never_reported_as_saved(self):
         page = get(FakeDB(fail={"list"}), "/?created=made-up")
         self.assertEqual(page.status, 503)
         self.assertNotIn("Saved:", page.body)
         self.assertIn("Tuck could not confirm this link was saved. Open it to check: "
-                      "<code data-short-url>https://tuck.test/made-up</code>", page.body)
+                      '<a class="short" href="https://tuck.test/made-up"', page.body)
 
     def test_a_created_value_that_is_not_a_code_is_not_shown(self):
         for created in ["%3Cb%3Ex%3C%2Fb%3E", "ab", "abc234%0A", "links"]:
