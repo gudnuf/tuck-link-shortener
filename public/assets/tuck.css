@@ -703,7 +703,7 @@ a {
 
 /* A failed refresh is shown as well as announced: the live region itself
    becomes a toast until a timer or the next announcement removes it. */
-#announce[data-state="error"]:not(:empty) {
+#announce[data-state="error"] {
   position: fixed !important;
   inset: auto var(--pad) var(--pad);
   z-index: 1;
