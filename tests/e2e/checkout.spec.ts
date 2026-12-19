@@ -9,8 +9,9 @@ const SECRET = "test-only-bearer";
 const THEMES = ["light", "dark"] as const;
 const token = (page: Page) => page.getByLabel("Cashu token");
 const pay = (page: Page) => page.getByRole("button", { name: /^Pay 10 sat$/ });
-// One locator for both labels: the name changes to "Copied" after a press.
-const copyButton = (page: Page) => page.getByRole("button", { name: /^Cop(y|ied)$/ });
+// One locator for every label: the paid page's Copy names its link, as list
+// rows do, and the change page's name changes to "Copied" after a press.
+const copyButton = (page: Page) => page.getByRole("button", { name: /^Cop(y|ied)\b/ });
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 
 // The designed answers of this flow: an open checkout (429) and the change
@@ -116,6 +117,8 @@ test.describe("paid checkout", () => {
       await expect(heading(page)).toHaveText("Paid. Your alias is live.");
       const copy = copyButton(page);
       await expect(copy).toBeFocused();
+      await expect(copy).toHaveAccessibleName(`Copy ${short}`);
+      await expect(page.getByRole("link", { name: `Open ${short}`, exact: true })).toBeVisible();
       await axe(page, `paid, ${theme}`);
       if (browserName === "chromium") {
         expect(await page.evaluate(() => (window as unknown as { cls: number }).cls), "CLS across the poll swap").toBe(before);
@@ -219,6 +222,57 @@ test.describe("paid checkout", () => {
     await expect(pending).toBeDisabled();
     await expect(page.locator("#pay-form")).toHaveAttribute("aria-busy", "true");
     await expect(heading(page)).toHaveText("Paid. Your alias is live.");
+  });
+
+  test("a database failure while paying swaps in the unavailable page; Reload shows the payment", async ({ page }, info) => {
+    const alias = `down-${info.project.name}`;
+    await reserve(page, "light", alias, uniqueUrl(info));
+    // A real D1 error after the mint settles: publishing the alias fails.
+    tuck.sql(`CREATE TRIGGER fail_${alias.replaceAll("-", "_")} BEFORE UPDATE OF status ON links
+      WHEN NEW.code = '${alias}' BEGIN SELECT RAISE(ABORT, 'test: publish fails'); END`);
+    try {
+      await token(page).fill("cashuAexact");
+      await pay(page).click();
+      await expect(heading(page)).toHaveText("Tuck could not reach its database.");
+      await expect(page.locator("main#checkout")).toHaveAttribute("data-state", "unavailable");
+      await expect(heading(page)).toBeFocused();
+    } finally {
+      tuck.sql(`DROP TRIGGER IF EXISTS fail_${alias.replaceAll("-", "_")}`);
+    }
+    await page.getByRole("link", { name: "Reload" }).click();
+    await expect(heading(page)).toHaveText("Paid. Your alias is live.");
+  });
+
+  test.describe("a 503 that names no target", () => {
+    test.use({ allowedConsoleErrors: /status of 503\b|^Response Status Error Code 503\b/ });
+
+    test("keeps the Pay form, says where the payment stands and gives Pay back", async ({ page }, info) => {
+      await reserve(page, "light", `plain-${info.project.name}`, uniqueUrl(info));
+      // The outer handler's plain text, which has no <main> to swap.
+      await page.route(/\/checkout\//, (route) => route.request().method() === "POST"
+        ? route.fulfill({ status: 503, contentType: "text/plain", body: "Tuck could not reach its database. Try again.\n" })
+        : route.continue());
+      await token(page).fill("cashuAexact");
+      await pay(page).click();
+      await expect(page.locator("#pay-error")).toHaveText(
+        "Tuck could not take the payment. Reload this page to see whether it went through.");
+      await expect(heading(page)).toHaveText("Pay 10 sat for this alias.");
+      await expect(pay(page)).toBeEnabled();
+      await expect(token(page)).toHaveValue("cashuAexact");
+    });
+  });
+
+  test.describe("JS disabled", () => {
+    test.use({ javaScriptEnabled: false });
+
+    test("the Pay form posts without JS and lands on the paid page", async ({ page }, info) => {
+      await reserve(page, "light", `nojs-${info.project.name}`, uniqueUrl(info));
+      const posted = page.waitForResponse((r) => /\/checkout\//.test(r.url()) && r.request().method() === "POST");
+      await token(page).fill("cashuAexact");
+      await pay(page).click();
+      expect((await posted).status()).toBe(200);
+      await expect(heading(page)).toHaveText("Paid. Your alias is live.");
+    });
   });
 
   test("with paid mode off the home form names no price", async ({ page }) => {
