@@ -204,3 +204,5 @@ Format: time · decision · why · who decided · alternatives rejected.
 - 13:19 · With JavaScript off, show no control that half-works or only asks for JavaScript; Save image is a whole download pill · No dead ends for no-JS users · human
 - 13:19 · Move the theme toggle and About into the footer beside the GitHub mark; the header keeps only the logo · A cleaner header · human
 - 13:19 · The error slot's no-shift guarantee holds at the default text size; at larger user font sizes the list may move but the error never clips, like the 0.12em spacing case · Growing the slot for every size leaves a gap under Shorten for everyone · lead
+- 13:30 · Merged /llms.txt (a8e7caa) and the web app manifest (6ea6219) into polish; removed a stray screenshot committed in bf2503a · Lead check of diff, CI and icons · lead
+- 13:30 · Fix all findings from the Opus and Codex reviews of c976cdf in one lane, with the stale-text sweep · No high findings; several tests could not fail as written · lead
