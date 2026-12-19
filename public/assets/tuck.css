@@ -348,7 +348,7 @@ a {
    40rem), so a hint or an error never moves the list. */
 .create {
   display: grid;
-  grid-template-rows: auto auto minmax(3.9375rem, auto);
+  grid-template-rows: auto auto minmax(4.25rem, auto);
   margin-top: 1.25rem;
 }
 
@@ -802,7 +802,7 @@ a {
   }
 
   .create {
-    grid-template-rows: auto auto minmax(2.875rem, auto);
+    grid-template-rows: auto auto minmax(3rem, auto);
   }
 
   .preview {
