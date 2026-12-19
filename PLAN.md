@@ -94,7 +94,7 @@ Lane 0 also commits `tests/fixtures/contract.html`: one static page showing ever
 | GET | `/:code` | 302 with `Location: <stored url>` and `Cache-Control: no-store`. Unknown code: designed HTML 404 with a home link. | Same | Prefetch is not special-cased (§4 Clicks) |
 | HEAD | `/:code` | Lookup only: 302 or 404, empty body, **no increment** | Same | |
 | any other | known path | 405 with `Allow` (`/`: GET, HEAD; `/links`: GET, HEAD, POST; `/links/<code>` and its QR codes, `/:code`: GET, HEAD) | Same | |
-| static | `/assets/*`, `/favicon.svg`, `/llms.txt` | Served by Wrangler assets before the Worker runs; `/llms.txt` is `text/plain; charset=utf-8`, and its dot keeps it out of `CODE_RE`. A missing asset falls through to a 404 because it is multi-segment, and never reaches code lookup. | | |
+| static | `/assets/*`, `/favicon.svg`, `/llms.txt`, `/manifest.webmanifest`, `/apple-touch-icon.png` | Served by Wrangler assets before the Worker runs; `/llms.txt` is `text/plain; charset=utf-8` and `/manifest.webmanifest` is `application/manifest+json`. Their dots keep them out of `CODE_RE`. A missing asset falls through to a 404 because it is multi-segment, and never reaches code lookup. | | |
 
 Dispatch is explicit. Known routes are matched first. Then `/:code` matches only a single path segment that, once lowercased and stripped of one trailing slash, matches `^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])\Z` (`\Z`, because `$` also matches before a trailing newline). Anything else is a 404 without a database query.
 
