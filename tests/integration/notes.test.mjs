@@ -1,4 +1,4 @@
-// Password-protected notes (PLAN.md §14) against a real Worker and local D1.
+// Password-protected notes (docs/notes/PLAN.md) against a real Worker and local D1.
 // Expected values are literals; the known-vector hash below was computed
 // with Node's crypto, independently of the Worker's WebCrypto path.
 import assert from "node:assert/strict";

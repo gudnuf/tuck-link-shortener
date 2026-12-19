@@ -1,4 +1,4 @@
--- Password-protected markdown notes (PLAN.md §14). Notes share the links'
+-- Password-protected markdown notes (docs/notes/PLAN.md). Notes share the links'
 -- code namespace through the two triggers below.
 CREATE TABLE notes (
   id           INTEGER PRIMARY KEY,

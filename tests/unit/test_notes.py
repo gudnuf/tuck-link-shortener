@@ -1,4 +1,4 @@
-"""Notes (PLAN.md §14) against real SQLite with the migrations applied.
+"""Notes (docs/notes/PLAN.md) against real SQLite with the migrations applied.
 
 Expected values are literals written from the plan, never produced by the
 code under test.

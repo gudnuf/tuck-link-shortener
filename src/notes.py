@@ -1,4 +1,4 @@
-"""Password-protected markdown notes (PLAN.md §14): rules, storage, hashing,
+"""Password-protected markdown notes (docs/notes/PLAN.md): rules, storage, hashing,
 rendering.
 
 The pages live here until the UI step moves them into views.py.
