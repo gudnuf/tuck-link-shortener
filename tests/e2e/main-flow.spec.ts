@@ -121,10 +121,8 @@ test("keyboard: every stop shows a focus indicator, on the list, the ticket and 
   const rows = await page.locator("#links tbody").getByRole("row").count();
   expect(rows).toBeGreaterThan(0);
 
-  expect(await tabUntil(page, "a.source-link")).toEqual([
+  expect(await tabUntil(page, "theme-toggle")).toEqual([
     "a.brand",
-    "button.button.about-toggle",
-    "theme-toggle",
     "url",
     "alias",
     "button.button.button-primary",
@@ -132,15 +130,15 @@ test("keyboard: every stop shows a focus indicator, on the list, the ticket and 
     "refresh",
     ...Array.from({ length: rows }, () => ["a.short", "button.button.copy"]).flat(),
     "a.source-link",
+    "button.button.about-toggle",
+    "theme-toggle",
   ]);
 
   await page.goto(`${tuck.origin}/links/${code}`);
   // The save menu's arrow is for a mouse: a fine pointer only.
   const menu = await page.locator(".save-more").isVisible();
-  expect(await tabUntil(page, "a.source-link")).toEqual([
+  expect(await tabUntil(page, "theme-toggle")).toEqual([
     "a.brand",
-    "button.button.about-toggle",
-    "theme-toggle",
     "back",
     "a.button.ticket-open",
     "button.button.button-primary.copy",
@@ -148,6 +146,8 @@ test("keyboard: every stop shows a focus indicator, on the list, the ticket and 
     "save-image",
     ...(menu ? ["button.button.save-more"] : []),
     "a.source-link",
+    "button.button.about-toggle",
+    "theme-toggle",
   ]);
 
   await page.goto(`${tuck.origin}/`);

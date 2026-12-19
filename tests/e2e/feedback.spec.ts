@@ -49,7 +49,7 @@ test.describe("first paint", () => {
     await expect.poll(() => page.evaluate(() => (window as unknown as { first?: string }).first)).toBe("1 none 0");
   });
 
-  test("slow scripts do not move the header controls", async ({ page }) => {
+  test("slow scripts do not move the footer controls", async ({ page }) => {
     await page.route("**/assets/app.js", async (route) => {
       await new Promise((r) => setTimeout(r, 1500));
       await route.continue();
@@ -77,7 +77,13 @@ test.describe("first paint", () => {
     await expect(page.locator('.mark use[href="/favicon.svg#ink"]')).toBeVisible();
     await expect(page.locator('.mark use[href="/favicon.svg#stem"]')).toBeVisible();
     await expect(page.locator('.mark use[href="/favicon.svg#corner"]')).toBeVisible();
-    // The footer is the GitHub mark alone, named for screen readers.
+    // The header is the brand alone. The footer holds the GitHub mark, named
+    // for screen readers, then About and the theme toggle.
+    await expect(page.locator(".site-header").locator("a, button")).toHaveCount(1);
+    const footer = page.locator(".site-footer");
+    expect(await footer.locator(":scope > a, .site-tools > button").evaluateAll((els) =>
+      els.map((el) => el.getAttribute("aria-label") ?? el.textContent!.trim()))).toEqual(
+      ["Source on GitHub", "About", "Dark theme"]);
     const source = page.getByRole("link", { name: "Source on GitHub", exact: true });
     await expect(source).toHaveAttribute("href", "https://github.com/gudnuf/tuck-link-shortener");
     await expect(source).toHaveText("");
@@ -115,3 +121,40 @@ test("focus is on the field at fault on the first frame that shows the error", a
   await expect(formError(page)).toContainText("reserved");
   expect(await seen()).toBe("alias");
 });
+
+// About opens from the footer: whole on screen on a phone and on a desktop,
+// close to its button; Close shuts it, and Esc returns focus to the button.
+for (const width of [360, 1280]) {
+  test(`at ${width}px About opens from the footer, fully on screen and next to its button`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/links");
+    const about = page.getByRole("button", { name: "About" });
+    await about.scrollIntoViewIfNeeded();
+    await about.click();
+    const card = page.locator("#about");
+    await expect(card).toBeVisible();
+    const box = (await card.boundingBox())!;
+    const button = (await about.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width + 0.5);
+    expect(box.y + box.height).toBeLessThanOrEqual(720 + 0.5);
+    // A sheet on the bottom edge on a phone; above the button on a desktop.
+    if (width === 360) expect(box.y + box.height).toBeCloseTo(720, 0);
+    else {
+      expect(box.y + box.height).toBeLessThanOrEqual(button.y);
+      expect(button.y - (box.y + box.height)).toBeLessThanOrEqual(16);
+    }
+    await card.getByRole("button", { name: "Close" }).click();
+    await expect(card).toBeHidden();
+    // From the keyboard, Esc returns focus to About (WebKit does not focus a
+    // clicked button, so the pointer path has no focus to return).
+    await about.focus();
+    await page.keyboard.press("Enter");
+    await expect(card).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(card).toBeHidden();
+    await expect(about).toBeFocused();
+  });
+}

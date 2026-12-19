@@ -97,12 +97,6 @@
   display: none !important;
 }
 
-/* app.ts unhides the toggle; its slot is held so About never moves. */
-.theme-toggle[hidden] {
-  display: inline-flex !important;
-  visibility: hidden;
-}
-
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -195,7 +189,7 @@ a {
   padding-inline: var(--pad);
 }
 
-.site-header,
+.site-footer,
 .site-tools,
 .brand,
 .links-head,
@@ -204,7 +198,6 @@ a {
   align-items: center;
 }
 
-.site-header,
 .links-head,
 .ticket-nav {
   justify-content: space-between;
@@ -253,12 +246,14 @@ a {
   transform-origin: 40.625% 87.5%;
 }
 
+/* The footer: the GitHub mark, then About and the theme toggle. The toggle
+   comes last, so About stays put when app.ts unhides it. */
 .site-tools {
   gap: 0.25rem;
-  margin-inline-end: -0.5rem;
 }
 
 .site-footer {
+  gap: 0.25rem;
   padding-block: 1.5rem;
   color: var(--ink-muted);
   font-size: var(--text-sm);
@@ -727,13 +722,53 @@ html:not([data-can-copy-image]) #copy-image {
   padding-inline: 0.5rem 0.75rem;
 }
 
-/* Clipped, so nothing inside overruns the rounded corners. */
+/* A ticket: the link, a dashed fold, then the stub with the QR code, and a
+   notch cut at each end of the fold. Two layers share one silhouette:
+   ::before is the hairline edge, ::after the face, inset 1px with notches
+   1px wider, so the edge follows each notch's curve. Each layer is two
+   halves split across the fold, one notch in each. The face is a
+   background, not a mask, so its drop shadow follows the notches too. On a
+   phone the fold runs across the card, --stub above its bottom edge. */
 .ticket-card {
+  --notch: 0.5rem;
+  --stub: 10.5rem;
+  --cut: #0000 calc(100% - 0.5px);
   display: grid;
-  overflow: hidden;
+  position: relative;
+  isolation: isolate;
   border-radius: var(--radius);
-  background: var(--paper-raised);
-  box-shadow: 0 0 0 1px var(--rule), var(--shadow);
+}
+
+.ticket-card::before,
+.ticket-card::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.ticket-card::before {
+  --halves:
+    radial-gradient(circle var(--notch) at 0 calc(100% - var(--stub)), var(--cut), #000 100%)
+      left / calc(50% + 1px) 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% calc(100% - var(--stub)), var(--cut), #000 100%)
+      right / calc(50% + 1px) 100% no-repeat;
+  background: var(--rule);
+  -webkit-mask: var(--halves);
+  mask: var(--halves);
+}
+
+.ticket-card::after {
+  --hole: calc(var(--notch) + 1px);
+  inset: 1px;
+  border-radius: calc(var(--radius) - 1px);
+  background:
+    radial-gradient(circle var(--hole) at -1px calc(100% - var(--stub) + 1px), var(--cut), var(--paper-raised) 100%)
+      left / calc(50% + 1px) 100% no-repeat,
+    radial-gradient(circle var(--hole) at calc(100% + 1px) calc(100% - var(--stub) + 1px), var(--cut), var(--paper-raised) 100%)
+      right / calc(50% + 1px) 100% no-repeat;
+  filter: drop-shadow(0 1px 1px light-dark(#0b12301f, #0000)) drop-shadow(0 6px 8px light-dark(#0b12301a, #0000));
 }
 
 .ticket-main {
@@ -823,14 +858,24 @@ html:not([data-can-copy-image]) #copy-image {
   }
 }
 
-/* The code and Save image: under the details on a phone, beside them on a
-   wide screen. */
+/* The stub: the code and Save image, under the details on a phone, beside
+   them on a wide screen. Its height on a phone is the card's --stub. */
 .ticket-qr {
   display: grid;
   grid-template-columns: 8rem minmax(0, 1fr);
   align-items: center;
   gap: 1rem;
-  padding: 0 var(--inset) 1.25rem;
+  position: relative;
+  height: var(--stub);
+  padding: 1.25rem var(--inset);
+}
+
+/* The fold: a dashed line from notch to notch. */
+.ticket-qr::before {
+  content: "";
+  position: absolute;
+  inset: -1px calc(var(--notch) + 0.25rem) auto;
+  border-top: 2px dashed var(--rule);
 }
 
 /* Opens the code full size; the ring follows the code's rounded corners. */
@@ -873,7 +918,8 @@ html:not([data-can-copy-image]) #copy-image {
     border-radius: 0 99rem 99rem 0;
   }
 
-  #save-image {
+  /* Half of a split button only when its menu half shows. */
+  html[data-can-print] #save-image {
     border-radius: 99rem 0 0 99rem;
   }
 }
@@ -943,8 +989,8 @@ html:not([data-can-copy-image]) #copy-image {
 
 /* ---------------------------------------------------------------- about
    A native popover: Esc, a click outside and Close all dismiss it with no
-   script. A sheet from the bottom edge on a phone, a card under its button on
-   wider screens. */
+   script. A sheet from the bottom edge on a phone; on wider screens a card
+   above its button in the footer. */
 .about {
   inset: auto 0 0;
   width: 100%;
@@ -1119,8 +1165,31 @@ html:not([data-can-copy-image]) #copy-image {
     padding-block: 7vh 3rem;
   }
 
+  /* The fold runs down the card, 15rem from its right edge. */
   .ticket-card {
     grid-template-columns: minmax(0, 1fr) 15rem;
+  }
+
+  .ticket-card::before {
+    --halves:
+      radial-gradient(circle var(--notch) at calc(100% - 15rem) 0, var(--cut), #000 100%)
+        top / 100% calc(50% + 1px) no-repeat,
+      radial-gradient(circle var(--notch) at calc(100% - 15rem) 100%, var(--cut), #000 100%)
+        bottom / 100% calc(50% + 1px) no-repeat;
+  }
+
+  .ticket-card::after {
+    background:
+      radial-gradient(circle var(--hole) at calc(100% - 15rem + 1px) -1px, var(--cut), var(--paper-raised) 100%)
+        top / 100% calc(50% + 1px) no-repeat,
+      radial-gradient(circle var(--hole) at calc(100% - 15rem + 1px) calc(100% + 1px), var(--cut), var(--paper-raised) 100%)
+        bottom / 100% calc(50% + 1px) no-repeat;
+  }
+
+  .ticket-qr::before {
+    inset: calc(var(--notch) + 0.25rem) auto calc(var(--notch) + 0.25rem) -1px;
+    border-top: 0;
+    border-left: 2px dashed var(--rule);
   }
 
   .ticket-title {
@@ -1140,19 +1209,35 @@ html:not([data-can-copy-image]) #copy-image {
     grid-template-columns: none;
     align-content: space-between;
     justify-items: center;
-    padding: 1.25rem var(--inset) 1.25rem 0;
+    height: auto;
+    padding: 1.25rem var(--inset);
   }
 
+  /* Without anchor positioning: the bottom of the screen, on the column's
+     left edge, where the footer is when its button can be pressed. */
   .about {
-    inset: 4.75rem max(var(--pad), calc(50vw - 21rem)) auto auto;
+    inset: auto auto var(--pad) max(var(--pad), calc(50vw - 21rem));
     width: 22rem;
     border-radius: var(--radius);
-    translate: 0 -0.5rem;
+    translate: 0 0.5rem;
+  }
+
+  @supports (anchor-name: --about) {
+    .about-toggle {
+      anchor-name: --about;
+    }
+
+    .about {
+      position-anchor: --about;
+      inset: auto auto anchor(top) anchor(left);
+      margin: 0 0 0.5rem;
+      position-try-fallbacks: flip-block;
+    }
   }
 
   @starting-style {
     .about:popover-open {
-      translate: 0 -0.5rem;
+      translate: 0 0.5rem;
     }
   }
 }
@@ -1202,5 +1287,12 @@ html:not([data-can-copy-image]) #copy-image {
 
   .ticket-qr {
     width: 8cm;
+    height: auto;
+  }
+
+  .ticket-card::before,
+  .ticket-card::after,
+  .ticket-qr::before {
+    content: none;
   }
 }

@@ -237,16 +237,73 @@ test.describe("QR code full size", () => {
     await expect(dialog(page)).toBeVisible();
   });
 
-  test("the ticket has no tear line or notches", async ({ page }, info) => {
+  test("the ticket has Links and no Shorten another", async ({ page }, info) => {
     await ticket(page, info);
-    const stub = page.locator(".ticket-qr");
-    expect(await stub.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return [s.borderTopStyle, s.borderLeftStyle, getComputedStyle(el, "::before").content,
-        getComputedStyle(el, "::after").content];
-    })).toEqual(["none", "none", "none", "none"]);
     await expect(page.getByRole("link", { name: "Shorten another" })).toHaveCount(0);
     await expect(page.locator(".ticket-nav").getByRole("link")).toHaveText(["Links"]);
+  });
+});
+
+// One pixel of the page, as [r, g, b].
+async function rgbAt(page: Page, x: number, y: number) {
+  const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+  const blank = await page.context().newPage();
+  const rgb = await blank.evaluate(async (src) => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+  }, `data:image/png;base64,${png.toString("base64")}`);
+  await blank.close();
+  return rgb;
+}
+
+test.describe("ticket shape", () => {
+  test.use({ allowedConsoleErrors: /^Refused to apply a stylesheet\b/ });
+
+  // The fold is a dashed line between the link and the stub, with a notch at
+  // each end cut out of the card: the page shows through on the card's edge
+  // line and inside it, so no straight edge runs across the notch.
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`${colorScheme}: a dashed fold ends in two notches cut through the card and its edge`, async ({ page }, info) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await ticket(page, info);
+      const card = (await page.locator(".ticket-card").boundingBox())!;
+      const stub = (await page.locator(".ticket-qr").boundingBox())!;
+      const wide = stub.x > card.x + 1;
+      expect(await page.locator(".ticket-qr").evaluate((el, wide) =>
+        getComputedStyle(el, "::before")[wide ? "borderLeftStyle" : "borderTopStyle"], wide)).toBe("dashed");
+      // The light theme's soft shadow falls into the notches, as under a real
+      // cut; it is turned off here so the pixels show the cut itself.
+      await page.evaluate(() => document.styleSheets[0].insertRule(".ticket-card::after { filter: none !important }"));
+      const paper = await rgbAt(page, 2, 2);
+      // Each notch: the card edge it cuts, and the step into the card.
+      const notches: [number, number, "x" | "y", 1 | -1][] = wide
+        ? [[stub.x, card.y, "y", 1], [stub.x, card.y + card.height, "y", -1]]
+        : [[card.x, stub.y, "x", 1], [card.x + card.width, stub.y, "x", -1]];
+      for (const [x, y, axis, d] of notches) {
+        const edge = Math.round(axis === "x" ? x : y) - (d < 0 ? 1 : 0);
+        const across = Math.round(axis === "x" ? y : x);
+        for (const step of [0, 2 * d]) {
+          const at = edge + step;
+          const [px, py] = axis === "x" ? [at, across] : [across, at];
+          // Within 4 of the paper (rounding); the face or edge differ by 20 or more.
+          const rgb = await rgbAt(page, px, py);
+          const off = Math.max(...rgb.map((c, i) => Math.abs(c - paper[i])));
+          expect(off, `page shows at ${px},${py}: ${rgb} vs ${paper}`).toBeLessThanOrEqual(4);
+        }
+      }
+    });
+  }
+
+  test("print drops the notches and the fold", async ({ page }, info) => {
+    await ticket(page, info);
+    await page.emulateMedia({ media: "print" });
+    expect(await page.locator(".ticket-card").evaluate((el) =>
+      [getComputedStyle(el, "::before").content, getComputedStyle(el, "::after").content,
+        getComputedStyle(el.querySelector(".ticket-qr")!, "::before").content])).toEqual(["none", "none", "none"]);
   });
 });
 

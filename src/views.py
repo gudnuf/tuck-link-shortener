@@ -52,6 +52,10 @@ content="Tuck turns long URLs into short links and counts every click.">
 <g class="stem"><use href="/favicon.svg#stem"></use>\
 <use class="corner" href="/favicon.svg#corner"></use></g></svg>\
 <span class="brand-name">Tuck</span></a>
+</header>
+{main}<footer class="site-footer"><a class="source-link" \
+href="https://github.com/gudnuf/tuck-link-shortener" aria-label="Source on GitHub" \
+title="Source on GitHub">{github}</a>
 <div class="site-tools">
 <button class="button about-toggle" type="button" popovertarget="about">About</button>
 <div id="about" class="about" popover>
@@ -70,10 +74,7 @@ aria-hidden="true" focusable="false" viewBox="0 0 24 24">\
 <circle cx="12" cy="12" r="8"></circle><path d="M12 4a8 8 0 0 1 0 16z"></path>\
 </svg></button>
 </div>
-</header>
-{main}<footer class="site-footer"><a class="source-link" \
-href="https://github.com/gudnuf/tuck-link-shortener" aria-label="Source on GitHub" \
-title="Source on GitHub">{github}</a></footer>
+</footer>
 </body>
 </html>
 """
