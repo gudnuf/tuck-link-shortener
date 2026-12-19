@@ -23,6 +23,14 @@ const hasWebkit = (() => {
   }
 })();
 
+// These specs check server behavior and app logic that do not depend on the
+// engine or the viewport. They run on chromium-desktop and on the project that
+// differs from it in both (webkit-mobile, or chromium-360 without WebKit).
+// Layout, motion, keyboard, share and QR specs run on every project.
+const anyBrowser = /\/(a11y|errors|failure|lists|live|recovery|theme)\.spec\.ts$/;
+const second = hasWebkit ? "webkit-mobile" : "chromium-360";
+const only = (name: string) => (name === "chromium-desktop" || name === second ? {} : { testIgnore: anyBrowser });
+
 export default defineConfig({
   testDir: "tests/e2e",
   timeout: 60_000,
@@ -44,6 +52,7 @@ export default defineConfig({
     },
     {
       name: "chromium-360",
+      ...only("chromium-360"),
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 360, height: 640 },
@@ -54,7 +63,7 @@ export default defineConfig({
     },
     ...(hasWebkit
       ? [
-          { name: "webkit-desktop", use: { ...devices["Desktop Safari"] } },
+          { name: "webkit-desktop", ...only("webkit-desktop"), use: { ...devices["Desktop Safari"] } },
           { name: "webkit-mobile", use: { ...devices["iPhone 15"] } },
         ]
       : []),

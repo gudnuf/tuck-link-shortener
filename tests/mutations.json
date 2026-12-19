@@ -1,0 +1,107 @@
+[
+  {
+    "file": "src/links.py", "find": "SET clicks = clicks + 1", "replace": "SET clicks = clicks + 0",
+    "test": "test_links.Counter.test_each_get_adds_one_and_head_adds_none",
+    "why": "redirects stop counting"
+  },
+  {
+    "file": "src/links.py", "find": "url = f\"{parts.scheme}://{netloc}{rest}\"", "replace": "url = f\"{parts.scheme}://{netloc}{rest.split('?')[0]}\"",
+    "test": "test_links.Destinations.test_the_query_and_fragment_are_kept_exactly",
+    "why": "the stored destination loses its query and fragment"
+  },
+  {
+    "file": "src/links.py", "find": "if parts.scheme not in PORTS:", "replace": "if parts.scheme in (\"file\", \"data\"):",
+    "test": "test_links.Destinations.test_only_http_and_https_are_accepted",
+    "why": "a scheme blocklist instead of the allowlist lets ftp: and javascript: through"
+  },
+  {
+    "file": "src/links.py", "find": "raise Rejected(\"That link points back to Tuck. Use a link to another site.\")", "replace": "pass",
+    "test": "test_links.Destinations.test_tucks_own_host_is_refused",
+    "why": "a short link to Tuck itself redirects in a loop"
+  },
+  {
+    "file": "src/links.py", "find": "return ip.is_loopback or ip.is_unspecified", "replace": "return ip.is_unspecified",
+    "test": "test_links.Destinations.test_a_loopback_address_on_tucks_port_is_refused",
+    "why": "127.0.0.1 on Tuck's port slips past the self-loop check"
+  },
+  {
+    "file": "src/links.py", "find": "alias = raw.strip().lower()", "replace": "alias = raw.strip()",
+    "test": "test_links.Aliases.test_an_alias_is_trimmed_and_lowercased",
+    "why": "Demo-Day is refused, though paths are matched lowercased"
+  },
+  {
+    "file": "src/links.py", "find": "if alias in RESERVED:", "replace": "if False:",
+    "test": "test_links.Aliases.test_a_reserved_alias_is_409",
+    "why": "an alias can claim a route name such as links"
+  },
+  {
+    "file": "src/links.py", "find": "if code not in RESERVED and await", "replace": "if await",
+    "test": "test_links.RandomCodes.test_a_reserved_word_is_skipped_without_an_insert",
+    "why": "a random code can land on a reserved name"
+  },
+  {
+    "file": "src/links.py", "find": "[a-z0-9])\\Z\")", "replace": "[a-z0-9])$\")",
+    "test": "test_links.CodeFormat.test_a_trailing_newline_does_not_match",
+    "why": "$ also matches before a trailing newline"
+  },
+  {
+    "file": "src/entry.py", "find": "count=method == \"GET\"", "replace": "count=True",
+    "test": "test_entry.Redirects.test_head_looks_the_code_up_without_counting",
+    "why": "HEAD requests count as clicks"
+  },
+  {
+    "file": "src/entry.py", "find": "return redirect(url, 302)", "replace": "return redirect(url, 301)",
+    "test": "test_entry.Redirects.test_get_is_an_uncached_302_to_the_stored_url_and_counts",
+    "why": "a permanent redirect is cached by browsers, so repeat visits never count"
+  },
+  {
+    "file": "src/entry.py", "find": "NO_STORE = {\"cache-control\": \"no-store\"", "replace": "NO_STORE = {\"cache-control\": \"max-age=300\"",
+    "test": "test_entry.Redirects.test_get_is_an_uncached_302_to_the_stored_url_and_counts",
+    "why": "a cached 302 skips the Worker, so clicks go uncounted"
+  },
+  {
+    "file": "src/entry.py", "find": "if cross_site(request, origin):", "replace": "if False:",
+    "test": "test_entry.Guardrails.test_a_cross_site_post_is_403_and_inserts_nothing",
+    "why": "another site can create links through a visitor's browser"
+  },
+  {
+    "file": "src/links.py", "find": "await _first(db, TICKET, code)", "replace": "await _first(db, REDIRECT, code)",
+    "test": "test_entry.Tickets.test_a_ticket_shows_the_link_and_counts_nothing",
+    "why": "opening a ticket counts a click"
+  },
+  {
+    "file": "src/views.py", "find": "<dt>Goes to</dt><dd>{url}</dd>", "replace": "<dt>Goes to</dt><dd><a href=\"{url}\">{url}</a></dd>",
+    "test": "test_entry.Tickets.test_the_destination_is_escaped_text_and_never_a_link",
+    "why": "the ticket links straight to the destination, so a visit skips the count"
+  },
+  {
+    "file": "src/entry.py", "find": "failed: {type(error).__name__}", "replace": "failed: {error!r}",
+    "test": "test_entry.FailureLog.test_an_exception_message_and_its_cause_never_reach_the_log",
+    "why": "exception messages can echo submitted URLs into the log"
+  },
+  {
+    "file": "src/markup.py", "find": "'\"': \"&quot;\", ", "replace": "",
+    "test": "test_markup.Escaping.test_a_value_cannot_leave_its_double_quoted_attribute",
+    "why": "a value can close its attribute and add an event handler"
+  },
+  {
+    "file": "src/markup.py", "find": "{k: escape(v) for k", "replace": "{k: v for k",
+    "test": "test_entry.Guardrails.test_a_hostile_destination_is_listed_as_escaped_text",
+    "why": "a stored destination renders as live HTML"
+  },
+  {
+    "file": "src/entry.py", "find": "if qr and await links.ticket(db, qr[0]):", "replace": "if qr:",
+    "test": "test_entry.QRCodes.test_an_unknown_code_or_format_is_the_404_page",
+    "why": "any well-formed code gets a QR code, saved or not"
+  },
+  {
+    "file": "src/entry.py", "find": "IMMUTABLE = \"public, max-age=31536000, immutable\"", "replace": "IMMUTABLE = \"no-store\"",
+    "test": "test_entry.QRCodes.test_the_svg_is_black_on_white_and_scales",
+    "why": "every ticket view downloads the QR code again"
+  },
+  {
+    "file": "src/entry.py", "find": "RECENT = 5", "replace": "RECENT = None",
+    "test": "test_entry.Lists.test_home_shows_the_five_newest_and_links_to_all",
+    "why": "the home page lists every link instead of the five newest"
+  }
+]

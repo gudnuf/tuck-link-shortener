@@ -334,13 +334,13 @@
     {
       "input": "https://xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.com/",
       "status": 422,
-      "message": "Use a real domain name: 63 characters or fewer between dots, 253 in all.",
+      "message": "Use a domain name of up to 253 characters, 63 between dots.",
       "note": "64-octet label: RFC 1035 allows 63"
     },
     {
       "input": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.com/",
       "status": 422,
-      "message": "Use a real domain name: 63 characters or fewer between dots, 253 in all.",
+      "message": "Use a domain name of up to 253 characters, 63 between dots.",
       "note": "254-octet name: RFC 1035 allows 253"
     },
     {

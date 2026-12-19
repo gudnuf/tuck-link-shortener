@@ -17,11 +17,8 @@ from js import URL
 # $ also matches before a trailing newline.
 CODE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])\Z")
 
-# Path segments that can never be a code or alias (includes Phase 2 names).
-RESERVED: frozenset[str] = frozenset(
-    "links assets static api admin health new checkout pay order orders "
-    "claim wallet nostr bot".split()
-)
+# Paths routed before any code lookup, so a code there could never be reached.
+RESERVED = frozenset({"links", "assets"})
 
 # a-z without the look-alikes l and o, plus 2-9: 32 symbols.
 ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"
@@ -30,10 +27,7 @@ ATTEMPTS = 5
 MAX_URL = 2048
 PORTS = {"http": 80, "https": 443}
 
-ALIAS_RULE = (
-    "Use 3–32 lowercase letters, digits or hyphens for the alias, "
-    "starting and ending with a letter or digit."
-)
+ALIAS_RULE = "Use 3–32 letters, digits or hyphens."
 SAVE_FAILED = "Something went wrong saving your link. Try again."
 
 # "localhost:3000/x" parses with scheme "localhost"; a dot before the colon or
@@ -43,12 +37,21 @@ HOST = re.compile(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*")
 
 
 class LinkRow(TypedDict):
-    """A row as LIST selects it and `create` returns it."""
+    """A row as LIST selects it."""
 
     id: int
     code: str
     url: str
     clicks: int
+
+
+class Ticket(TypedDict):
+    """A link as TICKET selects it."""
+
+    code: str
+    url: str
+    clicks: int
+    created_at: str
 
 
 # The parts of a D1 binding Tuck calls. workers-runtime-sdk converts results
@@ -145,7 +148,7 @@ def normalize_url(raw: str, *, own_origin: str) -> str:
     # literal is always well under both.
     if len(host) > 253 or max(map(len, host.split("."))) > 63:
         raise Rejected(
-            "Use a real domain name: 63 characters or fewer between dots, 253 in all."
+            "Use a domain name of up to 253 characters, 63 between dots."
         )
 
     # Tuck's own hostname loops on any scheme or port. A loopback host loops
@@ -153,7 +156,7 @@ def normalize_url(raw: str, *, own_origin: str) -> str:
     own = URL.new(own_origin)
     own_host = own.hostname.removesuffix(".")
     port = int(dest.port or PORTS[parts.scheme])
-    own_port = int(own.port or PORTS.get(own.protocol.removesuffix(":"), 80))
+    own_port = int(own.port or PORTS[own.protocol.removesuffix(":")])
     if (host == own_host and not _is_loopback(own_host.strip("[]"))) or (
         _is_loopback(host.strip("[]")) and port == own_port
     ):
@@ -180,11 +183,30 @@ def parse_alias(raw: str) -> str | None:
     alias = raw.strip().lower()
     if not alias:
         return None
-    if not CODE_RE.match(alias):
-        raise Rejected(ALIAS_RULE, field="alias")
+    # lower() maps the Kelvin sign to "k", so ASCII is checked as typed.
+    if not raw.strip().isascii() or not CODE_RE.match(alias):
+        raise Rejected(f"{_alias_problem(raw.strip())} {ALIAS_RULE}", field="alias")
     if alias in RESERVED:
         raise Rejected("That alias is reserved. Try another.", 409, field="alias")
     return alias
+
+
+def _alias_problem(alias: str) -> str:
+    """Name what is wrong with an alias CODE_RE refused, so the rule that
+    follows reads as the fix. At most two characters are named, so the
+    message fits the form's error slot at 360px."""
+    bad = list(dict.fromkeys(
+        "a space" if c.isspace() else f"“{c}”"
+        for c in alias if not (c.isascii() and (c.isalnum() or c == "-"))
+    ))
+    if bad:
+        rest = "more" if len(bad) > 2 else bad[1] if len(bad) == 2 else ""
+        return f"That alias has {bad[0]}{' and ' + rest if rest else ''}."
+    if len(alias) < 3:
+        return "That alias is too short."
+    if len(alias) > 32:
+        return "That alias is too long."
+    return f"That alias {'starts' if alias.startswith('-') else 'ends'} with “-”."
 
 
 def new_code() -> str:
@@ -195,29 +217,30 @@ def new_code() -> str:
 # ON CONFLICT DO NOTHING turns a taken code into "no row returned", so a
 # collision needs no parsing of D1 error messages.
 INSERT = (
-    "INSERT INTO links (code, url, is_alias) VALUES (?, ?, ?) "
+    "INSERT INTO links (code, url) VALUES (?, ?) "
     "ON CONFLICT(code) DO NOTHING RETURNING id"
 )
 # The only statement that changes `clicks`: read and increment in one step.
 REDIRECT = "UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url"
 LOOKUP = "SELECT url FROM links WHERE code = ?"
 LIST = "SELECT id, code, url, clicks FROM links ORDER BY created_at DESC, id DESC"
+TICKET = "SELECT code, url, clicks, created_at FROM links WHERE code = ?"
 
 
 async def _first(db: D1Database, sql: str, *args: object) -> dict[str, Any] | None:
     return await db.prepare(sql).bind(*args).first()
 
 
-async def create(db: D1Database, url: str, alias: str | None) -> LinkRow:
-    """Insert a link and return its new row, or raise `Rejected` (409 or 503)."""
+async def create(db: D1Database, url: str, alias: str | None) -> str:
+    """Insert a link and return its code, or raise `Rejected` (409 or 503)."""
     if alias is not None:
-        if (saved := await _first(db, INSERT, alias, url, 1)) is None:
+        if await _first(db, INSERT, alias, url) is None:
             raise Rejected("That alias is taken. Try another.", 409, field="alias")
-        return {"id": saved["id"], "code": alias, "url": url, "clicks": 0}
+        return alias
     for _ in range(ATTEMPTS):
         code = new_code()
-        if code not in RESERVED and (saved := await _first(db, INSERT, code, url, 0)):
-            return {"id": saved["id"], "code": code, "url": url, "clicks": 0}
+        if code not in RESERVED and await _first(db, INSERT, code, url):
+            return code
     # Nothing the user typed is wrong, so no field is marked invalid.
     raise Rejected(SAVE_FAILED, 503, field=None)
 
@@ -228,6 +251,16 @@ async def destination(db: D1Database, code: str, *, count: bool) -> str | None:
     return row["url"] if row else None
 
 
-async def all_links(db: D1Database) -> list[LinkRow]:
+async def all_links(db: D1Database, limit: int | None = None) -> list[LinkRow]:
+    """Every link newest first, or only the `limit` newest."""
     # LIST selects exactly LinkRow's columns.
-    return cast(list[LinkRow], (await db.prepare(LIST).all()).results)
+    if limit is None:
+        query = db.prepare(LIST)
+    else:
+        query = db.prepare(f"{LIST} LIMIT ?").bind(limit)
+    return cast(list[LinkRow], (await query.all()).results)
+
+
+async def ticket(db: D1Database, code: str) -> Ticket | None:
+    # TICKET selects exactly Ticket's columns, and never counts a click.
+    return cast(Ticket | None, await _first(db, TICKET, code))

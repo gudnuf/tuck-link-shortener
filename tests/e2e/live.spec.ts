@@ -1,10 +1,11 @@
 // Live list updates (PR review): a Refresh button and a 15 s poll while the tab
 // is visible. Updates change counts in place and add new rows at the top; they
-// never drop or reorder rows and never move focus or scroll. The button
+// never reorder rows and never move focus or scroll. On the home page, rows
+// past the five newest leave. The button
 // announces; poll ticks are silent. Runs on its own server so "N new links"
 // counts only this file's rows.
 import type { Browser, Page, TestInfo } from "@playwright/test";
-import { expect, field, rowFor, shorten, test, uniqueUrl } from "./fixtures";
+import { expect, field, rowFor, seed, test, uniqueUrl } from "./fixtures";
 import { startOwnServer, type OwnServer } from "./own-server";
 
 test.describe.configure({ mode: "serial" });
@@ -29,12 +30,7 @@ async function elsewhere(browser: Browser, info: TestInfo) {
   const context = await browser.newContext();
   const page = await context.newPage();
   return {
-    async create(destination: string) {
-      await page.goto(`${tuck.origin}/`);
-      await field(page).fill(destination);
-      await shorten(page).click();
-      await expect(rowFor(page, destination)).toHaveCount(1);
-    },
+    create: (destination: string) => seed(page, destination, "", tuck.origin),
     async visit(short: string) {
       const res = await context.request.get(short, { maxRedirects: 0 });
       expect(res.status()).toBe(302);
@@ -44,17 +40,9 @@ async function elsewhere(browser: Browser, info: TestInfo) {
   };
 }
 
-async function seed(page: Page, info: TestInfo) {
-  const destination = uniqueUrl(info);
-  await page.goto(`${tuck.origin}/`);
-  await field(page).fill(destination);
-  await shorten(page).click();
-  const row = rowFor(page, destination);
-  await expect(row).toHaveCount(1);
-  const short = (await row.locator("[data-short-url]").textContent())!.trim();
-  return { row, short };
+async function saved(page: Page, info: TestInfo) {
+  return `${tuck.origin}/${await seed(page, uniqueUrl(info), "", tuck.origin)}`;
 }
-
 // Runs first, while this server still has no links.
 test("Refresh on the empty state adds the first row and keeps focus", async ({ page, request }) => {
   await page.goto(`${tuck.origin}/`);
@@ -68,12 +56,14 @@ test("Refresh on the empty state adds the first row and keeps focus", async ({ p
   await expect(page.locator("#refresh")).toBeFocused();
 });
 
-test("a link created elsewhere appears at the top within one tick, without reordering", async ({ page, browser }, info) => {
+test("a link created elsewhere appears at the top within one tick; order and focus in the form stay", async ({ page, browser }, info) => {
   await page.clock.install();
-  await seed(page, info);
-  await seed(page, info);
+  await saved(page, info);
+  await saved(page, info);
   await page.goto(`${tuck.origin}/`);
   const before = await rowIds(page);
+  await field(page).fill("https://example.com/half-typed");
+  await field(page).focus();
   const other = await elsewhere(browser, info);
   const destination = uniqueUrl(info);
   await other.create(destination);
@@ -82,14 +72,17 @@ test("a link created elsewhere appears at the top within one tick, without reord
   await page.clock.fastForward(TICK);
   await expect(rowFor(page, destination)).toHaveCount(1);
   const after = await rowIds(page);
-  expect(after.slice(1)).toEqual(before);
+  // The home page shows five, so the oldest may leave.
+  expect(after.slice(1)).toEqual(before.slice(0, 4));
   expect(after[0]).not.toBe(before[0]);
   await expect(page.locator("#announce")).not.toHaveText(/new link|List updated/);
+  await expect(field(page)).toBeFocused();
+  await expect(field(page)).toHaveValue("https://example.com/half-typed");
 });
 
 test("a count bumped elsewhere updates in place; focus and scroll stay put", async ({ page, browser }, info) => {
   await page.clock.install();
-  const { short } = await seed(page, info);
+  const short = await saved(page, info);
   await page.goto(`${tuck.origin}/`);
   const row = page.locator("#links tbody tr").filter({ has: page.locator(`[data-short-url]`, { hasText: short }) });
   await expect(row.locator("[data-count]")).toHaveText("0");
@@ -111,20 +104,65 @@ test("a count bumped elsewhere updates in place; focus and scroll stay put", asy
   expect(await page.evaluate(() => scrollY)).toBe(scroll);
 });
 
-test("focus in the form stays across a tick", async ({ page, browser }, info) => {
-  await page.clock.install();
-  await page.goto(`${tuck.origin}/`);
-  await field(page).fill("https://example.com/half-typed");
-  await field(page).focus();
-  const other = await elsewhere(browser, info);
-  const destination = uniqueUrl(info);
-  await other.create(destination);
-  await other.close();
+for (const hold of ["focus", "selection"] as const) {
+  test(`a row pushed past the five newest stays while it holds the ${hold}, then leaves`, async ({ page, browser }, info) => {
+    await page.clock.install();
+    for (let i = 0; i < 5; i++) await saved(page, info);
+    await page.goto(`${tuck.origin}/`);
+    await expect(rows(page)).toHaveCount(5);
+    const oldest = rows(page).last();
+    const id = (await oldest.getAttribute("id"))!;
+    const short = oldest.locator("[data-short-url]");
+    if (hold === "focus") await oldest.getByRole("button", { name: /^Copy / }).focus();
+    else await short.evaluate((el) => getSelection()!.selectAllChildren(el));
+    const text = (await short.textContent())!;
 
+    const other = await elsewhere(browser, info);
+    await other.create(uniqueUrl(info));
+    await other.close();
+    await page.clock.fastForward(TICK);
+    await expect(rows(page)).toHaveCount(6);
+    await expect(page.locator(`#${id}`)).toHaveCount(1);
+    if (hold === "focus") await expect(oldest.getByRole("button", { name: /^Copy / })).toBeFocused();
+    else expect(await page.evaluate(() => getSelection()!.toString())).toBe(text);
+
+    // Let go, the next update drops it.
+    if (hold === "focus") await field(page).focus();
+    else await page.evaluate(() => getSelection()!.removeAllRanges());
+    await page.clock.fastForward(TICK);
+    await expect(page.locator(`#${id}`)).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(5);
+  });
+}
+
+test("a list request that never answers does not stop the poll", async ({ page, browser }, info) => {
+  test.setTimeout(90_000);
+  await page.clock.install();
+  const short = await saved(page, info);
+  await page.goto(`${tuck.origin}/`);
+  const row = page.locator("#links tbody tr").filter({ has: page.locator(`[data-short-url]`, { hasText: short }) });
+  // Hold the first list update forever; later ones reach the server.
+  let held = false;
+  await page.route(`${tuck.origin}/`, (route) => {
+    if (route.request().method() === "GET" && !held) {
+      held = true;
+      return;
+    }
+    return route.fallback();
+  });
   await page.clock.fastForward(TICK);
-  await expect(rowFor(page, destination)).toHaveCount(1);
-  await expect(field(page)).toBeFocused();
-  await expect(field(page)).toHaveValue("https://example.com/half-typed");
+  await expect.poll(() => held).toBe(true);
+
+  const other = await elsewhere(browser, info);
+  await other.visit(short);
+  await other.visit(short);
+  await other.close();
+  // Each check moves the poll on a tick; real time also passes, so this holds
+  // whether or not the page's request timeout runs on the fake clock.
+  await expect.poll(async () => {
+    await page.clock.fastForward(TICK);
+    return row.locator("[data-count]").textContent();
+  }, { timeout: 60_000 }).toBe("2");
 });
 
 test("no request goes out while the page is hidden; polling resumes when visible", async ({ page }) => {

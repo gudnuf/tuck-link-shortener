@@ -1,7 +1,8 @@
 /* Tuck: "Shorthand".
    A steno pad's palette: eye-ease green paper, blue-black ink, ballpoint
    cobalt for the one live action, and the margin rule's red for errors and
-   the hook in the mark. Dark is the carbon copy. Pills and hairlines, no boxes. */
+   the folded corner. Dark is a green-black ground with pale green ink. Pills and hairlines; the one
+   card is a link's ticket. */
 :root {
   color-scheme: light dark;
 
@@ -9,24 +10,37 @@
   --font-code: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
   /* Each token is light-dark(light, dark), so components never branch on
-     theme. Contrast on --paper, light then dark: ink 13.9 and 15.0, ink-muted
-     6.3 and 8.3, accent 6.1 and 8.8, red 5.6 and 9.0; on-accent on accent 7.1
-     and 8.8. The lowest pair is accent on --accent-wash, 5.4. */
-  --paper: light-dark(#e7f0e3, #111528);
-  --paper-raised: light-dark(#fbfdf9, #1b2140);
+     theme. Dark is a green-black that matches the light paper. Contrast,
+     light then dark: ink on paper 13.9 and 15.1, ink on raised 16.0 and
+     13.6, muted on raised 7.5 and 7.5, placeholder on raised 4.9 and 5.5,
+     accent on paper 6.1 and 8.9, red on raised 5.6 and 8.2, on-accent on
+     accent 7.1 and 8.9, accent on --accent-wash 5.4 and 7.2. */
+  --paper: light-dark(#e7f0e3, #131715);
+  --paper-raised: light-dark(#fbfdf9, #1c211e);
   --ink: light-dark(#14203a, #e4eddf);
-  --ink-muted: light-dark(#4a5763, #a6b1bf);
-  --placeholder: light-dark(#66727c, #8e98a8);
+  --ink-muted: light-dark(#4a5763, #a9b2ab);
+  --placeholder: light-dark(#66727c, #8f9893);
   --rule: light-dark(#14203a24, #e4eddf26);
   --tint: light-dark(#14203a12, #e4eddf17);
-  --accent: light-dark(#2346d8, #9db2ff);
-  --on-accent: light-dark(#fff, #111528);
-  --accent-wash: light-dark(#d5e0ee, #1f2a55);
+  --accent: light-dark(#2346d8, #8ab8ff);
+  --on-accent: light-dark(#fff, #131715);
+  --accent-wash: light-dark(#d5e0ee, #1a2a3c);
   --red: light-dark(#b3261e, #ff9d94);
-  --shadow: 0 1px 2px #0b12301f, 0 12px 28px -16px #0b123059;
+  /* Light only: on the dark ground a blue-black shadow reads as a glow, so
+     dark keeps depth with the raised surface and its hairline. */
+  --shadow: 0 1px 2px light-dark(#0b12301f, #0000), 0 12px 28px -16px light-dark(#0b123059, #0000);
+
+  /* One type scale. Spacing sits on a 0.25rem grid (0.125rem for optical
+     nudges), and controls are 2.75rem (44px) tall for touch. */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-display: clamp(1.75rem, 1.3rem + 2.4vw, 2.75rem);
 
   --pad: 1rem;
-  --inset: 1.125rem;
+  --inset: 1.25rem;
   --radius: 1.25rem;
   --focus-ring: 3px solid var(--accent);
   --dur-fast: 140ms;
@@ -69,14 +83,6 @@
     --dur-fast: 0ms;
     --dur-base: 0ms;
   }
-
-  /* Zeroed durations are not enough for a view transition: its
-     pseudo-elements still register animations until it ends. */
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
-  }
 }
 
 /* ---------------------------------------------------------------- base */
@@ -91,12 +97,6 @@
   display: none !important;
 }
 
-/* app.ts unhides the toggle; its slot is held so About never moves. */
-.theme-toggle[hidden] {
-  display: inline-flex !important;
-  visibility: hidden;
-}
-
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -104,12 +104,13 @@ html {
 
 body {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  /* A zero minimum: an unbreakable short link must not widen the page. */
+  grid-template: auto 1fr auto / minmax(0, 1fr);
   min-height: 100dvh;
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font: 1rem/1.5 var(--font-ui);
+  font: var(--text-md)/1.5 var(--font-ui);
   -webkit-font-smoothing: antialiased;
   caret-color: var(--accent);
   /* A theme switch fades colors only; nothing moves. */
@@ -133,13 +134,30 @@ a {
 }
 
 :focus-visible,
-/* The composer line shows the ring for its input; Shorten keeps its own. */
-.composer:has(input:focus-visible),
-/* The hand-off focuses Copy by script, which browsers often leave without
-   :focus-visible after a mouse submit; show the ring anyway. */
-.link[data-state="just-created"] .copy:focus {
+/* A field shows the ring for its input. */
+.field:has(input:focus-visible) {
   outline: var(--focus-ring);
   outline-offset: 2px;
+}
+
+/* A text field shows focus as a flat 2px edge inside its own box: an offset
+   ring around a wide field read as a glow in dark. */
+.field:has(input:focus-visible) {
+  outline-width: 2px;
+  outline-offset: -2px;
+}
+
+/* A focused field in error shows one indicator: the edge takes the error
+   red, a pixel thicker than the resting error edge, which it covers. The
+   icon and the message carry the error without color. */
+.field:has([aria-invalid="true"]:focus-visible) {
+  outline: 3px solid var(--red);
+  outline-offset: -3px;
+}
+
+/* The ticket's heading takes focus only to be read out after a create. */
+.ticket-title:focus {
+  outline: none;
 }
 
 .visually-hidden,
@@ -162,6 +180,7 @@ a {
 /* ---------------------------------------------------------------- shell */
 .site-header,
 .workspace,
+.ticket,
 .not-found,
 .site-footer {
   width: 100%;
@@ -170,18 +189,34 @@ a {
   padding-inline: var(--pad);
 }
 
-.site-header,
-.site-tools,
+.site-footer,
 .brand,
-.links-head {
+.links-head,
+.ticket-nav {
   display: flex;
   align-items: center;
 }
 
-.site-header,
-.links-head {
+.links-head,
+.ticket-nav {
   justify-content: space-between;
   gap: 0.75rem;
+}
+
+/* At a large text size the controls wrap under the heading, still on the
+   right, instead of squeezing Refresh below its 44px target or past the
+   column. The heading's margin pushes the rest of its line right. */
+.links-head {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.links-head .links-title {
+  margin-inline-end: auto;
+}
+
+#refresh {
+  flex: none;
 }
 
 .site-header {
@@ -189,62 +224,103 @@ a {
 }
 
 .brand {
-  gap: 0.5rem;
   min-height: 2.75rem;
   border-radius: 0.5rem;
-  font-size: 1.25rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-size: 1.875rem;
+  font-weight: 850;
+  letter-spacing: -0.055em;
+  line-height: 1;
   text-decoration: none;
 }
 
+.brand-name {
+  margin-inline-start: -0.21em;
+  transform: skewX(-12deg);
+}
+
+/* The SVG supplies the visible T. Keep the whole name for speech and selection. */
+.brand-name::first-letter {
+  font-size: 0;
+  letter-spacing: 0;
+}
+
 .mark {
-  width: 2.5em;
-  height: 1.25em;
+  width: 1.04em;
+  height: 1.04em;
+  transform-origin: 70% 50%;
 }
 
-.site-tools {
-  gap: 0.25rem;
-  margin-inline-end: -0.625rem;
+.mark .stem {
+  /* The diagonal crease meets the stem at (42, 22). */
+  transform-origin: 65.625% 34.375%;
 }
 
+.mark .corner {
+  fill: var(--red);
+  /* Start of the crease at (26, 56) in the 64-unit viewBox. */
+  transform-origin: 40.625% 87.5%;
+}
+
+/* The footer: the theme toggle, then the GitHub mark at the column's right
+   edge. The mark comes last, so it stays put when app.ts unhides the
+   toggle, and stands alone without JS. */
 .site-footer {
+  justify-content: flex-end;
+  gap: 0.25rem;
   padding-block: 1.5rem;
   color: var(--ink-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 
+/* The mark alone, in a 44px target whose icon lines up with the column's
+   right edge. */
 .source-link {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
   min-height: 2.75rem;
+  margin-inline-end: -0.625rem;
   border-radius: 0.5rem;
 }
 
+/* The toggle and the mark are one set: the same muted grey, ink on hover and
+   on keyboard focus. */
+.source-link:hover,
+.source-link:focus-visible,
+.theme-toggle:hover,
+.theme-toggle:focus-visible {
+  color: var(--ink);
+}
+
+.github-mark {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
 /* ---------------------------------------------------------------- buttons
-   One pill. Cobalt marks the single live action: Shorten, then the new
-   row's Copy. Every button is at least 44px tall for touch. */
+   One pill. Cobalt marks the single live action: Shorten, or the ticket's
+   Copy link. Every button is at least 44px tall for touch. */
 .button,
 .theme-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.375rem;
+  gap: 0.5rem;
   min-height: 2.75rem;
   padding: 0 1rem;
   border: 0;
   border-radius: 99rem;
   background: var(--tint);
   color: var(--ink);
-  font: 600 0.9375rem/1 var(--font-ui);
+  font: 600 var(--text-md)/1 var(--font-ui);
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--dur-fast), scale var(--dur-fast) var(--ease-out);
 }
 
-.button:hover,
-.theme-toggle:hover {
+.button:hover {
   background: var(--rule);
 }
 
@@ -252,25 +328,35 @@ a {
   scale: 0.97;
 }
 
-.open,
-.about-toggle,
 .theme-toggle,
-#refresh {
+#refresh,
+#back,
+.ticket-open {
   background: none;
 }
 
-.open {
-  box-shadow: inset 0 0 0 1px var(--rule);
-}
-
-.about-toggle,
-#refresh {
+.theme-toggle,
+#refresh,
+.ticket-open {
   color: var(--ink-muted);
 }
 
-.theme-toggle {
+/* Icon buttons: a 44px circle. */
+.theme-toggle,
+#refresh,
+.link-actions .button,
+.ticket-open,
+.ticket .share {
   width: 2.75rem;
   padding: 0;
+}
+
+/* Share needs the Web Share API, Print the script and Copy image a clipboard
+   that takes a PNG; app.ts sets a flag on <html> for each. */
+html:not([data-can-share]) .share,
+html:not([data-can-print]) .save-more,
+html:not([data-can-copy-image]) #copy-image {
+  display: none;
 }
 
 /* A half-filled disc that turns over when dark is on. */
@@ -291,14 +377,12 @@ a {
   rotate: 180deg;
 }
 
-.button-primary,
-.link[data-state="just-created"] .copy {
+.button-primary {
   background: var(--accent);
   color: var(--on-accent);
 }
 
-.button-primary:hover,
-.link[data-state="just-created"] .copy:hover {
+.button-primary:hover {
   background: color-mix(in srgb, var(--accent) 86%, var(--ink));
 }
 
@@ -309,71 +393,75 @@ a {
 
 .lede,
 .not-found-title {
-  font-size: clamp(1.75rem, 1.3rem + 2.4vw, 2.75rem);
-  font-weight: 750;
+  font-size: var(--text-display);
+  font-weight: 700;
   letter-spacing: -0.03em;
-  line-height: 1.08;
+  line-height: 1.1;
   text-wrap: balance;
 }
 
+/* The two fields on one raised card, the message, then Shorten. From 40rem
+   the card is one line and Shorten sits inside its end. */
 .create {
   display: grid;
-  gap: 0.25rem;
+  gap: 0.75rem;
   margin-top: 1.25rem;
 }
 
-/* One rounded line holds the label, the input and the action, so the field
-   and Shorten read as a single control at 360px. */
 .composer {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  display: grid;
   min-width: 0;
-  padding: 0.375rem 0.375rem 0.375rem var(--inset);
+  padding: 0.25rem;
   border-radius: var(--radius);
   background: var(--paper-raised);
   box-shadow: 0 0 0 1px var(--rule), var(--shadow);
 }
 
-.composer:has([aria-invalid="true"]) {
-  box-shadow: 0 0 0 2px var(--red), var(--shadow);
-}
-
+/* Each label is the whole field, so a tap anywhere on it, the alias prefix
+   included, lands in the input. A long host gives way to the alias, which
+   keeps eleven characters (12ch: WebKit's ch runs narrower than its "0")
+   and leaves room for "localhost:8787/" in full at 360px. */
 .field {
-  flex: 1;
-  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(12ch, 1fr);
+  align-items: center;
   min-width: 0;
+  padding: 0.5rem calc(var(--inset) - 0.25rem);
+  border-radius: calc(var(--radius) - 0.25rem);
+  cursor: text;
 }
 
-/* The label sits over the top of a 44px input, so a tap anywhere on the
-   line lands in the field. */
+.field + .field {
+  background: linear-gradient(var(--rule) 0 0) top / calc(100% - 2 * var(--inset)) 1px no-repeat;
+}
+
+.field:has([aria-invalid="true"]:not(:focus-visible)) {
+  box-shadow: inset 0 0 0 2px var(--red);
+}
+
+.field-label,
+#url {
+  grid-column: 1 / -1;
+}
+
 .field-label {
-  position: absolute;
-  inset: 0 auto auto 0;
-  pointer-events: none;
   color: var(--ink-muted);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   line-height: 1.3;
 }
 
+/* 16px or more keeps iOS from zooming the page on focus. */
 #url,
 #alias {
-  flex: 1;
-  width: 100%;
   min-width: 0;
-  height: 2.75rem;
+  height: 1.75rem;
   padding: 0;
   border: 0;
   outline: 0;
   background: none;
   color: var(--ink);
-  /* 16px or more keeps iOS from zooming the page on focus. */
-  font: 1.0625rem/1.75rem var(--font-ui);
-}
-
-#url {
-  padding-top: 1rem;
+  font: var(--text-md)/1.75rem var(--font-ui);
 }
 
 /* Lighter than typed text, so the hint never reads as a filled-in value. */
@@ -381,14 +469,45 @@ a {
   color: var(--placeholder);
 }
 
-/* Aliases are saved in lowercase; show them that way while typing. */
+/* Set like the short links: the same face, the code in bold. Aliases are
+   saved in lowercase; show them that way while typing. */
+#alias,
+.field-prefix {
+  font-family: var(--font-code);
+}
+
 #alias {
+  font-weight: 700;
   text-transform: lowercase;
 }
 
+/* Muted and regular weight, so "random" never reads as a typed alias. */
+#alias::placeholder {
+  color: var(--ink-muted);
+  font-weight: 400;
+  text-transform: none;
+}
+
+/* A host too long for its line loses its start, so the end that meets the
+   alias or the code stays in view. The right-to-left box puts the ellipsis on
+   the left; the bdi inside keeps the text itself left to right. */
+.field-prefix,
+.short {
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.field-prefix {
+  color: var(--ink-muted);
+  line-height: 1.75rem;
+}
+
 .create .button-primary {
-  /* Fits "Shortening…" too, so the pending label never resizes the input. */
-  min-width: 7.5rem;
+  /* Fits "Shortening…" too, so the pending label never resizes anything. */
+  min-width: 8.5rem;
 }
 
 /* Pending: the pill keeps its place and reads "Shortening…" (set by app.ts). */
@@ -404,33 +523,28 @@ a {
   color: var(--ink-muted);
 }
 
-.form-error,
-.field-hint {
-  padding: 0.5rem var(--inset) 0;
-  color: var(--ink-muted);
-  font-size: 0.875rem;
-}
-
+/* The error has a slot of its own: the space between the form and the list,
+   two lines on a phone and one where the form is wide. Empty, it is simply
+   that space, so an error never moves the list. Every message fits it (see
+   tests/e2e/preview.spec.ts). On a phone it sits under Shorten. */
 .form-error {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
+  order: 1;
+  min-height: 2.25rem;
+  min-height: 2lh;
+  margin-top: -0.25rem;
+  /* Under the full-width Shorten, so the message can use the width. */
+  padding-inline: 0.5rem;
   color: var(--red);
+  font-size: var(--text-sm);
   font-weight: 600;
+  line-height: 1.125rem;
 }
 
 .form-error:empty {
-  display: none;
-}
-
-/* One error element: an alias error moves under the alias field, in place
-   of the hint it restates. */
-#create-form:has(#alias[aria-invalid="true"]) .form-error {
-  order: 1;
-}
-
-.alias:has([aria-invalid="true"]) .field-hint {
-  display: none;
+  visibility: hidden;
 }
 
 /* A resend makes the last error stale; hidden, not removed, so nothing jumps. */
@@ -438,86 +552,39 @@ a {
   visibility: hidden;
 }
 
-/* Alias: a quiet disclosure under the line. */
-.alias-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 2.75rem;
-  padding-inline: var(--inset) 0.75rem;
-  border-radius: 99rem;
-  color: var(--ink-muted);
-  font-size: 0.875rem;
-  font-weight: 600;
-  cursor: pointer;
-  list-style: none;
-  user-select: none;
-}
-
-.alias-toggle::-webkit-details-marker {
-  display: none;
-}
-
-/* A drawn chevron that turns when the disclosure opens. */
-.alias-toggle::before {
-  content: "";
-  width: 0.45em;
-  height: 0.45em;
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  rotate: -45deg;
-  transition: rotate var(--dur-fast) var(--ease-out);
-}
-
-.alias[open] > .alias-toggle::before {
-  rotate: 45deg;
-}
-
-.alias-toggle:hover,
-.alias[open] > .alias-toggle {
-  color: var(--ink);
-}
-
-/* The label is the whole line, so a click on the prefix lands in #alias. */
-.alias-field {
-  gap: 0;
-  padding-block: 0.25rem;
-  padding-inline-end: var(--inset);
-  background: none;
-  box-shadow: inset 0 0 0 1px var(--ink-muted);
-  cursor: text;
-}
-
-/* Only an opening by hand settles in: an error form that keeps the alias open
-   arrives still (PLAN.md §3, failures never animate). */
-.create:not([data-state="error"]) .alias[open] > .alias-field {
-  animation: settle var(--dur-base) var(--ease-out);
-}
-
-.field-prefix {
-  /* A long host is cut short so at least 6.5rem stays for typing. */
-  max-width: calc(100% - 6.5rem);
-  overflow: hidden;
-  color: var(--ink-muted);
-  font-size: 1.0625rem;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
 /* ---------------------------------------------------------------- list */
 .links {
-  margin-top: 1.75rem;
+  margin-top: 0;
 }
 
-.links-title,
-.about-title {
-  font-size: 1.125rem;
+.links-title {
+  font-size: var(--text-lg);
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
-#refresh {
-  margin-inline-end: -1rem;
+/* The home page's way to every link: quiet, beside Refresh. */
+.all-links {
+  padding-inline: 0.75rem;
+  background: none;
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+}
+
+.all-links .icon {
+  width: 1rem;
+  height: 1rem;
+  margin-inline-start: -0.25rem;
+}
+
+.links[data-state="empty"] .all-links {
+  display: none;
+}
+
+#refresh .icon,
+.link-actions .icon {
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 .empty,
@@ -534,29 +601,31 @@ a {
   display: block;
 }
 
-/* Rows reach 0.75rem past the column so the new row's wash has room, while
+/* Rows reach 0.75rem past the column so a pressed row's tint has room, while
    the hairline (a background) and the text stay on the column's edges. */
 .links-table {
-  margin: 0.5rem -0.75rem 0;
+  margin: 0.25rem -0.75rem 0;
 }
 
+/* The link over its destination, then the count, the chevron and Copy. */
 .link {
   display: grid;
-  grid-template: "short short" "dest dest" "act count" / minmax(0, 1fr) auto;
+  grid-template: "short count act" "dest count act" / minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 0.125rem 0.75rem;
+  gap: 0 0.75rem;
   position: relative;
-  padding: 0.875rem 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.75rem;
   background: linear-gradient(var(--rule) 0 0) top / calc(100% - 1.5rem) 1px no-repeat;
+  transition: background-color var(--dur-fast);
 }
 
-.link[data-state="just-created"] {
-  border-radius: var(--radius);
-  background: var(--accent-wash);
+.link:has(.short:hover) {
+  background-color: var(--tint);
 }
 
-.link[data-state="just-created"] + .link {
-  background: none;
+.link:has(.short:active) {
+  background-color: var(--rule);
 }
 
 .link td {
@@ -569,79 +638,69 @@ a {
 }
 
 .link-short code {
-  font: 650 1rem/1.4 var(--font-code);
+  font: 700 var(--text-md)/1.5 var(--font-code);
 }
 
-/* A short URL has no spaces; on a phone it breaks anywhere, in a row or in
-   the unavailable note. */
-[data-short-url] {
-  overflow-wrap: anywhere;
+/* The short link opens the ticket. Its box is stretched over the whole row,
+   so the row is one target with one ring; only Copy sits above it. */
+.short {
+  display: inline-block;
+  max-width: 100%;
+  /* WebKit places the end of an overflowing right-to-left line on a whole
+     pixel, so a box with a fractional width shows the code up to 1px past
+     its clipping edge. A whole-pixel width keeps the code inside. */
+  max-width: round(down, 100%, 1px);
+  vertical-align: bottom;
+  outline: 0;
+  text-decoration: none;
 }
 
-/* Pinned over the row's top edge, so it never adds a line under a long
-   short link. It goes when app.ts clears the state on the next list update. */
-.badge {
+.short::after {
+  content: "";
   position: absolute;
-  inset: -0.625rem auto auto 0.75rem;
-  padding: 0.2em 0.6em;
-  border-radius: 99rem;
-  background: var(--paper-raised);
-  box-shadow: 0 0 0 1px var(--rule);
-  color: var(--accent);
-  font-size: 0.75rem;
-  font-weight: 700;
-  line-height: 1.3;
+  inset: 0;
+  border-radius: inherit;
 }
 
-.link:not([data-state]) .badge {
-  display: none;
+.short:focus-visible::after {
+  outline: var(--focus-ring);
+  outline-offset: -3px;
 }
 
-/* The destination hangs under its short link on the mark's own stroke, used
-   as a mask so it takes the text color. It is escaped text, never a link: one ellipsized line,
-   full value in the title tooltip. */
+/* In the text, so a manual copy of the selected link takes it, but no wider
+   than nothing: the link shows from its host. */
+.short-scheme {
+  font-size: 0;
+}
+
+/* Escaped text, never a link: one ellipsized line, the full value in the
+   title tooltip. */
 .link-dest {
   grid-area: dest;
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
   color: var(--ink-muted);
-  font-size: 0.875rem;
-}
-
-.link-dest::before {
-  content: "";
-  flex: none;
-  width: 1.25rem;
-  height: 0.625rem;
-  background: currentColor;
-  /* The mark's path inline, so the stylesheet does not fetch mark.svg again. */
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 14.5H28a4.75 4.75 0 0 0 0-9.5h-7.5'/%3E%3C/svg%3E")
-    center / contain no-repeat;
+  font-size: var(--text-sm);
 }
 
 .link-url {
+  display: block;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.link-count {
+/* A pointer and the number; the word "Clicks" is the cell's tooltip and its
+   hidden text. */
+.link .link-count {
   grid-area: count;
   display: flex;
-  align-items: baseline;
-  gap: 0.375rem;
-}
-
-/* The column heading is hidden, so the count names itself. */
-.link-count::before {
-  content: "Clicks";
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
   color: var(--ink-muted);
-  font-size: 0.8125rem;
 }
 
 [data-count] {
-  font-size: 1.125rem;
+  color: var(--ink);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -649,18 +708,292 @@ a {
 .link-actions {
   grid-area: act;
   display: flex;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
+  align-items: center;
+  gap: 0.25rem;
 }
 
-.copy {
-  /* Fits "Copied" and its check, so the swap never moves Open. */
-  min-width: 7rem;
+.chevron {
+  display: flex;
+  color: var(--ink-muted);
+}
+
+.link .copy {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------------------------------------------------------------- ticket
+   One card: the link and its actions, then the QR code, which sits below
+   on a phone and beside them from 40rem. */
+.ticket {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  padding-block: 0.5rem 2rem;
+}
+
+#back {
+  margin-inline-start: -0.5rem;
+  padding-inline: 0.5rem 0.75rem;
+}
+
+/* A ticket: the link, a dashed fold, then the stub with the QR code, and a
+   notch cut at each end of the fold. Two layers share one silhouette:
+   ::before is the hairline edge, ::after the face, inset 1px with notches
+   1px wider, so the edge follows each notch's curve. Each layer is two
+   halves split across the fold, one notch in each. The face is a
+   background, not a mask, so its drop shadow follows the notches too. On a
+   phone the fold runs across the card, --stub above its bottom edge. */
+.ticket-card {
+  --notch: 0.5rem;
+  --stub: 10.5rem;
+  --cut: #0000 calc(100% - 0.5px);
+  display: grid;
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--radius);
+}
+
+.ticket-card::before,
+.ticket-card::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.ticket-card::before {
+  --halves:
+    radial-gradient(circle var(--notch) at 0 calc(100% - var(--stub)), var(--cut), #000 100%)
+      left / calc(50% + 1px) 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% calc(100% - var(--stub)), var(--cut), #000 100%)
+      right / calc(50% + 1px) 100% no-repeat;
+  background: var(--rule);
+  -webkit-mask: var(--halves);
+  mask: var(--halves);
+}
+
+.ticket-card::after {
+  --hole: calc(var(--notch) + 1px);
+  inset: 1px;
+  border-radius: calc(var(--radius) - 1px);
+  background:
+    radial-gradient(circle var(--hole) at -1px calc(100% - var(--stub) + 1px), var(--cut), var(--paper-raised) 100%)
+      left / calc(50% + 1px) 100% no-repeat,
+    radial-gradient(circle var(--hole) at calc(100% + 1px) calc(100% - var(--stub) + 1px), var(--cut), var(--paper-raised) 100%)
+      right / calc(50% + 1px) 100% no-repeat;
+  filter: drop-shadow(0 1px 1px light-dark(#0b12301f, #0000)) drop-shadow(0 6px 8px light-dark(#0b12301a, #0000));
+}
+
+.ticket-main {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1.25rem var(--inset);
+}
+
+/* Open follows the link's last line. */
+.ticket-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.25rem;
+}
+
+.ticket-title {
+  flex: 0 1 auto;
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  min-width: 0;
+  font: 700 var(--text-xl)/1.3 var(--font-code);
+  letter-spacing: -0.01em;
+}
+
+.ticket-title code {
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  padding: 0.125rem 0.5rem;
+  border-radius: 99rem;
+  box-shadow: 0 0 0 1px var(--rule);
+  color: var(--accent);
+  font: 700 var(--text-xs)/1.3 var(--font-ui);
+  letter-spacing: 0;
+}
+
+/* The destination on its own line, then code, created time and clicks in
+   one row. Where the row is short of room a value wraps inside its column,
+   so the server's longer UTC time never pushes Clicks to a row of its own. */
+.ticket-facts {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: start;
+  gap: 0.75rem 2rem;
+  margin: 0;
+}
+
+.ticket-facts div {
+  min-width: 0;
+}
+
+.ticket-dest {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 39.99rem) {
+  .ticket-facts {
+    column-gap: 1.5rem;
+  }
+}
+
+.ticket-facts dt {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.ticket-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+}
+
+.ticket-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.ticket-actions .copy {
+  flex: 1;
+}
+
+/* On a phone Share is an icon; its word stays for screen readers. */
+@media (max-width: 39.99rem) {
+  .share-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* The stub: the code and Save image, under the details on a phone, beside
+   them on a wide screen. Its height on a phone is the card's --stub. Save
+   takes the width it needs and the code up to 8rem of the rest, so a narrow
+   window with a mouse, where Save is a split button, shrinks the code. */
+.ticket-qr {
+  display: grid;
+  grid-template-columns: minmax(0, 8rem) auto;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  position: relative;
+  height: var(--stub);
+  padding: 1.25rem var(--inset);
+}
+
+/* The fold: a dashed line from notch to notch. */
+.ticket-qr::before {
+  content: "";
+  position: absolute;
+  inset: -1px calc(var(--notch) + 0.25rem) auto;
+  border-top: 2px dashed var(--rule);
+}
+
+/* Opens the code full size; the ring follows the code's rounded corners. */
+.qr-link {
+  display: block;
+  border-radius: 0.5rem;
+  cursor: zoom-in;
+}
+
+/* Focus returned after a pointer click (see app.ts). */
+.qr-link[data-quiet-focus]:focus-visible {
+  outline: none;
+}
+
+/* The code brings its own white ground, so it scans in the dark theme too. */
+.qr-code {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 0.5rem;
+}
+
+.save {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+/* Copy image and Print are for a mouse: a desktop's clipboard and printer. */
+.save-more {
+  display: none;
+}
+
+@media (pointer: fine) {
+  .save-more {
+    display: inline-flex;
+    width: 2.5rem;
+    padding: 0;
+    border-radius: 0 99rem 99rem 0;
+  }
+
+  /* Half of a split button only when its menu half shows. */
+  html[data-can-print] #save-image {
+    border-radius: 99rem 0 0 99rem;
+  }
+}
+
+/* A native popover under the arrow where the browser can anchor it, centred
+   on the screen where it cannot. Esc and a click outside close it. */
+.save-menu {
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--paper-raised);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow);
+}
+
+.save-menu:popover-open {
+  display: grid;
+}
+
+.save-menu .button {
+  justify-content: flex-start;
+  border-radius: 0.5rem;
+  background: none;
+  font-weight: 500;
+}
+
+.save-menu .button:hover {
+  background: var(--tint);
+}
+
+@supports (anchor-name: --save) {
+  .save-more {
+    anchor-name: --save;
+  }
+
+  .save-menu {
+    position-anchor: --save;
+    inset: auto;
+    top: anchor(bottom);
+    right: anchor(right);
+    margin: 0.375rem 0 0;
+  }
 }
 
 /* A failed refresh is shown as well as announced: the live region itself
    becomes a toast until a timer or the next announcement removes it. */
-#announce[data-state="error"]:not(:empty) {
+#announce[data-state="error"] {
   position: fixed !important;
   inset: auto var(--pad) var(--pad);
   z-index: 1;
@@ -675,53 +1008,62 @@ a {
   background: var(--ink);
   box-shadow: var(--shadow);
   color: var(--paper);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   font-weight: 600;
   text-align: center;
   text-wrap: balance;
 }
 
-/* ---------------------------------------------------------------- about
-   A native popover: Esc, a click outside and Close all dismiss it with no
-   script. A sheet from the bottom edge on a phone, a card under its button on
-   wider screens. */
-.about {
-  inset: auto 0 0;
-  width: 100%;
-  margin: 0;
-  padding: 1.5rem 1.25rem 1.25rem;
-  border: 0;
-  border-radius: 1.5rem 1.5rem 0 0;
-  background: var(--paper-raised);
-  color: var(--ink);
-  box-shadow: 0 0 0 1px var(--rule), var(--shadow);
-  opacity: 0;
-  translate: 0 1rem;
-  transition: var(--dur-base) var(--ease-out) allow-discrete;
-  transition-property: opacity, translate, overlay, display;
-}
-
-.about:popover-open {
-  display: grid;
-  gap: 0.75rem;
-  opacity: 1;
-  translate: 0 0;
-}
-
-@starting-style {
-  .about:popover-open {
-    opacity: 0;
-    translate: 0 1rem;
-  }
-}
-
-.about::backdrop {
+/* The scrim behind the QR code: ink-tinted on the light paper, plain black
+   on the dark one. Set per theme, because a ::backdrop does not take the
+   page's color-scheme in every engine. */
+.qr-dialog::backdrop {
   background: #0b123066;
 }
 
-.about-close {
-  justify-self: start;
-  margin-top: 0.25rem;
+.theme-dark .qr-dialog::backdrop {
+  background: #000000a6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.theme-light) .qr-dialog::backdrop {
+    background: #000000a6;
+  }
+}
+
+/* ---------------------------------------------------------------- QR code
+   A native modal: the code as large as the screen allows, up to 30rem, with
+   the short URL under it and Close. */
+.qr-dialog[open] {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  max-width: none;
+  /* A short landscape phone with a long host: Close stays in reach. */
+  max-height: 100dvh;
+  overflow: auto;
+  margin: auto;
+  padding: 1rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow);
+}
+
+.qr-large {
+  display: block;
+  width: min(100vw - 2 * var(--pad) - 2rem, 100dvh - 10rem, 30rem);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 0.5rem;
+}
+
+.qr-caption {
+  max-width: min(100vw - 2 * var(--pad) - 2rem, 30rem);
+  font: 600 var(--text-md)/1.3 var(--font-code);
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 /* ---------------------------------------------------------------- 404 */
@@ -738,11 +1080,19 @@ a {
   color: var(--ink-muted);
 }
 
+/* A code this long fills a phone's line, so it takes the row's first line
+   alone. */
+@media (max-width: 39.99rem) {
+  .link[data-long-code] {
+    grid-template-areas: "short short short" "dest count act";
+  }
+}
+
 /* ---------------------------------------------------------------- wide */
 @media (min-width: 40rem) {
   :root {
     --pad: 1.5rem;
-    --inset: 1.375rem;
+    --inset: 1.5rem;
   }
 
   .workspace {
@@ -753,105 +1103,154 @@ a {
     padding-block: 16vh 3rem;
   }
 
+  /* One line: the fields side by side, Shorten over the card's end. */
+  .create {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem 0;
+  }
+
+  .composer {
+    grid-area: 1 / 1 / 2 / 3;
+    grid-template-columns: 1fr 1.2fr;
+    padding-inline-end: 9.25rem;
+  }
+
+  .field + .field {
+    background: linear-gradient(var(--rule) 0 0) left / 1px calc(100% - 1rem) no-repeat;
+  }
+
   .create .button-primary {
-    min-width: 8.5rem;
+    grid-area: 1 / 2;
+    align-self: center;
     min-height: 3rem;
-    font-size: 1rem;
+    margin-inline-end: 0.375rem;
   }
 
-  .alias-field {
-    max-width: 30rem;
+  .form-error {
+    grid-area: 2 / 1 / 3 / 3;
+    min-height: 1.125rem;
+    min-height: 1lh;
+    margin-top: 0;
+    padding-inline: var(--inset);
   }
 
-  /* Short link over its destination, then the count, then the actions. */
+  .links {
+    margin-top: 0.75rem;
+  }
+
   .link {
-    grid-template: "short count act" "dest count act" / minmax(0, 1fr) 4.5rem auto;
     column-gap: 1.25rem;
   }
 
-  .link-count {
-    flex-direction: column-reverse;
-    align-items: flex-end;
-    gap: 0;
-    line-height: 1.2;
+  .link .link-count {
+    min-width: 3rem;
   }
 
-  .link-actions {
-    margin-top: 0;
+  .ticket {
+    padding-block: 7vh 3rem;
   }
 
-  .about {
-    inset: 4.75rem max(var(--pad), calc(50vw - 21rem)) auto auto;
-    width: 22rem;
-    border-radius: var(--radius);
-    translate: 0 -0.5rem;
+  /* The fold runs down the card, 15rem from its right edge. */
+  .ticket-card {
+    grid-template-columns: minmax(0, 1fr) 15rem;
   }
 
-  @starting-style {
-    .about:popover-open {
-      translate: 0 -0.5rem;
-    }
+  .ticket-card::before {
+    --halves:
+      radial-gradient(circle var(--notch) at calc(100% - 15rem) 0, var(--cut), #000 100%)
+        top / 100% calc(50% + 1px) no-repeat,
+      radial-gradient(circle var(--notch) at calc(100% - 15rem) 100%, var(--cut), #000 100%)
+        bottom / 100% calc(50% + 1px) no-repeat;
   }
-}
 
-/* ---------------------------------------------------------------- motion
-   Signature: after a create, htmx swaps #links inside a view transition. Each
-   row carries view-transition-name: link-<id>, so existing rows slide down to
-   their new places while the new row (no old snapshot, hence :only-child)
-   tucks into the top. The rest of the page swaps instantly and stays still. */
-::view-transition-group(root),
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-}
-
-::view-transition-group(*) {
-  animation-duration: var(--dur-base);
-  animation-timing-function: var(--ease-out);
-}
-
-::view-transition-old(*),
-::view-transition-new(*) {
-  animation-duration: var(--dur-fast);
-}
-
-::view-transition-new(*):only-child {
-  animation: tuck-in var(--dur-base) var(--ease-out) backwards;
-}
-
-@keyframes tuck-in {
-  from {
-    opacity: 0;
-    clip-path: inset(0 0 100% 0 round 1.25rem);
-    transform: translateY(-0.5rem);
+  .ticket-card::after {
+    background:
+      radial-gradient(circle var(--hole) at calc(100% - 15rem + 1px) -1px, var(--cut), var(--paper-raised) 100%)
+        top / 100% calc(50% + 1px) no-repeat,
+      radial-gradient(circle var(--hole) at calc(100% - 15rem + 1px) calc(100% + 1px), var(--cut), var(--paper-raised) 100%)
+        bottom / 100% calc(50% + 1px) no-repeat;
   }
+
+  .ticket-qr::before {
+    inset: calc(var(--notch) + 0.25rem) auto calc(var(--notch) + 0.25rem) -1px;
+    border-top: 0;
+    border-left: 2px dashed var(--rule);
+  }
+
+  .ticket-title {
+    font-size: 1.625rem;
+  }
+
+  .ticket-actions .copy {
+    flex: none;
+  }
+
+  .ticket .share {
+    width: auto;
+    padding-inline: 1rem;
+  }
+
+  .ticket-qr {
+    grid-template-columns: none;
+    align-content: space-between;
+    justify-items: center;
+    height: auto;
+    padding: 1.25rem var(--inset);
+  }
+
 }
 
-/* Entrance, on a full page load only: the hook of the mark draws in. The
-   rest of the page is opaque and still from the first paint, so reloads and
-   no-JS posts never flash. --fold inherits into the <use> shadow tree, where
-   page selectors cannot reach. Done by 280ms. */
-@property --fold {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 0;
-}
-
+/* ---------------------------------------------------------------- motion */
+/* Shake only the T. Its wordmark and the rest of the page stay put. */
 @media (prefers-reduced-motion: no-preference) {
   .mark {
-    animation: fold-in var(--dur-base) var(--ease-out) 60ms backwards;
+    animation: tuck-shake 760ms ease-in-out 100ms;
   }
 }
 
-@keyframes settle {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
+@keyframes tuck-shake {
+  0%, 100% { transform: none; }
+  18% { transform: translate(-3px, -2px) rotate(-20deg) scale(1.22); }
+  35% { transform: translate(-1px, -1px) rotate(16deg) scale(1.16); }
+  51% { transform: translateX(-2px) rotate(-11deg) scale(1.1); }
+  67% { transform: rotate(7deg); }
+  83% { transform: rotate(-3deg); }
 }
 
-@keyframes fold-in {
-  from {
-    --fold: 1;
+/* ---------------------------------------------------------------- print
+   Print keeps the short link and its code, black on white. */
+@media print {
+  .site-header,
+  .site-footer,
+  .ticket-nav,
+  .ticket-open,
+  .ticket-facts,
+  .ticket-actions,
+  .badge,
+  .save {
+    display: none !important;
+  }
+
+  body,
+  .ticket-card {
+    background: #fff;
+    box-shadow: none;
+    color: #000;
+  }
+
+  .ticket-card,
+  .ticket-qr {
+    display: block;
+  }
+
+  .ticket-qr {
+    width: 8cm;
+    height: auto;
+  }
+
+  .ticket-card::before,
+  .ticket-card::after,
+  .ticket-qr::before {
+    content: none;
   }
 }

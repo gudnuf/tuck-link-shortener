@@ -21,7 +21,10 @@ export const test = base.extend<{ allowedConsoleErrors: RegExp | null; consoleGu
           if (allowedConsoleErrors?.test(text)) return;
           problems.push(`console.error on ${p.url()}: ${text}`);
         });
-        p.on("pageerror", (e) => problems.push(`pageerror on ${p.url()}: ${e.message}`));
+        // The stack names the script that threw. WebKit reports an exception from
+        // Playwright's own injected listeners as a page error too, and only the
+        // frames tell that apart from Tuck's code.
+        p.on("pageerror", (e) => problems.push(`pageerror on ${p.url()}: ${e.stack || e.message}`));
       };
       watch(page);
       context.on("page", watch);
@@ -46,36 +49,63 @@ export function uniqueUrl(info: TestInfo, base = "https://example.com"): string 
 // item" is on; Option+Tab reaches every control, as Tab does elsewhere.
 export const tabKey = (page: Page) => (page.context().browser()?.browserType().name() === "webkit" ? "Alt+Tab" : "Tab");
 
+// Resolves when every finite animation has ended. A cancelled animation
+// rejects its `finished` promise (WebKit cancels the row's on a list update),
+// which is as settled as a finished one.
+export const settled = (page: Page) =>
+  page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => {})),
+    ),
+  );
+
 export const field = (page: Page) => page.getByLabel("Long URL");
 export const shorten = (page: Page) => page.getByRole("button", { name: /^(Shorten|Shortening…)$/ });
 export const formError = (page: Page) => page.locator("#form-error");
 export const rowFor = (page: Page, destination: string) =>
   page.locator("#links").getByRole("row").filter({ hasText: destination });
 
-// The folded alias section, found by the input it holds rather than by class.
-export const aliasDetails = (page: Page) => page.locator("details").filter({ has: page.locator("#alias") });
+// "Alias, optional", named with the host prefix its label also holds.
+export const aliasField = (page: Page) => page.getByRole("textbox", { name: /^Alias, optional / });
 
-export async function openAlias(page: Page) {
-  const details = aliasDetails(page);
-  if (!(await details.evaluate((d) => (d as HTMLDetailsElement).open))) {
-    await page.locator("summary", { hasText: "Custom alias (optional)" }).click();
-  }
-  return page.getByRole("textbox", { name: "Custom alias (optional)" });
-}
+// The ticket page: its destination, and its short URL as text.
+export const ticketDest = (page: Page) => page.locator(".ticket-dest dd");
+export const ticketShort = async (page: Page) => (await page.locator(".ticket [data-short-url]").textContent())!.trim();
 
-// Create through the real form; resolves with the new row.
+// Create through the real form; resolves once the new link's ticket shows.
 export async function create(page: Page, destination: string, alias?: string) {
   await field(page).fill(destination);
-  if (alias !== undefined) await (await openAlias(page)).fill(alias);
+  if (alias !== undefined) await aliasField(page).fill(alias);
   await shorten(page).click();
+  await expect(ticketDest(page)).toHaveText(destination);
+}
+
+// Create through the form, then open the page of every link (the home page
+// shows only the five newest, which other workers' links push out); resolves
+// with the new row.
+export async function createRow(page: Page, destination: string, alias?: string) {
+  await create(page, destination, alias);
+  await page.goto("/links");
   const row = rowFor(page, destination);
   await expect(row).toHaveCount(1);
   return row;
 }
 
+// Create over HTTP, without the UI; resolves with the code.
+export async function seed(page: Page, destination: string, alias = "", origin = ""): Promise<string> {
+  const res = await page.request.post(`${origin}/links`, { form: { url: destination, alias }, maxRedirects: 0 });
+  expect(res.status()).toBe(303);
+  return res.headers().location!.match(/^\/links\/([a-z0-9-]+)\?created=1$/)![1];
+}
+
 // Server truth, independent of what the page currently shows.
 export async function serverRowsFor(page: Page, destination: string): Promise<number> {
-  const res = await page.request.get("/", { maxRedirects: 0 });
+  // /links, the page of every link: the home page shows only the five newest.
+  const res = await page.request.get("/links", { maxRedirects: 0 });
+  expect(res.status()).toBe(200);
   const html = await res.text();
   const escaped = destination.replaceAll("&", "&amp;");
   return html.split(`title="${escaped}"`).length - 1;

@@ -1,0 +1,36 @@
+# Tuck
+
+> Tuck turns a long URL into a short link. A GET on the short link redirects with a 302 and counts one click. Tuck answers with HTML pages and plain text; it has no JSON API.
+
+The examples use `https://tuck.example`. Replace it with the origin this file was served from.
+
+## Create a link
+
+POST a form-encoded `url`, and optionally an `alias`, to `/links`:
+
+```sh
+curl -i -X POST --data-urlencode "url=https://example.com/a/long/path" https://tuck.example/links
+curl -i -X POST --data-urlencode "url=https://example.com/a/long/path" --data-urlencode "alias=launch" https://tuck.example/links
+```
+
+- `303` with `Location: /links/<code>?created=1`: created. The short link is `https://tuck.example/<code>`.
+- `url`: an `http` or `https` link that does not point back to Tuck, 2048 characters or fewer after normalization (the host in ASCII form, other non-ASCII characters percent-encoded).
+- `alias`: 3 to 32 ASCII letters, digits or hyphens, starting and ending with a letter or digit, stored lowercased. Without it, Tuck picks a random six-character code.
+- `422`: the URL or alias is invalid. The HTML page states the rule in the element with `id="form-error"`.
+- `409`: the alias is taken or reserved.
+- `503`: the store is unavailable, or 5 random codes in a row were taken. Try again.
+- `403`: refused as cross-site. Send no `Origin` header (or exactly Tuck's origin) and no `Sec-Fetch-Site: cross-site`.
+
+## Read a link
+
+- `GET /<code>`: 302 to the destination, and it counts one click. Do not GET it to check a link: `HEAD /<code>` returns the same 302 and `Location` without counting.
+- `GET /links/<code>`: HTML page with the short link, destination and click count. Reading it never counts.
+- `GET /links/<code>/qr.svg` and `GET /links/<code>/qr.png`: the QR code for the short link.
+- `GET /`: HTML page with the create form and the 5 newest links.
+- `GET /links`: HTML page listing every link, newest first.
+
+## Limits
+
+- No accounts, authentication or rate limit.
+- Every link, destination and click count is public.
+- Links cannot be edited or deleted. The same URL sent twice makes two links.

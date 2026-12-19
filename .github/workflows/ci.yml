@@ -41,6 +41,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm run check:contract
+      # Planted bugs must turn their named tests red; needs no server.
+      - run: npm run test:mutations
 
   tests:
     name: Integration and E2E

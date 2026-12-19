@@ -1,89 +1,37 @@
 // Polish round: where focus and messages land after an alias error, and
 // feedback that used to be missing or to flicker.
-import { create, expect, field, formError, openAlias, shorten, test, uniqueUrl } from "./fixtures";
+import type { Page } from "@playwright/test";
+import { create, expect, field, formError, aliasField, shorten, tabKey, test, uniqueUrl } from "./fixtures";
 
-test("an alias error puts focus in the alias field and shows the message under it", async ({ page }, info) => {
+test("an alias error puts focus in the alias field and describes it with the message", async ({ page }, info) => {
   await page.goto("/");
   await field(page).fill(uniqueUrl(info));
-  await (await openAlias(page)).fill("links");
+  await aliasField(page).fill("links");
   await shorten(page).click();
   await expect(formError(page)).toContainText("That alias is reserved");
   const alias = page.locator("#alias");
   await expect(alias).toBeFocused();
   await expect(alias).toHaveAccessibleDescription(/That alias is reserved/);
-  const aliasBox = (await alias.boundingBox())!;
-  const errorBox = (await formError(page).boundingBox())!;
-  expect(errorBox.y).toBeGreaterThan(aliasBox.y + aliasBox.height - 1);
-  expect(errorBox.y - (aliasBox.y + aliasBox.height)).toBeLessThan(32);
-});
-
-test("the alias hint says the alias is saved in lowercase", async ({ page }) => {
-  await page.goto("/");
-  await openAlias(page);
-  await expect(page.getByText("Saved in lowercase")).toBeVisible();
-});
-
-test("the pending Shorten pill is readable from its first frame", async ({ page }, info) => {
-  await page.goto("/");
-  await page.route("**/links", async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    await new Promise((r) => setTimeout(r, 400));
-    await route.continue();
-  });
-  // Contrast of the label against the pill, read one frame after it goes pending.
-  await page.evaluate(() => {
-    const lum = (rgb: string) => {
-      const [r, g, b] = rgb.match(/[\d.]+/g)!.slice(0, 3).map((v) => {
-        const c = Number(v) / 255;
-        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-      });
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    document.addEventListener("htmx:beforeRequest", () =>
-      requestAnimationFrame(() => {
-        const cs = getComputedStyle(document.querySelector("#create-form button[type=submit]")!);
-        const [hi, lo] = [lum(cs.color), lum(cs.backgroundColor)].sort((a, b) => b - a);
-        (window as unknown as { pill: number }).pill = (hi + 0.05) / (lo + 0.05);
-      }),
-    );
-  });
-  await field(page).fill(uniqueUrl(info));
-  await shorten(page).click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { pill?: number }).pill)).toBeGreaterThan(3);
-  await expect(page.locator("#create-form")).not.toHaveAttribute("hx-disabled-elt", /.*/);
-});
-
-test.describe("refresh", () => {
-  test("a refresh clears the just-created highlight and badge", async ({ page }, info) => {
-    await page.goto("/");
-    const row = await create(page, uniqueUrl(info));
-    await expect(row.getByText("Just created")).toBeVisible();
-    await page.locator("#refresh").click();
-    await expect(page.locator("#announce")).toHaveText(/List updated|new link/);
-    await expect(row).not.toHaveAttribute("data-state", /.*/);
-    await expect(row.getByText("Just created")).toBeHidden();
-  });
-
-  test("a refresh while offline says so visibly and logs no console error", async ({ page, context, browserName }) => {
-    // Same WebKit toast bug as recovery.spec.ts "offline toast".
-    test.fixme(browserName === "webkit", "offline toast never becomes visible in WebKit (stale :not(:empty))");
-    await page.goto("/");
-    await context.setOffline(true);
-    await page.locator("#refresh").click();
-    const status = page.locator("#announce");
-    await expect(status).toHaveText("Could not refresh. Check your connection and try again.");
-    await expect(status).toBeInViewport();
-    const box = (await status.boundingBox())!;
-    expect(box.width).toBeGreaterThan(100);
-    await context.setOffline(false);
-    await page.locator("#refresh").click();
-    // Other tests share this server, so new rows may have arrived meanwhile.
-    await expect(status).toHaveText(/List updated|new link/);
-    expect((await status.boundingBox())!.width).toBeLessThan(5);
-  });
 });
 
 test.describe("first paint", () => {
+  test("the logo shakes once on load unless motion is reduced", async ({ page }) => {
+    await page.addInitScript(() => {
+      document.addEventListener("animationstart", (event) => {
+        if (event.animationName === "tuck-shake") console.log("tuck-shake");
+      });
+    });
+    let shakes = 0;
+    page.on("console", (message) => { if (message.text() === "tuck-shake") shakes++; });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/");
+    await expect.poll(() => shakes).toBe(1);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.reload();
+    await expect(page.locator(".mark")).toHaveCSS("animation-name", "none");
+    expect(shakes).toBe(1);
+  });
+
   test("the page content is opaque and still from the first frame", async ({ page }) => {
     await page.addInitScript(() => {
       new MutationObserver((_, o) => {
@@ -101,30 +49,130 @@ test.describe("first paint", () => {
     await expect.poll(() => page.evaluate(() => (window as unknown as { first?: string }).first)).toBe("1 none 0");
   });
 
-  test("slow scripts do not move the header controls", async ({ page }) => {
+  test("slow scripts do not move the footer controls", async ({ page }) => {
     await page.route("**/assets/app.js", async (route) => {
       await new Promise((r) => setTimeout(r, 1500));
       await route.continue();
     });
     // Deferred scripts hold back DOMContentLoaded, so measure before it.
     await page.goto("/", { waitUntil: "commit" });
-    const about = page.getByRole("button", { name: "About" });
-    await expect(about).toBeVisible();
+    const source = page.getByRole("link", { name: "Source on GitHub", exact: true });
+    await expect(source).toBeVisible();
+    // A box read before the stylesheet arrives is the unstyled layout.
+    await expect(source).toHaveCSS("min-height", "44px");
     await expect(page.locator("#theme-toggle")).toBeHidden();
-    const before = (await about.boundingBox())!.x;
+    const before = (await source.boundingBox())!.x;
     await expect(page.locator("#theme-toggle")).toBeVisible();
-    expect((await about.boundingBox())!.x).toBe(before);
+    expect((await source.boundingBox())!.x).toBe(before);
   });
 
-  test("the mark is referenced once and tap targets are at least 44px", async ({ page }, info) => {
+  test("the header uses the favicon and tap targets are at least 44px", async ({ page }, info) => {
     await page.goto("/");
     await create(page, uniqueUrl(info));
-    // The header <use> is the only reference; the stylesheet must not fetch it again.
-    await expect(page.locator('use[href="/assets/mark.svg#mark"]')).toHaveCount(1);
-    const css = await (await page.request.get("/assets/tuck.css")).text();
-    expect(css).not.toMatch(/url\([^)]*mark\.svg/);
-    for (const target of [page.getByRole("link", { name: "Source on GitHub" }), page.locator("#refresh")]) {
-      expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const brand = page.getByRole("link", { name: "Tuck", exact: true });
+    await expect(brand).toHaveAttribute("href", "/");
+    const initial = await brand.locator(".brand-name").evaluate((el) => getComputedStyle(el, "::first-letter").fontSize);
+    expect(initial).toBe("0px");
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/favicon.svg");
+    await expect(page.locator('.mark use[href="/favicon.svg#ink"]')).toBeVisible();
+    await expect(page.locator('.mark use[href="/favicon.svg#stem"]')).toBeVisible();
+    await expect(page.locator('.mark use[href="/favicon.svg#corner"]')).toBeVisible();
+    // The header is the brand alone. The footer holds the theme toggle, then
+    // the GitHub mark, named for screen readers.
+    await expect(page.locator(".site-header").locator("a, button")).toHaveCount(1);
+    const footer = page.locator(".site-footer");
+    expect(await footer.locator("a, button").evaluateAll((els) =>
+      els.map((el) => el.getAttribute("aria-label")))).toEqual(["Dark theme", "Source on GitHub"]);
+    const source = page.getByRole("link", { name: "Source on GitHub", exact: true });
+    await expect(source).toHaveAttribute("href", "https://github.com/gudnuf/tuck-link-shortener");
+    await expect(source).toHaveText("");
+    await expect(source.locator("svg.github-mark")).toBeVisible();
+    const box = (await source.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.width).toBeGreaterThanOrEqual(44);
+  });
+});
+
+// htmx applies autofocus when the swap settles, 20 ms after the swap by
+// default. A MutationObserver runs before the next paint, so it sees what
+// has focus on the first frame that shows the change: keys typed from then
+// on must land where the swap puts focus, not where focus was before.
+async function focusOnFirstFrame(page: Page, shown: string) {
+  await page.evaluate((sel) => {
+    const w = window as unknown as { focusSeen?: string };
+    new MutationObserver((_, observer) => {
+      const el = document.querySelector(sel);
+      if (!el?.textContent?.trim()) return;
+      observer.disconnect();
+      const active = document.activeElement;
+      w.focusSeen = active?.id || active?.getAttribute("aria-label") || active?.tagName;
+    }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+  }, shown);
+  return () => page.evaluate(() => (window as unknown as { focusSeen?: string }).focusSeen);
+}
+
+test("focus is on the field at fault on the first frame that shows the error", async ({ page }, info) => {
+  await page.goto("/");
+  await field(page).fill(uniqueUrl(info));
+  await aliasField(page).fill("links");
+  const seen = await focusOnFirstFrame(page, "#form-error");
+  await field(page).press("Enter");
+  await expect(formError(page)).toContainText("reserved");
+  expect(await seen()).toBe("alias");
+});
+
+// The footer: the theme toggle, then the GitHub mark, whose icon ends at the
+// column's right edge on a phone and a desktop. Without JS the toggle stays
+// hidden and the mark stands alone in the same place. There is no About.
+for (const javaScriptEnabled of [true, false]) {
+  test.describe(`${javaScriptEnabled ? "with" : "without"} JS`, () => {
+    test.use({ javaScriptEnabled });
+    for (const width of [360, 1280]) {
+      test(`at ${width}px the footer holds the theme toggle, then the GitHub mark, on the right`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 720 });
+        await page.goto("/links");
+        const footer = page.locator(".site-footer");
+        expect(await footer.locator("a, button").evaluateAll((els) => els
+          .filter((el) => el.checkVisibility())
+          .map((el) => el.getAttribute("aria-label")))).toEqual(
+          javaScriptEnabled ? ["Dark theme", "Source on GitHub"] : ["Source on GitHub"]);
+        await expect(page.getByRole("button", { name: "About" })).toHaveCount(0);
+        const edge = await footer.evaluate((el) =>
+          el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight));
+        const mark = (await footer.locator(".github-mark").boundingBox())!;
+        expect(Math.abs(mark.x + mark.width - edge), "the mark ends at the column's edge").toBeLessThanOrEqual(1);
+        if (javaScriptEnabled) {
+          const toggle = (await page.locator("#theme-toggle").boundingBox())!;
+          expect(toggle.x + toggle.width).toBeLessThanOrEqual(mark.x);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      });
     }
   });
+}
+
+// The two footer icons read as one set: the same muted grey at rest, ink on
+// hover and on keyboard focus.
+test("the theme toggle and the GitHub mark share one grey at rest, on hover and on focus", async ({ page }) => {
+  await page.goto("/");
+  const toggle = page.locator("#theme-toggle");
+  const mark = page.locator(".source-link");
+  await expect(toggle).toBeVisible();
+  const muted = await page.locator(".site-footer").evaluate((el) => getComputedStyle(el).color);
+  const ink = await page.locator("body").evaluate((el) => getComputedStyle(el).color);
+  expect(muted).not.toBe(ink);
+  for (const icon of [toggle, mark]) {
+    await page.mouse.move(0, 0);
+    await expect(icon).toHaveCSS("color", muted);
+    await icon.hover();
+    await expect(icon).toHaveCSS("color", ink);
+  }
+  await page.mouse.move(0, 0);
+  await mark.focus();
+  await page.keyboard.press(`Shift+${tabKey(page)}`);
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveCSS("color", ink);
+  await page.keyboard.press(tabKey(page));
+  await expect(mark).toBeFocused();
+  await expect(mark).toHaveCSS("color", ink);
 });

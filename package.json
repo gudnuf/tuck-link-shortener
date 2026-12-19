@@ -12,15 +12,18 @@
     "lint": "uv run ruff check src",
     "dev": "./dev",
     "test:integration": "node --test 'tests/integration/*.test.mjs'",
+    "pretest:e2e": "npm run build",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium webkit",
-    "check:contract": "node tests/contract-check.mjs"
+    "check:contract": "node tests/contract-check.mjs",
+    "test:mutations": "node tests/mutations.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.66.1",
     "@types/node": "22.20.8",
     "esbuild": "0.28.2",
+    "jsqr": "1.4.0",
     "typescript": "7.1.2",
     "wrangler": "4.176.0"
   }

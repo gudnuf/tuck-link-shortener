@@ -1,7 +1,7 @@
 // Create failures the UI must recover from: a real database failure (503) and
 // a request that never answers (htmx timeout). Each test allows exactly the
 // console messages its failure produces; every other test allows none.
-import { expect, field, formError, rowFor, serverRowsFor, shorten, test, uniqueUrl } from "./fixtures";
+import { aliasField, expect, field, formError, serverRowsFor, shorten, test, ticketDest, uniqueUrl } from "./fixtures";
 import { startOwnServer, type OwnServer } from "./own-server";
 
 test.describe("database failure (503)", () => {
@@ -45,35 +45,9 @@ test.describe("database failure (503)", () => {
       tuck.sql("ALTER TABLE links_off RENAME TO links");
     }
     await shorten(page).click();
-    await expect(rowFor(page, destination)).toHaveCount(1);
+    await expect(ticketDest(page)).toHaveText(destination);
     const res = await page.request.get(`${tuck.origin}/`);
     expect((await res.text()).split(`title="${destination}"`).length - 1).toBe(1);
-  });
-
-  test("the unconfirmed hand-off fits 360px, and the list that replaces it keeps focus on Open", async ({ page }, info) => {
-    await page.setViewportSize({ width: 360, height: 640 });
-    // The longest alias (32 characters), unique per run.
-    const alias = `w${info.workerIndex}${Date.now().toString(36)}`.padEnd(32, "q");
-    const short = `${tuck.origin}/${alias}`;
-    const made = await page.request.post(`${tuck.origin}/links`, { form: { url: uniqueUrl(info), alias }, maxRedirects: 0 });
-    expect(made.status()).toBe(303);
-    tuck.sql("ALTER TABLE links RENAME TO links_off");
-    try {
-      await page.goto(`${tuck.origin}/?created=${alias}`);
-    } finally {
-      tuck.sql("ALTER TABLE links_off RENAME TO links");
-    }
-    const note = page.locator("#links .unavailable");
-    await expect(note).toContainText(`Tuck could not confirm this link was saved. Open it to check: ${short}`);
-    const open = page.getByRole("link", { name: `Open ${short}` });
-    await expect(open).toBeFocused();
-    expect(await note.locator("[data-short-url]").evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(360);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
-
-    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    await expect(page.locator("#links")).toHaveAttribute("data-state", "list");
-    await expect(note).toHaveCount(0);
-    await expect(page.locator("#links tbody").getByRole("link", { name: `Open ${short}` })).toBeFocused();
   });
 });
 
@@ -108,7 +82,34 @@ test.describe("request timeout", () => {
     expect(await serverRowsFor(page, destination)).toBe(0);
 
     await shorten(page).click();
-    await expect(rowFor(page, destination)).toHaveCount(1);
+    await expect(ticketDest(page)).toHaveText(destination);
     expect(await serverRowsFor(page, destination)).toBe(1);
+  });
+});
+
+test.describe("network failure after a refused alias", () => {
+  test.use({ allowedConsoleErrors: /^(Failed to load resource\b.*|htmx:(sendError|afterRequest)\b.*)$/ });
+
+  test("a failed send clears the stale invalid alias and describes Shorten with the error", async ({ page }, info) => {
+    await page.goto("/");
+    await field(page).fill(uniqueUrl(info));
+    await aliasField(page).fill("links");
+    await shorten(page).click();
+    await expect(aliasField(page)).toHaveAttribute("aria-invalid", "true");
+    // WebKit runs a swapped-in autofocus again at its next rendering update,
+    // even after focus has moved. Let the error paint first, as a person sees
+    // it, or that update can pull focus back from Shorten to the alias.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+
+    await page.route("**/links", (route) =>
+      route.request().method() === "POST" ? route.abort() : route.fallback());
+    await aliasField(page).fill(`n${info.workerIndex}${Date.now().toString(36)}`);
+    await aliasField(page).press("Enter");
+    await expect(formError(page)).toContainText("Could not reach Tuck");
+    await expect(aliasField(page)).not.toHaveAttribute("aria-invalid", /.*/);
+    await expect(aliasField(page)).not.toHaveAttribute("aria-describedby", /.*/);
+    await expect(field(page)).not.toHaveAttribute("aria-invalid", /.*/);
+    await expect(shorten(page)).toBeFocused();
+    await expect(shorten(page)).toHaveAccessibleDescription(/Could not reach Tuck/);
   });
 });
