@@ -265,10 +265,7 @@ async fn free_link_reply_redirects_and_counts() {
         .to_string();
     assert!(reply.content.contains(&dest));
 
-    let http = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .unwrap();
+    let http = bot::worker::http_client().unwrap();
     assert_eq!(clicks(&http, &worker, &short).await, 0);
     let res = http.get(&short).send().await.unwrap();
     assert_eq!(res.status().as_u16(), 302);
@@ -576,10 +573,7 @@ async fn paid_alias_dm_checkout_pays_and_redirects() {
         );
     }
 
-    let http = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .unwrap();
+    let http = bot::worker::http_client().unwrap();
     assert_eq!(
         http.get(format!("{worker}/{alias}"))
             .send()
