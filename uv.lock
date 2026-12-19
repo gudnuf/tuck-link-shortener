@@ -290,6 +290,9 @@ wheels = [
 name = "tuck"
 version = "0.1.0"
 source = { virtual = "." }
+dependencies = [
+    { name = "markdown-it-py" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -300,6 +303,7 @@ dev = [
 ]
 
 [package.metadata]
+requires-dist = [{ name = "markdown-it-py", specifier = "==4.4.0" }]
 
 [package.metadata.requires-dev]
 dev = [

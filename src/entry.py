@@ -17,11 +17,14 @@ from urllib.parse import parse_qs, urlsplit
 from workers import Response, WorkerEntrypoint
 
 import links
+import notes
 import views
 from links import CODE_RE, RESERVED, D1Database, LinkRow, Rejected
 from markup import join
 
-ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD")}
+ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"),
+         "/notes": ("GET", "HEAD", "POST"), "/notes/preview": ("POST",),
+         "code": ("GET", "HEAD")}
 
 # Counts change on every click, one URL answers htmx and plain browsers
 # differently, and pages follow the theme cookie, so nothing may be reused.
@@ -151,6 +154,43 @@ async def post_link(request: Request, db: D1Database, origin: str, cookie: str |
     return html(views.home(origin, rows, cookie, form_html=form), refusal.status)
 
 
+async def post_note(request: Request, db: D1Database, cookie: str | None) -> Response:
+    text = await request.text()
+    oversized = len(text) > notes.MAX_FORM
+    fields = {} if oversized else parse_qs(text, keep_blank_values=True)
+    raw_body = fields.get("body", [""])[0]
+    raw_alias = fields.get("alias", [""])[0]
+    try:
+        if oversized:
+            raise Rejected(notes.TOO_LONG, field="body")
+        body = notes.parse_body(raw_body)
+        notes.check_password(fields.get("password", [""])[0])
+        alias = links.parse_alias(raw_alias)
+        code = await notes.create(db, body, fields["password"][0], alias)
+    except Rejected as error:
+        refusal = error
+    except Exception:
+        log_failure("note save")
+        refusal = Rejected(notes.SAVE_FAILED, 503, field=None)
+    else:
+        return redirect(f"/?created={code}", 303)
+    return html(notes.create_page(cookie, raw_body, raw_alias, refusal), refusal.status)
+
+
+async def unlock_note(request: Request, db: D1Database, code: str, note: notes.NoteRow,
+                      cookie: str | None) -> Response:
+    # The password stays in this body: never in a URL, a redirect or the log.
+    password = parse_qs(await request.text()).get("password", [""])[0]
+    try:
+        body = await notes.unlock(db, code, note, password)
+    except notes.Locked as error:
+        page = notes.unlock_page(code, cookie, error)
+        return html(page, 429, {"retry-after": str(error.seconds)})
+    except Rejected as error:
+        return html(notes.unlock_page(code, cookie, error), error.status)
+    return html(notes.note_page(body, cookie))
+
+
 async def route(request: Request, db: D1Database) -> Response:
     method = request.method.upper()
     parts = urlsplit(request.url)
@@ -160,6 +200,11 @@ async def route(request: Request, db: D1Database) -> Response:
     code = code_from_path(parts.path)
     key = parts.path if parts.path in ALLOW else "code" if code else None
 
+    # POST on a code is allowed only for a note; links keep their 405.
+    if code and method == "POST" and (note := await notes.lookup(db, code)):
+        if cross_site(request, origin):
+            return plain("Cross-site request refused\n", 403)
+        return await unlock_note(request, db, code, note, cookie)
     if key and method not in ALLOW[key]:
         return plain("Method not allowed\n", 405, {"allow": ", ".join(ALLOW[key])})
     if key == "/":
@@ -175,11 +220,27 @@ async def route(request: Request, db: D1Database) -> Response:
         if cross_site(request, origin):
             return plain("Cross-site request refused\n", 403)
         return await post_link(request, db, origin, cookie, is_htmx)
+    if key == "/notes" and method != "POST":
+        return html(notes.create_page(cookie), head=method == "HEAD")
+    if key in ("/notes", "/notes/preview") and cross_site(request, origin):
+        return plain("Cross-site request refused\n", 403)
+    if key == "/notes":
+        return await post_note(request, db, cookie)
+    if key == "/notes/preview":
+        text = await request.text()
+        # An oversized form gets the size message without being parsed.
+        too_big = len(text) > notes.MAX_FORM
+        raw = None if too_big else parse_qs(text).get("body", [""])[0]
+        fragment, status = notes.preview(raw)
+        return html(fragment, status)
     if code:
         # Only a GET counts; HEAD looks the code up without changing it.
         url = await links.destination(db, code, count=method == "GET")
         if url is not None:
             return redirect(url, 302)
+        # A note answers with its password form; nothing is counted.
+        if await notes.lookup(db, code):
+            return html(notes.unlock_page(code, cookie), head=method == "HEAD")
     return html(views.page(views.NOT_FOUND, cookie), 404, head=method == "HEAD")
 
 

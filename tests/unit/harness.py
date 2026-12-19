@@ -150,6 +150,9 @@ class SqliteDB:
             self.conn.executescript(migration.read_text())
         self.fail = fail
 
+    def __del__(self):
+        self.conn.close()
+
     def prepare(self, sql: str) -> _SqlStatement:
         return _SqlStatement(self, sql)
 

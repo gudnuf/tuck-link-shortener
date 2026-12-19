@@ -19,7 +19,7 @@ CODE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])\Z")
 
 # Path segments that can never be a code or alias (includes Phase 2 names).
 RESERVED: frozenset[str] = frozenset(
-    "links assets static api admin health new checkout pay order orders "
+    "links notes assets static api admin health new checkout pay order orders "
     "claim wallet nostr bot".split()
 )
 
@@ -208,18 +208,31 @@ async def _first(db: D1Database, sql: str, *args: object) -> dict[str, Any] | No
     return await db.prepare(sql).bind(*args).first()
 
 
-async def create(db: D1Database, url: str, alias: str | None) -> LinkRow:
-    """Insert a link and return its new row, or raise `Rejected` (409 or 503)."""
+async def insert_coded(db: D1Database, insert: str, alias: str | None,
+                       *values: object, failed: str = SAVE_FAILED) -> tuple[int, str]:
+    """Run `insert` with (code, *values, is_alias); return (id, code).
+
+    Links and notes share this: a code either table holds returns no row
+    (UNIQUE or the triggers in 0002), so it is retried or refused (409, 503).
+    """
     if alias is not None:
-        if (saved := await _first(db, INSERT, alias, url, 1)) is None:
+        if (saved := await _first(db, insert, alias, *values, 1)) is None:
             raise Rejected("That alias is taken. Try another.", 409, field="alias")
-        return {"id": saved["id"], "code": alias, "url": url, "clicks": 0}
+        return saved["id"], alias
     for _ in range(ATTEMPTS):
         code = new_code()
-        if code not in RESERVED and (saved := await _first(db, INSERT, code, url, 0)):
-            return {"id": saved["id"], "code": code, "url": url, "clicks": 0}
+        if code in RESERVED:
+            continue
+        if saved := await _first(db, insert, code, *values, 0):
+            return saved["id"], code
     # Nothing the user typed is wrong, so no field is marked invalid.
-    raise Rejected(SAVE_FAILED, 503, field=None)
+    raise Rejected(failed, 503, field=None)
+
+
+async def create(db: D1Database, url: str, alias: str | None) -> LinkRow:
+    """Insert a link and return its new row, or raise `Rejected` (409 or 503)."""
+    link_id, code = await insert_coded(db, INSERT, alias, url)
+    return {"id": link_id, "code": code, "url": url, "clicks": 0}
 
 
 async def destination(db: D1Database, code: str, *, count: bool) -> str | None:

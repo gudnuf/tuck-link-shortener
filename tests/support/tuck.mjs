@@ -195,7 +195,8 @@ export async function startTuck({ stateDir, port, readyTimeoutMs = 180_000 } = {
       { cwd: ROOT, env: ENV, encoding: "utf8" },
     );
     if (res.status !== 0) throw new Error(`d1 execute failed (${res.status}):\n${res.stdout}\n${res.stderr}`);
-    return JSON.parse(res.stdout.slice(res.stdout.indexOf("[")))[0].results;
+    // pywrangler logs the proxied command first; the JSON starts on its own line.
+    return JSON.parse(res.stdout.slice(res.stdout.search(/^\[/m)))[0].results;
   }
 
   return { origin, port, stateDir, stop, sql, log };

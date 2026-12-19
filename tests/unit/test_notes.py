@@ -157,13 +157,13 @@ class Validation(unittest.TestCase):
         db = SqliteDB(fail=("INSERT INTO notes",))
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            res = create(db, body="private body", password="private-pass")
+            res = create(db, body="BODY-MARK", password="PASS-MARK-1")
         self.assertEqual(res.status, 503)
         self.assertEqual(error_text(res.body), "Something went wrong saving your note. Try again.")
-        self.assertIn(">\nprivate body</textarea>", res.body)
-        self.assertNotIn("private-pass", res.body)
+        self.assertIn(">\nBODY-MARK</textarea>", res.body)
+        self.assertNotIn("PASS-MARK", res.body)
         self.assertIn("tuck: note save failed: DBError", err.getvalue())
-        self.assertNotIn("private", err.getvalue())
+        self.assertNotIn("MARK", err.getvalue())
 
 
 class Unlock(unittest.TestCase):
