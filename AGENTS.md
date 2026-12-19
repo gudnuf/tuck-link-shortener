@@ -63,7 +63,7 @@ npm run check:contract              # CSS/TS names must exist in contract.html
 - All HTML goes through `src/markup.py` (`h(...)` escapes every value); attributes are always double-quoted.
 - Every SQL value is bound. `clicks` changes only in `UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url`.
 - htmx vs TypeScript: use htmx attributes where declarative behavior is simpler (requests, swaps, triggers, OOB updates). Use explicit, strictly typed TypeScript in `client/app.ts` where coordinating browser behavior reads more clearly in code (theme, focus, visibility, error handling). Don't hand-roll what an `hx-` attribute does, and don't stretch `hx-` attributes into logic.
-- No JSON routes. `src/` is about 750 lines (views.py is 281 of them, the types about 50) and `client/app.ts` about 170 logic lines; grow them only for behavior. Comments explain why.
+- No JSON routes. `src/` is about 755 lines (views.py is 288 of them, the types about 50) and `client/app.ts` about 170 logic lines; grow them only for behavior. Comments explain why.
 - `npm run typecheck` checks TypeScript and Python (pyright strict); new code must pass it. Rows are `links.LinkRow`; D1 and the request are typed by the Protocols in `links.py` and `entry.py`.
 - No dead code: `tsc` (`noUnusedLocals`/`noUnusedParameters`) and `ruff` must be clean.
 - Tests are written before code; expected values are literals, never produced by the code under test.
@@ -88,7 +88,7 @@ Applies to README.md, AI_NOTES.md, PLAN.md, this file, comments, commits and PRs
 - No randomness at import time (Worker snapshots freeze it); call `secrets.choice` inside functions.
 - esbuild strips types without checking them; `npm run typecheck` is the check. Pyright reads `workers` from the installed workers-runtime-sdk and `js` from `typings/js.pyi`: add a name there only when src/ uses it.
 - Never name a module in `src/` after a stdlib module: `src/` is on the Worker's import path, so it shadows the stdlib (a file named `html.py` broke `from html import escape`). The helper is `src/markup.py` for that reason.
-- The Open control links to the short URL (so opening counts a click). The stored destination is shown as escaped text and is never rendered as an `href`.
+- A row's short URL is the link that opens it, in a new tab (so opening counts a click). The stored destination is shown as escaped text and is never rendered as an `href`.
 - htmx logs responses marked `error: true` to the console; 422/409/503 are configured `swap: true, error: false` in `client/app.ts`. A 503 without `HX-Retarget: #create-form` is turned back into an error in `htmx:beforeSwap`, so it never replaces `#links`.
 - Destination hosts are canonicalized with the runtime's WHATWG parser (`from js import URL` in `src/links.py`), not Python's `idna` codec (IDNA 2003 maps `faß` to `fass`). Under CPython, `tests/unit/harness.py` stubs `js` and `workers`.
 - The CSP allows no inline scripts and one inline `<style>` by hash (`views.NOSCRIPT_HASH`). A new inline style or script fails E2E with a console error. `htmx.config.includeIndicatorStyles`, `allowEval` and `allowScriptTags` are off.

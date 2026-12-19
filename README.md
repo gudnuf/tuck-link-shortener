@@ -70,7 +70,7 @@ The preview URL is shared with reviewers directly and is not listed here.
 
 - Paste a long URL and get a short link such as `http://localhost:8787/k7m2qx`.
 - Visiting the short link redirects (302) to the stored URL and adds one click.
-- One page lists every link, newest first, with its click count, Copy and Open.
+- One page lists every link, newest first, with its click count and an icon Copy. The short link itself opens in a new tab.
 - The list polls every 15 s while the tab is visible and has a Refresh icon button. New rows appear and counts update in place without moving focus.
 - Links and counts persist in local D1 across restarts.
 - The server validates input and shows a message that states the rule, with your input kept and focus on the field at fault (URL or alias).
@@ -93,7 +93,7 @@ _(pending: each item above confirmed by the suites at the release SHA)_
 - **Polling, not websockets.** A Worker needs a Durable Object as the broadcast hub for websockets. That is more to run and explain than a local single-user tool needs.
 - **Click definition.** Every GET of a short link counts: repeat visits, browser prefetch and chat unfurlers included. HEAD, static files and unknown codes do not count. Filtering bots by User-Agent is guesswork, and skipping prefetch undercounts when the prefetched redirect is used.
 - **Non-ASCII URLs are encoded.** The host is IDNA-encoded and the rest percent-encoded, so `https://example.com/你好` stores as `https://example.com/%E4%BD%A0%E5%A5%BD` and `Location` stays ASCII.
-- **Open goes to the short URL.** Opening a link from the list counts a click, as a visitor would. Stored destinations appear as escaped text and are never rendered as an `href`.
+- **The list links to the short URL.** Opening a link from the list counts a click, as a visitor would. Stored destinations appear as escaped text and are never rendered as an `href`.
 - **Visual direction "Shorthand"** (steno-pad green, cobalt only on the live action, one row grid at every width). It replaced the first "Folded paper" look, which the human found boxy. See [PLAN.md §3](PLAN.md#3-visual-direction-shorthand).
 
 ## Verification
@@ -142,7 +142,7 @@ _(pending: each line confirmed by a named test at the release SHA)_
 - Counts include chat unfurlers and browser prefetch (see the click definition).
 - The list is global and unbounded because there are no accounts. Fine on localhost, wrong for a public deployment.
 - IDN hosts are shown as punycode (`xn--…`) on purpose. Showing Unicode would let a look-alike host pass for a real one (homograph spoofing).
-- Without JavaScript, focus after creating lands on Open, the full page's only `autofocus` (Copy is hidden). Verified in Chromium only.
+- Without JavaScript, focus after creating lands on the short link, the full page's only `autofocus` (Copy is hidden). Verified in Chromium only.
 - No testing yet with a real screen reader, in Firefox or Safari, or on a real phone. Phone layouts are tested in Chromium emulation at 360px. Over a LAN address the page is a non-secure context, so phones get the clipboard fallback (the URL shown selected).
 - Without JavaScript, a fast double submit can create two rows. The fix in `a90d396` is client-side.
 - Submitting the same destination twice creates two links; there is no dedupe.
