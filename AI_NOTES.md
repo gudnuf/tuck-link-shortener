@@ -11,6 +11,7 @@ Every decision, with its time, owner and reason, is logged in [docs/process/DECI
 
 ## Where the human decided
 
+- The name: Tuck was the first of six names Codex suggested in the planning brief. Naming was not the priority, so the human took it as offered.
 - Answer the one-hour risk with parallel lanes instead of the scope cut a reviewer proposed.
 - The htmx vs TypeScript rule (declarative in `hx-`, coordination in typed code).
 - A full mobile-first redesign after the first look read as boxy.

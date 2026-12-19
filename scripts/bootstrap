@@ -8,16 +8,6 @@ set -euo pipefail
 log() { printf 'tuck: %s\n' "$*" >&2; }
 die() { log "error: $*"; exit 1; }
 
-# Microseconds since the epoch; whole seconds where EPOCHREALTIME is missing.
-now_us() {
-  if [ -n "${EPOCHREALTIME:-}" ]; then echo "${EPOCHREALTIME//[.,]/}"; else echo "$((SECONDS * 1000000))"; fi
-}
-START=$(now_us)
-step_start=$START
-elapsed() { local d=$(( $(now_us) - $1 )); printf '%d.%01ds' $((d / 1000000)) $((d % 1000000 / 100000)); }
-step() { step_start=$(now_us); log "$*"; }
-done_step() { log "  done in $(elapsed "$step_start")"; }
-
 # State is resolved to an absolute path before we cd, so a relative TUCK_STATE
 # means "relative to where you ran the command", not to the source tree.
 STATE="${TUCK_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/tuck}"
@@ -54,30 +44,26 @@ if [ "${TUCK_SKIP_INSTALL:-}" = 1 ]; then
 elif [ -d .venv ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$want" ]; then
   log "dependencies unchanged since last run; skipping uv sync and npm ci"
 else
-  step "uv sync --locked"
+  log "uv sync --locked"
   uv sync --locked >&2
-  done_step
-  step "npm ci"
+  log "npm ci"
   npm ci --no-audit --no-fund >&2
   echo "$want" >"$STAMP"
-  done_step
 fi
 
-step "npm run build"
+log "npm run build"
 npm run --silent build >&2
-done_step
 
 # In a terminal Wrangler asks before migrating, and closed stdin aborts that
 # prompt, so the server would start on an empty database. --force is for this
 # local database only; remote migrations keep the prompt.
-step "applying D1 migrations"
+log "applying D1 migrations"
 uv run pywrangler d1 migrations apply DB --local --persist-to "$STATE" --force >&2
-done_step
 
 # The server runs in its own process group (job control on), so one signal to
 # that group reaches pywrangler, wrangler and workerd together. stdin is
 # detached because a background group may not read the terminal.
-step "starting dev server"
+log "starting dev server"
 set -m
 uv run pywrangler dev --persist-to "$STATE" --port "$PORT" </dev/null &
 server=$!
@@ -102,8 +88,6 @@ URL="http://localhost:$PORT/"
 while kill -0 "$server" 2>/dev/null; do
   code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "$URL" || true)
   if [ -n "$code" ] && [ "$code" != 000 ]; then
-    done_step
-    log "ready in $(elapsed "$START") total"
     printf '\n  Tuck is running at %s\n  Data: %s\n  Press Ctrl-C to stop.\n\n' "$URL" "$STATE" >&2
     break
   fi

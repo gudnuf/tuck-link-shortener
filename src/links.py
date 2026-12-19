@@ -153,7 +153,7 @@ def normalize_url(raw: str, *, own_origin: str) -> str:
     own = URL.new(own_origin)
     own_host = own.hostname.removesuffix(".")
     port = int(dest.port or PORTS[parts.scheme])
-    own_port = int(own.port or PORTS.get(own.protocol.removesuffix(":"), 80))
+    own_port = int(own.port or PORTS[own.protocol.removesuffix(":")])
     if (host == own_host and not _is_loopback(own_host.strip("[]"))) or (
         _is_loopback(host.strip("[]")) and port == own_port
     ):
