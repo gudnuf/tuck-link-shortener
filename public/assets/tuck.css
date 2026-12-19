@@ -847,6 +847,22 @@ a {
   }
 }
 
+/* Shake only the T. Its wordmark and the rest of the page stay put. */
+@media (prefers-reduced-motion: no-preference) {
+  .mark {
+    animation: tuck-shake 760ms ease-in-out 100ms;
+  }
+}
+
+@keyframes tuck-shake {
+  0%, 100% { transform: none; }
+  18% { transform: translate(-3px, -2px) rotate(-20deg) scale(1.22); }
+  35% { transform: translate(3px, -1px) rotate(16deg) scale(1.16); }
+  51% { transform: translateX(-2px) rotate(-11deg) scale(1.1); }
+  67% { transform: translateX(1px) rotate(7deg); }
+  83% { transform: rotate(-3deg); }
+}
+
 @keyframes settle {
   from {
     opacity: 0;

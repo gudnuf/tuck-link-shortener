@@ -42,7 +42,7 @@ The direction was set with Impeccable. It replaced the first direction, "Folded 
 | Color | Ground, ink, muted ink, rule, cobalt action, red error, defined once per theme with `light-dark()`. Errors use text and an icon, never color alone. |
 | Shape | One rounded composer line holds the label, the URL field and Shorten. Pills and hairlines replace bordered boxes. |
 | Focus | A visible ring on every control, at least 3:1 against the ground. |
-| Motion | The new row unfolds and the T folds on a successful save. All of it is off under reduced motion. |
+| Motion | The T shakes once on load. The new row unfolds and the T folds on a successful save. All of it is off under reduced motion. |
 
 - **Layout.** A one-line headline sits above the composer. The custom alias is a disclosure below it. The list is one grid at every width: the short link as the display line, the destination under it, the count, then Copy and Open.
 - **About and footer.** A native `popover` "About" card, which is a bottom sheet at 360px. A footer link goes to the source on GitHub.

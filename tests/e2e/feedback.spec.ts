@@ -84,6 +84,23 @@ test.describe("refresh", () => {
 });
 
 test.describe("first paint", () => {
+  test("the logo shakes once on load unless motion is reduced", async ({ page }) => {
+    await page.addInitScript(() => {
+      document.addEventListener("animationstart", (event) => {
+        if (event.animationName === "tuck-shake") console.log("tuck-shake");
+      });
+    });
+    let shakes = 0;
+    page.on("console", (message) => { if (message.text() === "tuck-shake") shakes++; });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/");
+    await expect.poll(() => shakes).toBe(1);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.reload();
+    await expect(page.locator(".mark")).toHaveCSS("animation-name", "none");
+    expect(shakes).toBe(1);
+  });
+
   test("the page content is opaque and still from the first frame", async ({ page }) => {
     await page.addInitScript(() => {
       new MutationObserver((_, o) => {
@@ -136,7 +153,9 @@ test("the corner folds once per saved link and respects reduced motion", async (
   const folds = await page.locator(".mark").evaluateHandle((el) => {
     const seen = new Set<Animation>();
     document.addEventListener("htmx:afterSwap", () => {
-      for (const animation of el.getAnimations({ subtree: true })) seen.add(animation);
+      for (const animation of el.getAnimations({ subtree: true })) {
+        if (!(animation instanceof CSSAnimation)) seen.add(animation);
+      }
     });
     return seen;
   });
