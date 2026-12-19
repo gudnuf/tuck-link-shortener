@@ -110,6 +110,19 @@ pub struct OrderRecord {
     pub change: Option<Change>,
 }
 
+/// The outputs of a sweep swap, persisted before the swap is sent so a
+/// restart can restore them (NUT-09) from the merchant seed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SweepPlan {
+    pub keyset_id: String,
+    /// First NUT-13 counter of the range; `output_count` counters follow.
+    pub counter_start: u32,
+    pub output_count: u32,
+    /// Merchant value the outputs carry: the change less the swap's input fee.
+    pub amount_sat: u64,
+    pub started_at: i64,
+}
+
 /// An open change obligation: change the payer has not claimed yet.
 #[derive(Debug, Clone)]
 pub struct Obligation {
@@ -146,6 +159,14 @@ CREATE TABLE IF NOT EXISTS orders (
   change_token TEXT,
   change_ys TEXT,
   change_expires_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS sweeps (
+  order_id TEXT PRIMARY KEY REFERENCES orders (order_id),
+  keyset_id TEXT NOT NULL,
+  counter_start INTEGER NOT NULL,
+  output_count INTEGER NOT NULL,
+  amount_sat INTEGER NOT NULL,
+  started_at INTEGER NOT NULL
 );
 ";
 
@@ -372,6 +393,44 @@ impl Store {
             params![order_id, status.as_str()],
         )?;
         Ok(n == 1)
+    }
+
+    /// Records a sweep's planned outputs. False if the order already has a
+    /// plan: a restart must resume that one, never draw a second range.
+    pub fn begin_sweep(&self, order_id: &str, plan: &SweepPlan) -> rusqlite::Result<bool> {
+        let n = self.conn().execute(
+            "INSERT OR IGNORE INTO sweeps
+               (order_id, keyset_id, counter_start, output_count, amount_sat, started_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                order_id,
+                plan.keyset_id,
+                plan.counter_start,
+                plan.output_count,
+                to_i64(plan.amount_sat),
+                plan.started_at
+            ],
+        )?;
+        Ok(n == 1)
+    }
+
+    pub fn sweep_plan(&self, order_id: &str) -> rusqlite::Result<Option<SweepPlan>> {
+        self.conn()
+            .query_row(
+                "SELECT keyset_id, counter_start, output_count, amount_sat, started_at
+                 FROM sweeps WHERE order_id = ?1",
+                [order_id],
+                |row| {
+                    Ok(SweepPlan {
+                        keyset_id: row.get(0)?,
+                        counter_start: row.get(1)?,
+                        output_count: row.get(2)?,
+                        amount_sat: row.get::<_, i64>(3)? as u64,
+                        started_at: row.get(4)?,
+                    })
+                },
+            )
+            .optional()
     }
 
     /// Orders whose change is still unclaimed at `now`, past its deadline.

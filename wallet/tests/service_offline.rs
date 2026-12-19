@@ -13,7 +13,7 @@ use common::*;
 use serde_json::json;
 use wallet::redact::Redacted;
 use wallet::service::{Config, SettleInput};
-use wallet::store::{Change, ChangeStatus, Plan, Store};
+use wallet::store::{Change, ChangeStatus, Plan, Store, SweepPlan};
 
 #[tokio::test]
 async fn every_route_requires_the_bearer_secret() {
@@ -267,4 +267,48 @@ fn expired_change_is_listed_from_its_deadline_on() {
     let mut want = vec![due, later];
     want.sort();
     assert_eq!(both, want);
+}
+
+/// A sweep's planned outputs are on disk before its swap is sent, once per
+/// order, and survive a restart.
+#[test]
+fn sweep_plan_is_persisted_once_and_survives_reopen() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("orders.sqlite");
+    let order = order_id();
+    let plan = SweepPlan {
+        keyset_id: "00abc".into(),
+        counter_start: 40,
+        output_count: 2,
+        amount_sat: 4,
+        started_at: 1_000,
+    };
+    {
+        let store = Store::open(&path).expect("store");
+        let swap = Plan {
+            keyset_id: "00".into(),
+            counter_start: 0,
+            merchant_count: 2,
+            change_count: 2,
+            input_ys: vec![],
+            swap_started_at: 0,
+        };
+        assert!(store
+            .begin_swap(&order, "h", PRICE, 16, 1, 5, &swap, &["y".into()])
+            .unwrap());
+        // A plan only exists for an order the ledger knows.
+        assert!(store.begin_sweep(&order_id(), &plan).is_err());
+        assert_eq!(store.sweep_plan(&order).unwrap(), None);
+        assert!(store.begin_sweep(&order, &plan).unwrap());
+        let other = SweepPlan {
+            counter_start: 99,
+            ..plan.clone()
+        };
+        assert!(
+            !store.begin_sweep(&order, &other).unwrap(),
+            "first plan wins"
+        );
+    }
+    let store = Store::open(&path).expect("reopen");
+    assert_eq!(store.sweep_plan(&order).unwrap(), Some(plan));
 }
