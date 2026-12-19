@@ -653,6 +653,10 @@ html:not([data-can-qr]) .qr-open {
 .short {
   display: inline-block;
   max-width: 100%;
+  /* WebKit places the end of an overflowing right-to-left line on a whole
+     pixel, so a box with a fractional width shows the code up to 1px past
+     its clipping edge. A whole-pixel width keeps the code inside. */
+  max-width: round(down, 100%, 1px);
   vertical-align: bottom;
   /* A 40px target for a thumb; the row gives up the same space. */
   padding-block: 0.75rem 0.25rem;
