@@ -119,6 +119,7 @@ COPY_ICON = icon(16, "M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3", 1.5)
 SHARE_ICON = icon(16, "M8 10V1.5 M5 4.5l3-3 3 3 M5 7.5H3.5v7h9v-7H11", 1.5)
 QR_ICON = icon(16, "M2.5 2.5h4v4h-4z M9.5 2.5h4v4h-4z M2.5 9.5h4v4h-4z "
                "M9.5 9.5v4 M13.5 9.5v4 M11.5 11.5v.01", 1.5)
+CLICKS_ICON = icon(16, "M3 2.5l3.6 10 1.7-4.2 4.2-1.7z M9 9l4 4", 1.5)
 REFRESH_ICON = icon(24, "M21 4v6h-6 M19.4 15a8 8 0 1 1-1.74-8.66L21 10", 2)
 
 # tuck.css lays the table out as blocks and grids, which drops table semantics
@@ -127,7 +128,8 @@ ROW = """<tr id="link-{id}" class="link" role="row"{state} \
 style="view-transition-name: link-{id}">
 <td class="link-short" role="cell">{link}{badge}</td>
 <td class="link-dest" role="cell"><span class="link-url" title="{url}">{url}</span></td>
-<td class="link-count" role="cell"><span data-count>{count}</span></td>
+<td class="link-count" role="cell" title="Clicks">{clicks}\
+<span class="visually-hidden">Clicks </span><span data-count>{count}</span></td>
 <td class="link-actions" role="cell">{copy}
 {more}</td>
 </tr>
@@ -261,6 +263,7 @@ def row(origin: str, link: LinkRow, created: str | None, focus: str) -> Markup:
     return h(ROW, id=int(link["id"]), state=state, badge=badge,
              **controls(short, focus if is_new else ""),
              more=h(MORE, short=short, share=SHARE_ICON, qr=QR_ICON),
+             clicks=CLICKS_ICON,
              url=link["url"], count=int(link["clicks"]))
 
 
