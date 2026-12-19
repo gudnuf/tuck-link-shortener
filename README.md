@@ -48,6 +48,7 @@ CI (`.github/workflows/ci.yml`) runs everything on every push: pinned actions, r
 - **URL validation on the server.** Only `http`/`https`, no credentials, and no links back to Tuck: its hostname on any port, or a loopback host (`localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`, `0.0.0.0`) on its port. `localhost:8788` passes. WHATWG parsing keeps `faß` distinct from `fass`. Errors state the rule, keeping the input.
 - **What counts as a click.** Every GET of a short link, prefetch and chat unfurlers included; not HEAD or unknown codes.
 - **`/llms.txt` for AI agents.** A static Markdown file ([llmstxt.org](https://llmstxt.org)) gives the curl call that creates a link, the status codes, and the warning that a GET on a short link counts a click. A test runs its curl lines against the Worker. No JSON route.
+- **Wrangler, not `cf`.** Python Workers run through `pywrangler`, which wraps Wrangler and bundles `segno`. `cf` 1.0 shipped in December 2026 and its docs do not cover Python Workers, so the Wrangler warning that recommends it is ignored.
 - **Polling over websockets**, which on Workers need a Durable Object hub.
 - **One global list, no accounts.** The challenge asks for one page of every link, not accounts. Per-user lists would show each person only their own links, which means recording who made each and, with accounts, sign-in. The human weighed per-browser lists and kept the global one.
 - **Home shows the five newest; `/links` lists every link.** The form stays near the top of a short page, and the brief's one page of every link is `/links`, one tap away through All links. Each page's Refresh and 15 s poll update its own list.
@@ -62,6 +63,7 @@ Spec, routes and validation table: [PLAN.md](PLAN.md).
 - Without JS, a fast double submit can create two rows.
 - Only Share and Copy image need JavaScript. Share also needs a browser share sheet; Copy image needs a browser that can copy PNG images.
 - IDN hosts show as punycode, to defeat look-alikes.
+- Checks that a URL is well formed, not that its site exists: `https://lasjdfljas.com` is accepted. A DNS lookup on create was weighed and left out: it adds latency and an outside dependency, and refuses domains that are registered later or only resolve on an intranet.
 - Windows: use WSL2; native `pywrangler dev` fails. WSL2 Ubuntu passed `./dev` and the integration tests in a one-off CI matrix (`5427f6d`).
 - `nix run` passes create, redirect, count and restart on x86_64 Ubuntu and macOS arm64 in the non-blocking `nix.yml` (`bfe6f81`); aarch64-linux, Intel Macs, NixOS and Linux desktops are untried. CI runs the npm scripts on Ubuntu.
 
