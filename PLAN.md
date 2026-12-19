@@ -2,7 +2,7 @@
 
 Tuck turns a long URL into a short link, redirects visitors, counts each redirect and lists every link on one page. It is a calm, single-surface utility: one field, one action, one honest list. The memorable moment is the long URL being tucked into a short link. Phase 1 is the complete standalone challenge: a Python Cloudflare Worker with local D1 and server-rendered HTML enhanced by htmx. Phase 2 is a separate, later extension. It adds paid custom aliases (Cashu test sats via CDK) and a Nostr bot.
 
-**Status:** Phase 1 is built and merged into `main` (`16869e0`); release polish is on `phase-1/polish`. Phase 2 (§9) is not part of the submission; it is in review on the `dev` track (PR #4). Current results are in the [README](README.md#test-me); the checklists below are the acceptance criteria as approved at Gate 1.
+**Status:** Phase 1 is built and merged into `main` (`16869e0`); release polish is on `phase-1/polish`. Phase 2 (§9) is not part of the submission; it is in review on the `dev` track (PR #4). Current results are in the [README](README.md#test-it); the checklists below are the acceptance criteria as approved at Gate 1.
 **Clock:** times are America/Los_Angeles. Planning started at 13:50 PST in an earlier Codex session. This build session started at 14:30:49 PST. Review waits are recorded separately from active work. Phase 2 never counts toward the one-hour Phase 1 target.
 
 ---
