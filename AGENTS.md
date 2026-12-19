@@ -26,6 +26,7 @@ src/markup.py             # escape-by-default HTML helper (h, escape, join, Mark
 client/app.ts             # TypeScript → public/assets/app.js (built, git-ignored)
 public/assets/            # htmx.min.js 2.0.11 (vendored), tuck.css
 public/favicon.svg        # shared with the header
+public/llms.txt           # how an AI agent creates and reads links (llmstxt.org)
 tests/fixtures/contract.html  # frozen UI contract: every state, ids, data-state values
 tests/fixtures/validation.json  # PLAN.md §4 validation table as literal rows
 tests/unit/               # CPython unit tests: in-memory D1, stubbed js/workers
