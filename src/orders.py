@@ -21,9 +21,13 @@ TTL_S = 600
 RATE_WINDOW_S = 3600
 RATE_LIMIT = 5
 WALLET_TIMEOUT_S = 15
+# The wallet writes its order record at most this long after a settle arrives,
+# or fails it unsent (settle_budget in wallet/src/service.rs).
+WALLET_SETTLE_BUDGET_S = 10
 # A settle sent when the order moved to paying may still reach the wallet
-# until its timeout passes, so "unknown_order" is trusted only after twice that.
-UNKNOWN_GRACE_S = 2 * WALLET_TIMEOUT_S
+# until twice its timeout has passed, so "unknown_order" is trusted only after
+# that plus the wallet's budget.
+UNKNOWN_GRACE_S = 2 * WALLET_TIMEOUT_S + WALLET_SETTLE_BUDGET_S
 # RFC 4648 base32, lowercased: the contract's order id is ord_[0-9a-z]{26}.
 BASE32 = "abcdefghijklmnopqrstuvwxyz234567"
 
@@ -181,8 +185,8 @@ async def _apply(db: D1Database, order: OrderRow, current: str,
         # The wallet guarantees the payer's token was not spent.
         await _first(db, REFUSE, order_id, current, result["code"])
     elif current == "uncertain" and result.get("code") == "unknown_order":
-        # The wallet records an order before it contacts the mint, so once no
-        # settle can still arrive, no record means no swap was attempted.
+        # The wallet records an order before it sends the swap, within its
+        # settle budget, so after the grace period no record means no swap.
         await _first(db, FORGOTTEN, order_id, now - UNKNOWN_GRACE_S)
     elif current == "paying":
         await _first(db, UNCERTAIN, order_id)

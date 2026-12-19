@@ -3,12 +3,16 @@
 
 mod common;
 
+use std::collections::BTreeMap;
 use std::str::FromStr;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::http::StatusCode;
 use cdk::mint_url::MintUrl;
-use cdk::nuts::CurrencyUnit;
+use cdk::nuts::{CurrencyUnit, Id, Keys, Proof, SecretKey, Token};
+use cdk::secret::Secret;
+use cdk::Amount;
 use common::*;
 use serde_json::json;
 use wallet::redact::Redacted;
@@ -311,4 +315,128 @@ fn sweep_plan_is_persisted_once_and_survives_reopen() {
     }
     let store = Store::open(&path).expect("reopen");
     assert_eq!(store.sweep_plan(&order).unwrap(), Some(plan));
+}
+
+/// A mint that answers every pre-swap request correctly but `delay` late,
+/// and records each path it is asked for.
+async fn slow_mint(delay: Duration) -> (MintUrl, Id, Arc<Mutex<Vec<String>>>) {
+    use axum::extract::{Request, State};
+    use axum::response::{IntoResponse, Response};
+    use cdk::nuts::{
+        CheckStateRequest, CheckStateResponse, KeySet, KeySetInfo, KeysResponse, KeysetResponse,
+        MintInfo, ProofState, State as ProofStatus,
+    };
+
+    let keys = Keys::new(
+        (0..8)
+            .map(|i| (Amount::from(1u64 << i), SecretKey::generate().public_key()))
+            .collect::<BTreeMap<_, _>>(),
+    );
+    let id = Id::v1_from_keys(&keys);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let state = (seen.clone(), keys, id);
+    type S = (Arc<Mutex<Vec<String>>>, Keys, Id);
+    async fn answer(State((seen, keys, id)): State<S>, req: Request) -> Response {
+        let path = req.uri().path().to_owned();
+        seen.lock().unwrap().push(path.clone());
+        let json = |v: serde_json::Value| axum::Json(v).into_response();
+        let info = KeySetInfo {
+            id,
+            unit: CurrencyUnit::Sat,
+            active: true,
+            input_fee_ppk: 0,
+            final_expiry: None,
+        };
+        match path.as_str() {
+            "/v1/info" => json(serde_json::to_value(MintInfo::default()).unwrap()),
+            "/v1/keysets" => json(
+                serde_json::to_value(KeysetResponse {
+                    keysets: vec![info],
+                })
+                .unwrap(),
+            ),
+            p if p.starts_with("/v1/keys") => json(
+                serde_json::to_value(KeysResponse {
+                    keysets: vec![KeySet {
+                        id,
+                        unit: CurrencyUnit::Sat,
+                        active: Some(true),
+                        keys,
+                        input_fee_ppk: 0,
+                        final_expiry: None,
+                    }],
+                })
+                .unwrap(),
+            ),
+            "/v1/checkstate" => {
+                let bytes = http_body_util::BodyExt::collect(req.into_body())
+                    .await
+                    .unwrap()
+                    .to_bytes();
+                let ask: CheckStateRequest = serde_json::from_slice(&bytes).unwrap();
+                let states = ask
+                    .ys
+                    .into_iter()
+                    .map(|y| ProofState {
+                        y,
+                        state: ProofStatus::Unspent,
+                        witness: None,
+                    })
+                    .collect();
+                json(serde_json::to_value(CheckStateResponse { states }).unwrap())
+            }
+            _ => StatusCode::NOT_FOUND.into_response(),
+        }
+    }
+    let app = axum::Router::new()
+        .fallback(answer)
+        .layer(axum::middleware::from_fn(
+            move |req, next: axum::middleware::Next| async move {
+                tokio::time::sleep(delay).await;
+                next.run(req).await
+            },
+        ))
+        .with_state(state);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = MintUrl::from_str(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (url, id, seen)
+}
+
+/// The Worker trusts the wallet's `unknown_order` once its grace period has
+/// passed (src/orders.py, UNKNOWN_GRACE_S), so a settle must reach the swap
+/// within `settle_budget` of arriving or give up without sending it.
+#[tokio::test]
+async fn a_mint_slower_than_the_settle_budget_gives_up_before_the_swap() {
+    for (delay_ms, swapped) in [(0, true), (400, false)] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mint, id, seen) = slow_mint(Duration::from_millis(delay_ms)).await;
+        let mut cfg = config(dir.path(), &mint);
+        cfg.net_timeout = Duration::from_secs(5);
+        cfg.settle_budget = Duration::from_secs(1);
+        let app = router(&open(cfg, random_seed()).await);
+        let proof = Proof::new(
+            Amount::from(16),
+            id,
+            Secret::generate(),
+            SecretKey::generate().public_key(),
+        );
+        let token = Token::new(mint.clone(), vec![proof], None, CurrencyUnit::Sat).to_string();
+        let order = order_id();
+        let (_, body) = settle(&app, &order, &token, PRICE).await;
+        let paths = seen.lock().unwrap().clone();
+        assert!(paths.iter().any(|p| p == "/v1/checkstate"), "{paths:?}");
+        assert_eq!(
+            paths.iter().any(|p| p == "/v1/swap"),
+            swapped,
+            "{delay_ms} ms: {paths:?}"
+        );
+        if !swapped {
+            assert_eq!(body["status"], "failed");
+            assert_eq!(body["code"], "mint_unavailable");
+            let (_, stored) = get(&app, &format!("/v1/orders/{order}")).await;
+            assert_eq!(stored["status"], "failed");
+        }
+        println!("{delay_ms} ms per request: swap sent {swapped}");
+    }
 }

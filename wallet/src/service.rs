@@ -62,6 +62,9 @@ pub struct Config {
     /// How long after a swap was sent an unanswered swap may still land. Until
     /// then, "no signatures and inputs unspent" is reported as pending.
     pub reconcile_grace: Duration,
+    /// Longest a settle may spend before its swap record is written. Past it
+    /// the settle fails without contacting the mint with a swap.
+    pub settle_budget: Duration,
     pub change_ttl: Duration,
     /// Unix seconds for every deadline the service sets or checks.
     pub clock: Clock,
@@ -81,6 +84,7 @@ impl Config {
             state_dir,
             net_timeout: Duration::from_secs(10),
             reconcile_grace: Duration::from_secs(120),
+            settle_budget: Duration::from_secs(10),
             change_ttl: Duration::from_secs(7 * 24 * 3600),
             clock: Clock::system(),
             #[cfg(feature = "test-hooks")]
@@ -353,6 +357,7 @@ impl Service {
     /// POST /v1/settle. Idempotent by `order_id`; bounded by `net_timeout`
     /// per mint request.
     pub async fn settle(&self, input: &SettleInput) -> Result<OrderResult, ServiceError> {
+        let arrived = tokio::time::Instant::now();
         let lock = self.order_lock(&input.order_id);
         let _held = lock.lock().await;
         let hash = sha256_hex(input.token.expose().trim());
@@ -369,7 +374,7 @@ impl Service {
                 RecordState::Failed => {}
             }
         }
-        let result = self.attempt(input, &hash).await;
+        let result = self.attempt(input, &hash, arrived).await;
         if let Ok(OrderResult::Failed(f)) = &result {
             tracing::info!(order_id = %input.order_id, code = %f.code, "settle failed");
         }
@@ -398,7 +403,12 @@ impl Service {
         )
     }
 
-    async fn attempt(&self, input: &SettleInput, hash: &str) -> Result<OrderResult, ServiceError> {
+    async fn attempt(
+        &self,
+        input: &SettleInput,
+        hash: &str,
+        arrived: tokio::time::Instant,
+    ) -> Result<OrderResult, ServiceError> {
         use SettleFailureCode as C;
         let encoded = input.token.expose().trim();
         let price = input.price_sat;
@@ -479,6 +489,12 @@ impl Service {
         let (merchant_count, change_count) = (count(price)?, count(change)?);
         let total = merchant_count + change_count;
 
+        // The Worker takes "unknown_order" to mean no swap was sent once its
+        // grace period has passed, so no record may be written after that.
+        if arrived.elapsed() > self.cfg.settle_budget {
+            let msg = "mint answered too slowly; token not spent";
+            return self.fail_early(input, hash, C::MintUnavailable, msg);
+        }
         // Reserve the counter range, then persist it, then contact the mint.
         let end = self
             .wallet

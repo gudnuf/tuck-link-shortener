@@ -351,12 +351,14 @@ class Reconcile(Base):
         return order
 
     async def test_unknown_order_waits_out_the_grace_period(self) -> None:
-        # Twice the 15 s wallet timeout: a settle sent at PAID_AT may still land.
+        # A settle sent at PAID_AT may reach the wallet up to twice the 15 s
+        # timeout later, and the wallet may spend 10 s more before it writes
+        # its record (settle_budget in wallet/src/service.rs).
         order = await self.uncertain()
         gone = {"code": "unknown_order", "message": "No such order."}
         unknown = FakeWallet(order=gone)
-        for at, state in ((PAID_AT + 5, "uncertain"), (PAID_AT + 30, "uncertain"),
-                          (PAID_AT + 31, "reserved")):  # fmt: skip
+        for at, state in ((PAID_AT + 5, "uncertain"), (PAID_AT + 40, "uncertain"),
+                          (PAID_AT + 41, "reserved")):  # fmt: skip
             with self.subTest(at - PAID_AT):
                 state_now = await orders.reconcile(self.db, unknown, order, at)
                 self.assertEqual(state_now, state)
