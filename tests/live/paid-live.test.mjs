@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import { after, before, test } from "node:test";
 import { client } from "../support/http.mjs";
-import { buildRust, startPaidStack } from "../support/paid-stack.mjs";
+import { buildRust, startPaidStack, step } from "../support/paid-stack.mjs";
 
 const DEST = "https://example.com/live";
 const run = Date.now().toString(36);
@@ -16,10 +16,10 @@ let c;
 let ip = 0;
 
 before(async () => {
-  buildRust();
+  await step("cargo build", () => buildRust());
   stack = await startPaidStack({ label: "tuck-paid-live" });
   c = client(stack.tuck.origin);
-  const funded = stack.payer("fund", 128);
+  const funded = await step("payer funding", () => stack.payer("fund", 128));
   console.log(`payer funded: ${funded.balance_sat} sat`);
 }, { timeout: 600_000 });
 
