@@ -6,7 +6,7 @@ AI agents built Tuck and wrote these notes. The human steered: direction, review
 
 - **Planning:** the human opened a Codex session that turned the challenge into one build brief: product, phases, approval gates and verification rules (tests before code, literal fixtures, mutation checks, fresh reviewers).
 - **Build:** Claude Code led. It split the work among parallel subagents, reviewed every diff, reran checks and committed; it wrote no feature code.
-- **Review:** the plan and the release candidate went to independent reviewers on different models: a fresh Claude, Codex (gpt-6.3-astra), Fable and Neon. Fable also redesigned the UI.
+- **Review:** the plan and the release candidate each went to four independent reviewers, each on a different model and none seeing another's review. One of the four also redesigned the UI.
 - **Hands-on pass:** a computer-use agent without source access used the app at phone width and by keyboard.
 
 Each decision's time, owner and reason: [docs/process/DECISIONS.md](docs/process/DECISIONS.md).
@@ -14,11 +14,11 @@ Each decision's time, owner and reason: [docs/process/DECISIONS.md](docs/process
 ## What the human decided
 
 - The name Tuck: the first one Codex suggested.
-- Hold the one-hour build target without cutting features. A plan reviewer (Neon) proposed Phase 1 cuts to fit the time; the human rejected them and had the lead split the build into parallel subagent lanes, each writing its own files.
+- Hold the one-hour build target without cutting features. A plan reviewer proposed Phase 1 cuts to fit the time; the human rejected them and had the lead split the build into parallel subagent lanes, each writing its own files.
 - The htmx vs TypeScript rule (declarative in `hx-`, coordination in typed code).
 - A full mobile-first redesign after the first look read as boxy.
 - Strict type checking for the Python, so type breaks get caught.
-- Keep all 14 findings from Codex's follow-up release review, among them a bounded list read after a save, screen-reader feedback on a 503 and DNS label length limits. The human had asked for a trimmed set, then kept all 14 once the fix lane had finished them, each with a failing test written first.
+- Keep all 14 findings from Codex's follow-up release review, among them exception messages kept out of the logs, screen-reader feedback on a 503 and DNS label length limits. The human had asked for a trimmed set, then kept all 14 once the fix lane had finished them, each with a failing test written first.
 - No Rust multiplatform client to run Tuck beyond the browser: wanted, but far outside the challenge's scope.
 
 ## What AI got wrong, and how it was caught
@@ -27,7 +27,7 @@ Each decision's time, owner and reason: [docs/process/DECISIONS.md](docs/process
 - **IDNA 2003 host encoding.** The first validator used Python's `idna` codec, which maps `faß` to `fass`, a different domain. A release reviewer caught it; hosts now go through the Worker's WHATWG parser, with a test for `faß`.
 - **`no-referrer` broke the no-JS form.** With `Referrer-Policy: no-referrer`, Chromium sends `Origin: null` on the plain form POST, and the cross-site check returns 403. The no-JS E2E variant caught it; the policy is `strict-origin-when-cross-origin`, pinned by a test.
 - **A double-submit race.** A rapid double click could create two rows: htmx re-enabled the button before the swap. The fix (`a90d396`) keeps the form pending until the swap; the repeated test went from 74/80 to 80/80.
-- **A simplification removed a rule it thought redundant.** It dropped the reduced-motion rule for view-transition pseudo-elements. The reduced-motion E2E then failed about 1 run in 12; the agent restored the rule and showed 210/210 on repeat.
+- **A simplification removed a rule it thought redundant.** It dropped the reduced-motion rule for view-transition pseudo-elements. The reduced-motion E2E then failed about 1 run in 12; the agent restored the rule and showed 210/210 on repeat. The redesign in `bf2503a` later removed the view transitions and the rule with them.
 
 ## How output is verified
 
