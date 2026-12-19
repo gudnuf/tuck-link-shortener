@@ -124,7 +124,12 @@ a {
   text-underline-offset: 0.2em;
 }
 
-:focus-visible {
+:focus-visible,
+/* The composer line shows the ring for its input; Shorten keeps its own. */
+.composer:has(input:focus-visible),
+/* The hand-off focuses Copy by script, which browsers often leave without
+   :focus-visible after a mouse submit; show the ring anyway. */
+.link[data-state="just-created"] .copy:focus {
   outline: var(--focus-ring);
   outline-offset: 2px;
 }
@@ -322,12 +327,6 @@ a {
   box-shadow: 0 0 0 1px var(--rule), var(--shadow);
 }
 
-/* The line shows the ring for its input; Shorten keeps its own. */
-.composer:has(input:focus-visible) {
-  outline: var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .composer:has([aria-invalid="true"]) {
   box-shadow: 0 0 0 2px var(--red), var(--shadow);
 }
@@ -399,13 +398,18 @@ a {
   color: var(--ink-muted);
 }
 
+.form-error,
+.field-hint {
+  padding: 0.5rem var(--inset) 0;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+
 .form-error {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
-  padding: 0.5rem var(--inset) 0;
   color: var(--red);
-  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -493,12 +497,6 @@ a {
   text-overflow: ellipsis;
 }
 
-.field-hint {
-  padding: 0.5rem var(--inset) 0;
-  color: var(--ink-muted);
-  font-size: 0.875rem;
-}
-
 /* ---------------------------------------------------------------- list */
 .links {
   margin-top: 1.75rem;
@@ -544,14 +542,13 @@ a {
   background: linear-gradient(var(--rule) 0 0) top / calc(100% - 1.5rem) 1px no-repeat;
 }
 
-.link[data-state="just-created"],
-.link[data-state="just-created"] + .link {
-  background: none;
-}
-
 .link[data-state="just-created"] {
   border-radius: var(--radius);
-  background-color: var(--accent-wash);
+  background: var(--accent-wash);
+}
+
+.link[data-state="just-created"] + .link {
+  background: none;
 }
 
 .link td {
@@ -647,13 +644,6 @@ a {
 .copy {
   /* Fits "Copied" and its check, so the swap never moves Open. */
   min-width: 7rem;
-}
-
-/* The hand-off moves focus here by script, which browsers often leave
-   without :focus-visible after a mouse submit; show the ring anyway. */
-.link[data-state="just-created"] .copy:focus {
-  outline: var(--focus-ring);
-  outline-offset: 2px;
 }
 
 /* A failed refresh is shown as well as announced: the live region itself
@@ -866,14 +856,5 @@ a {
 @keyframes fold-in {
   from {
     --fold: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*),
-  .alias[open] > .alias-field {
-    animation: none !important;
   }
 }
