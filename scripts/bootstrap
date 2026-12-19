@@ -32,7 +32,8 @@ port_in_use() {
   (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null || (exec 3<>"/dev/tcp/::1/$1") 2>/dev/null
 }
 if port_in_use "$PORT"; then
-  die "port $PORT is already in use. Stop whatever is listening there, or choose another port by setting TUCK_PORT (e.g. TUCK_PORT=8788)."
+  other=$((PORT < 65535 ? PORT + 1 : PORT - 1))
+  die "port $PORT is already in use. Stop whatever is listening there, or choose another port by setting TUCK_PORT (e.g. TUCK_PORT=$other)."
 fi
 log "state: $STATE"
 log "port:  $PORT"
