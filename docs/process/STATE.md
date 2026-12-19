@@ -56,10 +56,21 @@ The human stepped away and asked for Phase 1 to be finished for their review and
 - The design lane was stopped mid-run; its commits were pushed (d86e13e) and a fresh lane continues: polish merge, then Share, QR and long-host handling.
 - Two tracks from here: `main` is the submission only; `dev` holds notes, Nostr and Cashu and auto-deploys to an isolated tuck-dev Worker. Migrations on dev only append. The human merges every PR.
 
+## Reviews, design merge and the verifiable deck (23:21 to 23:50)
+
+- The design pass merged into polish (54a88e4); PR #6, the folded-T logo, merged as 2e2dfc8 and was deployed to tuck-preview for the recording. CI is red on one E2E test, preview.spec.ts:63, which the design lane is fixing.
+- The README's by-hand steps were removed (7545be4).
+- PR #4 review (Claude, Fable, Neon; Codex refused by its cyber filter): merge into dev after the blockers. The main blocker: a slow mint can take a payer's token after the Worker has released the order. Running the wallet and bot on Workers is feasible with caveats; a wasm32 build spike is under way.
+- Notes is parked at 56ac5f7 (migration 0004, its own save-error message) until dev has PR #5 and PR #4.
+- New dev feature: coarse click metadata (country, device, browser, bot, referrer host, hour; no IP or raw UA), on feature/clicks.
+- The human's mobile feedback: rows are too wordy; the click count becomes an icon plus a number.
+- The deck becomes a verification tool: every claim cites a SHA, path or command, and it is written as a briefing to the human, with honest attribution.
+
 ## Open
 
-- Submission: design merge, test trims, docs cleanup, the Tuck-voice docs PR, a final cross-model review, then close-out (README results at the final SHA, CI, preview redeploy, deck, app on :8787) and the PR to main for the human.
+- Submission: design milestone B (Share, QR, long hosts, decluttered mobile rows, the preview.spec.ts:63 fix), test trims, docs cleanup (including "No WebKit" in Known limits), the Tuck-voice docs PR, a final cross-model review, then close-out (README results at the final SHA, green CI, preview redeploy, deck, app on :8787) and the PR to main for the human.
+- Deck: a second pass with sources and attribution, then an independent audit of its claim ledger.
 - Human-only: final working time, the demo video, AI session evidence, the WebKit toast on a real iPhone.
-- dev: the human reviews PR #5 (deploy automation); a four-reviewer review of PR #4; notes (migration 0004) opens its PR after #4 lands; main merges into dev after the submission, where Phase 2 drops `is_alias`.
-- Phase 2 services: a spike on running the wallet service and Nostr bot on Cloudflare Workers instead of a separate host.
-- Open with the human: encrypting note bodies with a password-derived key; whether the 10-sat price is net or gross of the mint fee.
+- dev: the human merges PR #5, then PR #4 after its blockers; notes and clicks then merge origin/dev and open PRs to dev; main merges into dev after the submission, where Phase 2 drops `is_alias`.
+- Phase 2 services: the Workers spike (wasm32 build, then a Durable Object skeleton).
+- Open with the human: encrypting note bodies; whether the 10-sat price is net or gross of the mint fee; posting the PR #4 review as a PR comment and retrying Codex; deleting the stale branches p1/ci-nix and p1/simplify-3.
