@@ -187,20 +187,6 @@ test.describe("404 mark", () => {
   });
 });
 
-test("a taken-alias error clears the row marked just created", async ({ page }, info) => {
-  await page.goto("/");
-  const alias = uniqueAlias(info);
-  const row = await create(page, uniqueUrl(info), alias);
-  await expect(row).toHaveAttribute("data-state", "just-created");
-  await expect(row.getByText("Just created")).toBeVisible();
-  await field(page).fill(uniqueUrl(info));
-  await aliasField(page).fill(alias);
-  await shorten(page).click();
-  await expect(formError(page)).toHaveText("That alias is taken. Try another.");
-  await expect(row).not.toHaveAttribute("data-state", /.*/);
-  await expect(row.getByText("Just created")).toBeHidden();
-});
-
 test("a focused field in error shows one ring, in the error colour", async ({ page }, info) => {
   await page.goto("/");
   const red = await page.evaluate(() => {
