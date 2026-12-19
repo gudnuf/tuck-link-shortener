@@ -109,8 +109,7 @@ async def route(request: Any, db: Any, wallet: Any = None) -> Response:
             return plain("Cross-site request refused\n", 403)
         return await create(request, db, origin, cookie, is_htmx, wallet)
     if wallet and parts.path.startswith(checkout.PREFIX):
-        return await checkout.route(request, db, wallet, origin, cookie,
-                                    cross_site(request, origin))  # fmt: skip
+        return await checkout.route(request, db, wallet, cross_site)
     if code:
         # Only a GET counts; HEAD looks the code up without changing it.
         url = await links.destination(db, code, count=method == "GET")

@@ -66,8 +66,9 @@ class Base(unittest.IsolatedAsyncioTestCase):
     def tearDown(self) -> None:
         self.db.conn.close()
 
-    async def reserve(self, alias="paid-one", requester="203.0.113.7", now=T0):
-        return await orders.reserve(self.db, alias, URL, requester, now)
+    async def reserve(self, alias="paid-one", requester="cookie-a", now=T0,
+                      source=None):  # fmt: skip
+        return await orders.reserve(self.db, alias, URL, requester, now, source)
 
     def order(self, order_id: str) -> dict:
         return self.db.rows("SELECT * FROM orders WHERE id = ?", order_id)[0]
@@ -106,10 +107,10 @@ class Reserve(Base):
         self.assertGreaterEqual(len(cap), 43)
 
     async def test_capability_and_requester_are_stored_only_as_hashes(self) -> None:
-        order_id, cap = await self.reserve(requester="203.0.113.7")
+        order_id, cap = await self.reserve(requester="cookie-a")
         row = self.order(order_id)
         self.assertNotIn(cap, row.values())
-        self.assertNotIn("203.0.113.7", row.values())
+        self.assertNotIn("cookie-a", row.values())
         self.assertRegex(row["cap_hash"], r"^[0-9a-f]{64}$")
         self.assertRegex(row["requester"], r"^[0-9a-f]{64}$")
         found = await orders.by_capability(self.db, cap)
@@ -142,6 +143,7 @@ class Reserve(Base):
         with self.assertRaises(Rejected) as second:
             await self.reserve(alias="second", requester="a")
         self.assertEqual(second.exception.status, 429)
+        self.assertIn("You already have an open checkout", str(second.exception))
         self.assertIsNone(self.link("second"))
         await self.reserve(alias="second", requester="b")
 
@@ -168,6 +170,32 @@ class Reserve(Base):
             await self.reserve(alias="alias-5", requester="a", now=T0 + 3004)
         self.assertEqual(limited.exception.status, 429)
         await self.reserve(alias="alias-5", requester="a", now=T0 + 3601)
+
+    async def test_rate_limit_follows_the_source_across_new_requesters(self) -> None:
+        # A web client that clears its cookie is a new requester, same IP.
+        for i in range(5):
+            await self.reserve(alias=f"alias-{i}", requester=f"cookie-{i}",
+                               source="203.0.113.7", now=T0 + i)  # fmt: skip
+        with self.assertRaises(Rejected) as limited:
+            await self.reserve(alias="alias-5", requester="cookie-5",
+                               source="203.0.113.7", now=T0 + 5)  # fmt: skip
+        self.assertEqual(limited.exception.status, 429)
+        self.assertIn("Too many checkouts", str(limited.exception))
+        await self.reserve(alias="alias-5", requester="cookie-5",
+                           source="203.0.113.8", now=T0 + 5)  # fmt: skip
+
+    async def test_open_reservation_follows_the_requester_not_the_source(self) -> None:
+        await self.reserve(alias="first", requester="cookie-a", source="198.51.100.1")
+        with self.assertRaises(Rejected):
+            await self.reserve(alias="second", requester="cookie-a",
+                               source="198.51.100.2")  # fmt: skip
+        await self.reserve(alias="second", requester="cookie-b", source="198.51.100.1")
+
+    async def test_source_is_stored_only_as_a_hash(self) -> None:
+        order_id, _ = await self.reserve(source="203.0.113.9")
+        row = self.order(order_id)
+        self.assertNotIn("203.0.113.9", row.values())
+        self.assertRegex(row["source"], r"^[0-9a-f]{64}$")
 
     async def test_concurrent_reserves_of_one_alias_hold_it_once(self) -> None:
         results = await asyncio.gather(

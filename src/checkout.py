@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import hmac
 import re
+import secrets
 import time
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -31,6 +33,7 @@ NPUB = re.compile(r"npub:[0-9a-f]{64}")
 HEADERS = {"cache-control": "no-store", "referrer-policy": "no-referrer",
            "x-robots-tag": "noindex"}  # fmt: skip
 HTML = {"content-type": "text/html; charset=utf-8", **HEADERS}
+REQUESTER = re.compile(r"(?:^|;)\s*tuck_requester=([A-Za-z0-9_-]{22})\s*(?:;|$)")
 
 PAGE = """<main>
 <h1>Pay for {short}</h1>
@@ -71,6 +74,7 @@ CHANGE = {
     "spent": "This change was already redeemed.",
     "expired": "The 7-day window to claim this change has ended.",
 }  # fmt: skip
+NO_CHANGE_YET = "No change is available yet: the payment has not settled."
 MESSAGES = {
     "reserved": "Pay {price} sat to make the alias live. It is held until {until} UTC.",
     "paying": "The payment is in progress. Reload this page for the result.",
@@ -93,31 +97,54 @@ def now() -> int:
     return int(time.time())
 
 
-def requester(request: Any, claimed: str, bot_secret: str) -> str:
-    """The key for the per-requester limits.
+def requester(request: Any) -> tuple[str, dict[str, str]]:
+    """The browser's requester id from its cookie, or a new one and its
+    Set-Cookie. A random id, so people behind one shared IP stay apart."""
+    found = REQUESTER.search(request.headers.get("cookie") or "")
+    if found:
+        return found[1], {}
+    value = secrets.token_urlsafe(16)
+    secure = "; Secure" if request.url.startswith("https:") else ""
+    return value, {"set-cookie": f"tuck_requester={value}; Path=/; Max-Age=86400; "
+                                 f"HttpOnly; SameSite=Lax{secure}"}  # fmt: skip
 
-    The web requester is the client IP that Cloudflare's edge sets in
-    cf-connecting-ip ("local" without one). The bot speaks for a Nostr user:
-    its `requester` field ("npub:<hex>") counts only with the bot's bearer
-    secret, so a browser cannot pick its own key."""
-    sent = (request.headers.get("authorization") or "").encode()
-    if bot_secret and NPUB.fullmatch(claimed) and hmac.compare_digest(
-        sent, f"Bearer {bot_secret}".encode()
-    ):
-        return claimed
-    return request.headers.get("cf-connecting-ip") or "local"
+
+def bot_requester(request: Any, claimed: str, bot_secret: str) -> str | None:
+    """The Nostr user the bot speaks for, or None for a browser.
+
+    A `requester` field or a bearer counts only with the bot's secret
+    (BOT_SECRET). Anything else is refused with 403 rather than ignored, so
+    a misconfigured bot fails visibly instead of sharing one web limit."""
+    auth = request.headers.get("authorization")
+    if not claimed and auth is None:
+        return None
+    if not (bot_secret and auth and hmac.compare_digest(
+            auth.encode(), f"Bearer {bot_secret}".encode())):  # fmt: skip
+        raise Rejected("This request is not from the Tuck bot.", 403, field="alias")
+    if not NPUB.fullmatch(claimed):
+        raise Rejected("The requester must be npub:<64 hex>.", 403, field="alias")
+    return claimed
 
 
 async def start(request: Any, db: Any, wallet: WalletClient, alias: str, url: str,
                 claimed: str, is_htmx: bool) -> Response:
-    """Reserve `alias` and send the browser to its checkout; raises `Rejected`."""
-    who = requester(request, claimed, wallet.bot_secret)
-    _, capability = await orders.reserve(db, alias, url, who, now())
-    if is_htmx:
-        return Response("", status=200, headers={"hx-redirect": PREFIX + capability,
-                                                 **HEADERS})  # fmt: skip
-    return Response("", status=303, headers={"location": PREFIX + capability,
-                                             **HEADERS})  # fmt: skip
+    """Reserve `alias` and send the browser to its checkout; raises `Rejected`.
+
+    On the web the rate limit counts by client IP, which Cloudflare's edge
+    sets in cf-connecting-ip ("local" without one), so clearing the cookie
+    that names the requester does not reset it. The bot's npub is both the
+    requester and the rate-limit source."""
+    npub = bot_requester(request, claimed, wallet.bot_secret)
+    if npub:
+        who, set_cookie, source = npub, {}, None
+    else:
+        who, set_cookie = requester(request)
+        source = request.headers.get("cf-connecting-ip") or "local"
+    _, capability = await orders.reserve(db, alias, url, who, now(), source)
+    target = {"hx-redirect" if is_htmx else "location": PREFIX + capability}
+    return Response("", status=200 if is_htmx else 303,
+                    headers={**target, **HEADERS, **set_cookie})  # fmt: skip
+
 
 
 def page(origin: str, capability: str, order: dict[str, Any], state: str,
@@ -139,17 +166,19 @@ def page(origin: str, capability: str, order: dict[str, Any], state: str,
     return views.page(main, cookie)
 
 
-async def route(request: Any, db: Any, wallet: orders.Wallet, origin: str,
-                cookie: str | None, cross_site: bool) -> Response:
-    """Answer any request under /checkout/."""
+async def route(request: Any, db: Any, wallet: orders.Wallet,
+                cross_site: Callable[[Any, str], bool]) -> Response:
+    """Answer any request under /checkout/; `cross_site` is entry's check."""
     method = request.method.upper()
+    parts = urlsplit(request.url)
+    origin, cookie = f"{parts.scheme}://{parts.netloc}", request.headers.get("cookie")
     plain = {"content-type": "text/plain; charset=utf-8", **HEADERS}
     if method not in ("GET", "POST"):
         return Response("Method not allowed\n", status=405,
                         headers={"allow": "GET, POST", **plain})  # fmt: skip
-    if method == "POST" and cross_site:
+    if method == "POST" and cross_site(request, origin):
         return Response("Cross-site request refused\n", status=403, headers=plain)
-    capability = urlsplit(request.url).path.removeprefix(PREFIX)
+    capability = parts.path.removeprefix(PREFIX)
     if capability.endswith("/change"):
         if method == "POST":
             return Response("Method not allowed\n", status=405,
@@ -184,22 +213,31 @@ async def _answer(request: Any, db: Any, wallet: orders.Wallet, origin: str,
 
 async def _change(db: Any, wallet: Any, origin: str, capability: str,
                   cookie: str | None) -> tuple[Markup, int]:
-    """The change claim: the wallet returns the same token until it is spent."""
+    """The change claim, the only place the change token is shown. The wallet
+    returns the same token until it is spent."""
     order = None
     if CAPABILITY.fullmatch(capability):
         order = await orders.by_capability(db, capability)
-    if order is None or order["state"] != "active":
+    if order is None:
         return views.page(views.NOT_FOUND, cookie), 404
     short = f"{origin}/{order['alias']}"
+
+    def answer(message: str, status: int,
+               token: Markup | str = "") -> tuple[Markup, int]:
+        main = h(CHANGE_PAGE, short=short, message=message, token=token)
+        return views.page(main, cookie), status
+
+    if order["state"] != "active":
+        return answer(NO_CHANGE_YET, 409)
+    # Validated against ChangeClaim, or an ErrorResponse, or None.
     claim = await wallet.change(order["id"])
-    if claim is None or "state" not in claim:
-        message = "Tuck could not reach its wallet. Reload this page to try again."
-        return views.page(h(CHANGE_PAGE, short=short, message=message, token=""),
-                          cookie), 503  # fmt: skip
+    if claim is None:
+        return answer("Tuck could not reach its wallet. Reload this page to try "
+                      "again.", 503)  # fmt: skip
+    if "state" not in claim:  # an ErrorResponse, e.g. order_conflict
+        return answer(NO_CHANGE_YET, 409)
     until = time.strftime("%Y-%m-%d %H:%M", time.gmtime(claim["expires_at"] or 0))
     token = ""
     if claim["state"] == "available":
         token = h(CHANGE_TOKEN, amount=claim["change_sat"], token=claim["token"])
-    message = CHANGE[claim["state"]].format(until=until)
-    return views.page(h(CHANGE_PAGE, short=short, message=message, token=token),
-                      cookie), 200  # fmt: skip
+    return answer(CHANGE[claim["state"]].format(until=until), 200, token)

@@ -49,12 +49,14 @@ def digest(value: str) -> str:
 # limit, so two concurrent requests cannot both pass. The batch then holds
 # the alias row only if the order row exists.
 RESERVE = """INSERT INTO orders
-  (id, alias, requester, state, created_at, expires_at, price_sat, cap_hash)
-SELECT ?1, ?2, ?3, 'reserved', ?4, ?5, ?6, ?7
+  (id, alias, requester, state, created_at, expires_at, price_sat, cap_hash, source)
+SELECT ?1, ?2, ?3, 'reserved', ?4, ?5, ?6, ?7, ?10
 WHERE NOT EXISTS (SELECT 1 FROM links WHERE code = ?2)
   AND NOT EXISTS (SELECT 1 FROM orders WHERE requester = ?3
                   AND state IN ('reserved', 'paying', 'uncertain'))
-  AND (SELECT count(*) FROM orders WHERE requester = ?3 AND created_at > ?8) < ?9"""
+  AND (SELECT count(*) FROM orders WHERE source = ?10 AND created_at > ?8) < ?9"""
+OPEN = """SELECT 1 FROM orders WHERE requester = ?
+  AND state IN ('reserved', 'paying', 'uncertain')"""
 HOLD = """INSERT INTO links (code, url, is_alias, status)
 SELECT alias, ?2, 1, 'reserved' FROM orders WHERE id = ?1"""
 EXPIRE = """UPDATE orders SET state = 'expired'
@@ -105,16 +107,21 @@ async def sweep(db: Any, now: int) -> None:
     await db.batch([db.prepare(EXPIRE).bind(now), db.prepare(RELEASE)])
 
 
-async def reserve(db: Any, alias: str, url: str, requester: str,
-                  now: int) -> tuple[str, str]:
-    """Hold `alias` for a new order. Returns (order id, checkout capability);
-    only the capability's hash is stored. Raises `Rejected` (409 or 429)."""
+async def reserve(db: Any, alias: str, url: str, requester: str, now: int,
+                  source: str | None = None) -> tuple[str, str]:
+    """Hold `alias` for a new order. Returns (order id, checkout capability).
+
+    `requester` may hold one open order: the web cookie id, or "npub:<hex>"
+    from the bot. `source` (default: the requester) is rate limited: the
+    client IP on the web. Only hashes of the three are stored. Raises
+    `Rejected` (409 or 429)."""
     await sweep(db, now)
     order_id, capability = new_order_id(), secrets.token_urlsafe(32)
-    who = digest(requester)
+    who, where = digest(requester), digest(source or requester)
     await db.batch([
         db.prepare(RESERVE).bind(order_id, alias, who, now, now + TTL_S, PRICE_SAT,
-                                 digest(capability), now - RATE_WINDOW_S, RATE_LIMIT),
+                                 digest(capability), now - RATE_WINDOW_S, RATE_LIMIT,
+                                 where),
         db.prepare(HOLD).bind(order_id, url),
     ])  # fmt: skip
     if await by_id(db, order_id):
@@ -122,8 +129,11 @@ async def reserve(db: Any, alias: str, url: str, requester: str,
     # Only the message depends on these reads; the insert already decided.
     if await _first(db, "SELECT 1 FROM links WHERE code = ?", alias):
         raise Rejected("That alias is taken. Try another.", 409, field="alias")
-    raise Rejected("You have an open checkout or too many recent ones. Try again "
-                   "in 10 minutes.", 429, field="alias")  # fmt: skip
+    if await _first(db, OPEN, who):
+        raise Rejected("You already have an open checkout. Pay for it or let it "
+                       "expire, within 10 minutes.", 429, field="alias")  # fmt: skip
+    raise Rejected("Too many checkouts from this network in the last hour. Try "
+                   "again later.", 429, field="alias")  # fmt: skip
 
 
 async def start_paying(db: Any, order_id: str, now: int) -> bool:

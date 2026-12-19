@@ -32,10 +32,14 @@ after(async () => {
   await wallet?.stop();
 });
 
-// A web requester is the client IP that Cloudflare's edge puts in
-// cf-connecting-ip (passed through by local wrangler). Each reservation here
-// uses its own address: one open order per requester.
-const requester = () => `198.51.100.${++requesters}`;
+// A web requester is the random id in the tuck_requester cookie (one open
+// order each); the rate limit counts by the client IP that Cloudflare's edge
+// puts in cf-connecting-ip (local wrangler passes it through). Each
+// reservation here gets its own of both.
+function requester() {
+  const n = ++requesters;
+  return { cookie: `tuck_requester=${String(n).padStart(22, "r")}`, "cf-connecting-ip": `198.51.100.${n}` };
+}
 const CHECKOUT_HEADERS = { "referrer-policy": "no-referrer", "cache-control": "no-store", "x-robots-tag": "noindex" };
 
 function assertCheckoutHeaders(res) {
@@ -43,7 +47,7 @@ function assertCheckoutHeaders(res) {
 }
 
 async function reserve(alias, headers = {}) {
-  const res = await c.post({ url: DEST, alias }, { "cf-connecting-ip": requester(), ...headers });
+  const res = await c.post({ url: DEST, alias }, { ...requester(), ...headers });
   assert.equal(res.status, 303, res.body.slice(0, 300));
   const path = res.headers.get("location");
   assert.match(path, /^\/checkout\/[A-Za-z0-9_-]{43}$/);
@@ -86,7 +90,7 @@ describe("reservation", () => {
     assert.equal((await c.request("/held-alias")).status, 404);
     assert.equal((await c.request("/held-alias", { method: "HEAD" })).status, 404);
     assert.equal(await c.row("held-alias"), undefined);
-    assert.equal((await c.post({ url: DEST, alias: "held-alias" }, { "cf-connecting-ip": requester() })).status, 409);
+    assert.equal((await c.post({ url: DEST, alias: "held-alias" }, requester())).status, 409);
   });
 
   test("random links stay free", async () => {
@@ -97,25 +101,45 @@ describe("reservation", () => {
 
   test("htmx gets HX-Redirect to the checkout", async () => {
     const res = await c.post({ url: DEST, alias: "htmx-alias" },
-      { "cf-connecting-ip": requester(), "hx-request": "true" });
+      { ...requester(), "hx-request": "true" });
     assert.equal(res.status, 200);
     assert.match(res.headers.get("hx-redirect"), /^\/checkout\/[A-Za-z0-9_-]{43}$/);
   });
 
-  test("one open reservation per requester; only its hash is stored", async () => {
-    const ip = { "cf-connecting-ip": "203.0.113.3" };
-    const first = await c.post({ url: DEST, alias: "one-open-a" }, ip);
+  test("one open reservation per cookie; the IP does not decide it", async () => {
+    const first = await c.post({ url: DEST, alias: "one-open-a" }, { "cf-connecting-ip": "203.0.113.3" });
     assert.equal(first.status, 303);
-    assert.equal(first.headers.get("set-cookie"), null);
-    assert.equal((await c.post({ url: DEST, alias: "one-open-b" }, ip)).status, 429);
-    const other = { "cf-connecting-ip": "203.0.113.4" };
-    assert.equal((await c.post({ url: DEST, alias: "one-open-b" }, other)).status, 303);
-    const stored = d1("SELECT requester FROM orders WHERE alias = 'one-open-a'")[0].requester;
-    assert.match(stored, /^[0-9a-f]{64}$/);
+    const set = first.headers.get("set-cookie");
+    assert.match(set, /^tuck_requester=[A-Za-z0-9_-]{22}; Path=\/; Max-Age=86400; HttpOnly; SameSite=Lax$/);
+    const cookie = set.split(";")[0];
+    const again = await c.post({ url: DEST, alias: "one-open-b" }, { cookie, "cf-connecting-ip": "203.0.113.4" });
+    assert.equal(again.status, 429);
+    assert.match(again.body, /You already have an open checkout\./);
+    assert.equal(again.headers.get("set-cookie"), null);
+    const sameIp = await c.post({ url: DEST, alias: "one-open-c" }, { "cf-connecting-ip": "203.0.113.3" });
+    assert.equal(sameIp.status, 303);
+    const [row] = d1("SELECT requester, source FROM orders WHERE alias = 'one-open-a'");
+    assert.match(row.requester, /^[0-9a-f]{64}$/);
+    assert.match(row.source, /^[0-9a-f]{64}$/);
   }, { timeout: 60_000 });
 
+  test("a new cookie from the same IP hits 429 after 5 reservations in an hour", async () => {
+    const ip = { "cf-connecting-ip": "203.0.113.50" };
+    for (let i = 0; i < 5; i++) {
+      // No cookie: every request is a new requester, as after clearing cookies.
+      const res = await c.post({ url: DEST, alias: `per-ip-${i}` }, ip);
+      assert.equal(res.status, 303, `reservation ${i + 1}`);
+    }
+    const sixth = await c.post({ url: DEST, alias: "per-ip-5" }, ip);
+    assert.equal(sixth.status, 429);
+    assert.match(sixth.body, /Too many checkouts from this network in the last hour\./);
+    assert.equal(await c.row("per-ip-5"), undefined);
+    const elsewhere = await c.post({ url: DEST, alias: "per-ip-5" }, { "cf-connecting-ip": "203.0.113.51" });
+    assert.equal(elsewhere.status, 303);
+  });
+
   test("checkout responses are no-referrer, no-store, noindex and first-party only", async () => {
-    const created = await c.post({ url: DEST, alias: "hdr-alias" }, { "cf-connecting-ip": requester() });
+    const created = await c.post({ url: DEST, alias: "hdr-alias" }, requester());
     assert.equal(created.headers.get("referrer-policy"), "no-referrer");
     const path = created.headers.get("location");
     const page = await c.request(path);
@@ -123,8 +147,17 @@ describe("reservation", () => {
     const paid = await pay(path, "cashuAexact");
     const missing = await c.request(`/checkout/${"a".repeat(43)}`);
     const wrongMethod = await c.request(path, { method: "PUT" });
-    for (const res of [page, refused, paid, missing, wrongMethod]) assertCheckoutHeaders(res);
-    for (const res of [page, refused, paid]) {
+    // The change claim, the one page that shows a token.
+    const over = await reserve("hdr-change");
+    const unpaidChange = await c.request(`${over}/change`);
+    await pay(over, "cashuAover");
+    const change = await c.request(`${over}/change`);
+    assert.match(change.body, /<textarea readonly>cashuB/);
+    const changePost = await c.request(`${over}/change`, { method: "POST", headers: { origin: tuck.origin } });
+    for (const res of [page, refused, paid, missing, wrongMethod, unpaidChange, change, changePost]) {
+      assertCheckoutHeaders(res);
+    }
+    for (const res of [page, refused, paid, unpaidChange, change]) {
       // Anything the page loads or posts to; plain <a> links (the footer's
       // GitHub link) load nothing and send no Referer under no-referrer.
       const urls = [...res.body.matchAll(/<(?!a\b)\w+\b[^>]*?\b(?:src|href|action)="([^"]*)"/g)]
@@ -188,9 +221,11 @@ describe("payment cases", () => {
     assert.equal(claims[0].auth, `Bearer ${SECRET}`);
   });
 
-  test("change claim: none for an exact payment, 404 before payment or with a bad capability", async () => {
+  test("change claim: not yet before payment, none for an exact payment, 404 with a bad capability", async () => {
     const path = await reserve("pay-nochange");
-    assert.equal((await c.request(`${path}/change`)).status, 404);
+    const early = await c.request(`${path}/change`);
+    assert.equal(early.status, 409);
+    assert.match(early.body, /No change is available yet: the payment has not settled\./);
     await payExpect(path, "cashuAexact", "active");
     const res = await c.request(`${path}/change`);
     assert.equal(res.status, 200);
@@ -325,24 +360,49 @@ describe("D1 batch atomicity", () => {
 
 describe("bot requester", () => {
   const npub = (n) => `npub:${String(n).repeat(64).slice(0, 64)}`;
-  const asBot = (alias, who, auth = `Bearer ${BOT_SECRET}`) =>
-    c.post({ url: DEST, alias, requester: who }, { "cf-connecting-ip": requester(), authorization: auth });
+  const BEARER = `Bearer ${BOT_SECRET}`;
+  // The bot sends no cookie; each call comes from a different address.
+  const asBot = (alias, who, auth = BEARER) => c.post({ url: DEST, alias, requester: who },
+    { "cf-connecting-ip": `198.51.100.${++requesters % 250}`, authorization: auth });
+  const orderOf = (alias) => d1(`SELECT requester, source FROM orders WHERE alias = '${alias}'`)[0];
 
-  test("with the bot secret, the npub is the requester: one open order each", async () => {
+  test("with the bot secret, the npub is the requester and the rate-limit source", async () => {
     const first = await asBot("bot-one", npub("a"));
     assert.equal(first.status, 303);
     assert.match(first.headers.get("location"), /^\/checkout\/[A-Za-z0-9_-]{43}$/);
-    // A different client address, the same npub: still one open order.
-    assert.equal((await asBot("bot-two", npub("a"))).status, 429);
+    assert.equal(first.headers.get("set-cookie"), null);
+    // Another address, the same npub: still one open order.
+    const again = await asBot("bot-two", npub("a"));
+    assert.equal(again.status, 429);
+    assert.match(again.body, /You already have an open checkout\./);
     assert.equal((await asBot("bot-three", npub("b"))).status, 303);
-  });
+    // Both stored hashes are of the npub, not of an address.
+    const row = orderOf("bot-one");
+    assert.match(row.requester, /^[0-9a-f]{64}$/);
+    assert.equal(row.source, row.requester);
+  }, { timeout: 60_000 });
 
-  test("without the bot secret, or with a malformed npub, the field is ignored", async () => {
-    for (const auth of ["", "Bearer wrong", `Bearer ${BOT_SECRET}x`]) {
-      assert.equal((await asBot(`bot-noauth-${auth.length}`, npub("c"), auth)).status, 303, auth);
+  test("a requester field or a bearer without the right secret is a 403", async () => {
+    const cases = [
+      ["no bearer", npub("c"), ""],
+      ["wrong bearer", npub("c"), "Bearer wrong"],
+      ["secret plus a byte", npub("c"), `${BEARER}x`],
+      ["lowercase scheme", npub("c"), `bearer ${BOT_SECRET}`],
+      ["bearer, no requester", "", "Bearer wrong"],
+      ["right bearer, malformed npub", "npub:xyz", BEARER],
+      ["right bearer, uppercase hex", `npub:${"A".repeat(64)}`, BEARER],
+      ["right bearer, empty requester", "", BEARER],
+    ];
+    for (const [label, who, auth] of cases) {
+      const alias = `bot-403-${cases.findIndex((x) => x[0] === label)}`;
+      const res = await asBot(alias, who, auth);
+      assert.equal(res.status, 403, label);
+      assert.equal(await c.row(alias), undefined, label);
     }
-    // Ignored, so each request was keyed by its own client address.
-    assert.equal((await asBot("bot-badnpub-1", "npub:xyz")).status, 303);
-    assert.equal((await asBot("bot-badnpub-2", "npub:xyz")).status, 303);
+    assert.equal(d1("SELECT count(*) AS n FROM orders WHERE alias LIKE 'bot-403-%'")[0].n, 0);
+  }, { timeout: 60_000 });
+
+  test("a browser without a requester field or bearer is unaffected", async () => {
+    assert.equal((await c.post({ url: DEST, alias: "web-plain" }, requester())).status, 303);
   });
 });

@@ -99,22 +99,9 @@ async function syncOnce() {
   return synced;
 }
 
-// `vars` become `--var KEY:VALUE` flags (Worker env bindings), e.g. paid mode.
-// `envFile` is passed as `--env-file`: secrets go there, off the command line.
-export async function startTuck({ stateDir, port, vars = {}, envFile, readyTimeoutMs = 180_000 } = {}) {
-  exitOnSignals();
-  await syncOnce();
-  stateDir = resolve(stateDir ?? tempState());
-  port ??= await freePort();
-  const migrate = spawnSync(
-    "uv",
-    ["run", "pywrangler", "d1", "migrations", "apply", "DB", "--local", "--persist-to", stateDir],
-    { cwd: ROOT, env: ENV, encoding: "utf8" },
-  );
-  if (migrate.status !== 0) {
-    throw new Error(`migrations failed (${migrate.status}):\n${migrate.stdout}\n${migrate.stderr}`);
-  }
-
+// Starts `pywrangler dev` on one port and waits until our own wrangler holds
+// it and answers. Resolves either way; the caller decides what a failure means.
+async function launch(stateDir, port, vars, envFile, readyTimeoutMs) {
   const inspector = await freePort(9700, 9999);
   const child = spawn(
     "uv",
@@ -151,11 +138,40 @@ export async function startTuck({ stateDir, port, vars = {}, envFile, readyTimeo
     }
     if (!ready) await new Promise((r) => setTimeout(r, 250));
   }
-  if (!ready) {
+  return { child, exited, origin, ready, log: () => log };
+}
+
+// `vars` become `--var KEY:VALUE` flags (Worker env bindings), e.g. paid mode.
+// `envFile` is passed as `--env-file`: secrets go there, off the command line.
+export async function startTuck({ stateDir, port, vars = {}, envFile, readyTimeoutMs = 180_000 } = {}) {
+  exitOnSignals();
+  await syncOnce();
+  stateDir = resolve(stateDir ?? tempState());
+  const migrate = spawnSync(
+    "uv",
+    ["run", "pywrangler", "d1", "migrations", "apply", "DB", "--local", "--persist-to", stateDir],
+    { cwd: ROOT, env: ENV, encoding: "utf8" },
+  );
+  if (migrate.status !== 0) {
+    throw new Error(`migrations failed (${migrate.status}):\n${migrate.stdout}\n${migrate.stderr}`);
+  }
+
+  // freePort() can only say a port was free a moment ago; a parallel test file
+  // or another lane may bind it before wrangler does. Wrangler then exits with
+  // "Address already in use", and a port we picked ourselves can be re-picked.
+  const pickPort = port === undefined;
+  let child, exited, origin, log, ready;
+  for (let attempt = 1; ; attempt++) {
+    const tryPort = pickPort ? await freePort() : port;
+    ({ child, exited, origin, log, ready } = await launch(stateDir, tryPort, vars, envFile, readyTimeoutMs));
+    if (ready) break;
     killGroup(child, "SIGKILL");
     live.delete(child);
-    throw new Error(`Tuck did not become ready on ${origin}:\n${log}`);
+    if (!(pickPort && attempt < 5 && log().includes("Address already in use"))) {
+      throw new Error(`Tuck did not become ready on ${origin}:\n${log()}`);
+    }
   }
+  port = Number(new URL(origin).port);
 
   async function stop() {
     if (child.exitCode === null && child.signalCode === null) {
@@ -183,5 +199,5 @@ export async function startTuck({ stateDir, port, vars = {}, envFile, readyTimeo
     if (res.status !== 0) throw new Error(`d1 execute failed (${res.status}):\n${res.stdout}\n${res.stderr}`);
   }
 
-  return { origin, port, stateDir, stop, sql, log: () => log };
+  return { origin, port, stateDir, stop, sql, log };
 }
