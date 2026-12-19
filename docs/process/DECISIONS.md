@@ -183,3 +183,4 @@ Format: time · decision · why · who decided · alternatives rejected.
 - 11:26 · A create no longer reads the list after the insert (SAVE_BUDGET, the unconfirmed hand-off and the RETARGET headers are gone) · The ticket reads one row by code, so a slow list cannot hide a saved link · redesign lane
 - 11:26 · The CSP drops style-src-attr and img-src data:; htmx settles only the class attribute · The QR is an SVG built in the DOM and nothing needs a style attribute; settling style tripped the CSP on a 422 swap · redesign lane
 - 11:26 · The form error keeps a reserved slot (two lines on a phone, one wide) · Without the hint, an error would otherwise move the list · redesign lane
+- 11:30 · Draw the QR on the server with segno, the Worker's one Python runtime dependency: the QR and Save image work without JavaScript and lean-qr leaves the client bundle · The human weighed client-side drawing (no runtime dependency) and chose the server · human

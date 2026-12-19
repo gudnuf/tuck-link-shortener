@@ -32,6 +32,7 @@ tests/unit/               # CPython unit tests: in-memory D1, stubbed js/workers
 tests/integration/  tests/e2e/  # real Worker over HTTP; Playwright
 public/_headers           # nosniff for static assets
 PLAN.md  README.md  docs/
+.agents/skills/           # writing skills for any agent harness; .claude/skills links here
 ```
 
 ## Stack
@@ -72,9 +73,9 @@ npm run test:mutations              # plants each bug in tests/mutations.json in
 
 ## Writing standards
 
-Applies to every doc, comment, commit and PR. Claude Code agents: load the local `tuck-writing` skill, then run `stop-slop`.
+Applies to every doc, comment, commit and PR. Load `.agents/skills/tuck-writing`, then run `.agents/skills/stop-slop` as an editing pass. Codex reads `.agents/skills` directly, Claude Code through the links in `.claude/skills`; other harnesses can read the `SKILL.md` files as plain instructions.
 
-- README.md and AI_NOTES.md speak as Tuck, in the first person, and say AI wrote them. No model name. Credit the owner only with decisions `docs/process/DECISIONS.md` marks `· human`.
+- README.md and AI_NOTES.md are objective and say AI agents wrote the code and docs. No model name. Credit the human only with decisions `docs/process/DECISIONS.md` marks `· human`.
 
 - Every result names its command and short SHA; anything unmeasured is marked `_(pending: what)_`. Never invent results or timings.
 - Say it once: PLAN.md is the plan, README.md is setup/decisions/verification/limits, AI_NOTES.md is AI use. Link instead of repeating.
