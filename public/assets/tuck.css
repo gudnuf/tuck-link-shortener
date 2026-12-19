@@ -115,7 +115,8 @@ html {
 
 body {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  /* A zero minimum: an unbreakable short link must not widen the page. */
+  grid-template: auto 1fr auto / minmax(0, 1fr);
   min-height: 100dvh;
   margin: 0;
   background: var(--paper);
@@ -450,7 +451,7 @@ html:not([data-can-qr]) .qr-open {
    slug or the code stays in view. The right-to-left box puts the ellipsis on
    the left; the bdi inside keeps the text itself left to right. */
 .field-prefix,
-.short-host {
+.short {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -639,16 +640,10 @@ html:not([data-can-qr]) .qr-open {
   text-decoration-color: currentColor;
 }
 
-/* Host then code on one line. Only the host is cut (see .field-prefix); a
-   code wider than the row, at a large text size, wraps instead. */
-[data-short-url] {
-  display: flex;
-}
-
-.short-code {
-  flex: none;
-  max-width: 100%;
-  overflow-wrap: anywhere;
+/* In the text, so a manual copy of the selected link takes it, but no wider
+   than nothing: the row shows the link from its host. */
+.short-scheme {
+  font-size: 0;
 }
 
 /* Pinned over the row's top edge, so it never adds a line under a long

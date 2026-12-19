@@ -26,8 +26,8 @@ const twoFrames = (page: Page) =>
 async function createdRow(page: Page, info: Parameters<typeof uniqueUrl>[0]) {
   await page.goto("/");
   const row = await create(page, uniqueUrl(info));
-  const code = (await row.locator(".short-code").textContent())!;
-  return { row, short: `${new URL(page.url()).origin}/${code}` };
+  const shown = (await row.locator("a.short bdi").textContent())!;
+  return { row, short: `${new URL(page.url()).protocol}//${shown}` };
 }
 
 test.describe("Share", () => {

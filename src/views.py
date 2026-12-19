@@ -130,13 +130,12 @@ style="view-transition-name: link-{id}">
 """
 # The short URL is the link that opens it, so opening counts a click. The
 # stored destination is only ever text. The scheme stays in the text for a
-# manual copy but is not shown; the bdi keeps the slash after a host that
-# tuck.css cuts from its start.
+# manual copy but is not shown; the bdi keeps the rest left to right when
+# tuck.css cuts a long host from its start.
 SHORT = """<a class="short" href="{short}" target="_blank" rel="noopener noreferrer" \
 aria-label="{short} (opens in a new tab)"{focus}>\
-<code data-short-url><span class="visually-hidden">{scheme}://</span>\
-<span class="short-host"><bdi>{host}/</bdi></span>\
-<span class="short-code">{code}</span></code></a>"""
+<code data-short-url><span class="short-scheme">{scheme}://</span>\
+<bdi>{rest}</bdi></code></a>"""
 COPY = """<button class="button copy" type="button" data-copy="{short}" \
 aria-label="Copy {short}" title="Copy"{focus}>{icon}</button>"""
 # Both need JS: tuck.css shows each only under a flag that app.ts sets.
@@ -243,9 +242,8 @@ def form(origin: str, url: str = "", alias: str = "",
 
 def controls(short: str, focus: str) -> dict[str, Markup]:
     scheme, _, rest = short.partition("://")
-    host, _, code = rest.partition("/")
     return {
-        "link": h(SHORT, short=short, scheme=scheme, host=host, code=code,
+        "link": h(SHORT, short=short, scheme=scheme, rest=rest,
                   focus=AUTOFOCUS if focus == "link" else ""),
         "copy": h(COPY, short=short, icon=COPY_ICON,
                   focus=AUTOFOCUS if focus == "copy" else ""),

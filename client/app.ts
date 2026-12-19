@@ -147,7 +147,8 @@ document.addEventListener("click", async (e) => {
 // Share and the QR code are hidden until these flags say they can work.
 const shareData = (url: string) => ({ title: "Tuck link", url });
 const root = document.documentElement;
-if ("share" in navigator && navigator.canShare?.(shareData(location.href))) root.dataset.canShare = "";
+if (typeof navigator.share === "function" && navigator.canShare?.(shareData(location.href)))
+  root.dataset.canShare = "";
 root.dataset.canQr = "";
 document.addEventListener("click", (e) => {
   const target = e.target as Element;

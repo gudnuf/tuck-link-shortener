@@ -15,9 +15,8 @@ import links
 
 ORIGIN = "https://tuck.test"
 HX = {"hx-request": "true", "origin": ORIGIN}
-SHORT_TEXT = ('<code data-short-url><span class="visually-hidden">https://</span>'
-              '<span class="short-host"><bdi>tuck.test/</bdi></span>'
-              '<span class="short-code">abc234</span></code>')
+SHORT_TEXT = ('<code data-short-url><span class="short-scheme">https://</span>'
+              '<bdi>tuck.test/abc234</bdi></code>')
 
 
 def post(db, body, headers):

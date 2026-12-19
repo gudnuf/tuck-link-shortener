@@ -1,5 +1,5 @@
-"""The preview line and a row on the deployed preview host: the page shows the
-host and the code as separate parts, and every control keeps the full URL."""
+"""The preview line and a row on the deployed preview host: the markup lets
+tuck.css cut the host from its start, and every control keeps the full URL."""
 
 import unittest
 
@@ -18,12 +18,10 @@ class LongHost(unittest.TestCase):
             "<bdi>tuck-preview.damiangoodenough1.workers.dev/</bdi></span>",
             self.body)
 
-    def test_a_row_shows_host_and_code_apart_with_the_scheme_hidden(self):
+    def test_a_row_isolates_host_and_code_after_a_scheme_of_its_own(self):
         self.assertIn(
-            '<code data-short-url><span class="visually-hidden">https://</span>'
-            '<span class="short-host">'
-            "<bdi>tuck-preview.damiangoodenough1.workers.dev/</bdi></span>"
-            '<span class="short-code">k3m9q2</span></code>',
+            '<code data-short-url><span class="short-scheme">https://</span>'
+            "<bdi>tuck-preview.damiangoodenough1.workers.dev/k3m9q2</bdi></code>",
             self.body)
 
     def test_the_link_and_every_action_keep_the_full_url(self):

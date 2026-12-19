@@ -58,19 +58,27 @@ for (const width of [360, 1280]) {
       const short = `https://${HOST}/k3m9q2`;
       const row = page.locator("#link-1");
       const link = row.locator("a.short");
-      const code = row.locator(".short-code");
-      await expect(code).toHaveText("k3m9q2");
-      await expect(row.locator(".short-host")).toHaveText(`${HOST}/`);
+      await expect(link.locator("bdi")).toHaveText(`${HOST}/k3m9q2`);
       // The scheme is in the text for a manual copy, but takes no room.
-      expect((await box(row.getByText("https://", { exact: true }))).width).toBeLessThanOrEqual(1);
-      await endShows(row.locator(".short-host"), width);
-      for (const part of [code, page.locator("#link-2 .short-code")]) {
-        await expect(part).toBeInViewport({ ratio: 1 });
-        expect(await part.evaluate((el) => el.scrollWidth <= el.clientWidth || el.clientWidth === 0)).toBe(true);
-        const cell = await box(part.locator("xpath=ancestor::td"));
-        const text = await box(part);
-        expect(text.x).toBeGreaterThanOrEqual(cell.x - 0.5);
-        expect(text.x + text.width).toBeLessThanOrEqual(cell.x + cell.width + 0.5);
+      await expect(row.locator("[data-short-url]")).toHaveText(short);
+      expect((await box(row.getByText("https://", { exact: true }))).width).toBe(0);
+      await endShows(link, width);
+      // The last characters of the text, the code, lie inside the link's box.
+      for (const [id, code] of [["#link-1", "k3m9q2"], ["#link-2", "w".repeat(32)]]) {
+        const target = page.locator(`${id} a.short`);
+        const outer = await box(target);
+        const text = await target.locator("bdi").evaluate((el, n) => {
+          const node = el.firstChild as Text;
+          const range = document.createRange();
+          range.setStart(node, node.length - n);
+          range.setEnd(node, node.length);
+          const { left, right } = range.getBoundingClientRect();
+          return { left, right };
+        }, code.length);
+        expect(text.left).toBeGreaterThanOrEqual(outer.x - 0.5);
+        expect(text.right).toBeLessThanOrEqual(outer.x + outer.width + 0.5);
+        expect(outer.x).toBeGreaterThanOrEqual(0);
+        expect(outer.x + outer.width).toBeLessThanOrEqual(width);
       }
       expect(await fits(page)).toBe(true);
       await expect(link).toHaveAttribute("href", short);
