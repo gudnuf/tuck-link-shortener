@@ -508,10 +508,8 @@ html:not([data-can-copy-image]) #copy-image {
   font-weight: 600;
 }
 
-/* The slot is reserved, so an error never moves the list: two lines on a
-   phone, one where the form is wide. A longer message still grows it. */
-.form-error {
-  min-height: 2lh;
+.form-error:empty {
+  display: none;
 }
 
 /* A resend makes the last error stale; hidden, not removed, so nothing jumps. */
@@ -1013,7 +1011,6 @@ html:not([data-can-copy-image]) #copy-image {
 
   .form-error {
     grid-area: 2 / 1 / 3 / 3;
-    min-height: 1lh;
   }
 
   .links {

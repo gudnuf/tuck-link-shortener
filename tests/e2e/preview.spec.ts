@@ -4,9 +4,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { aliasField, create, createRow, expect, field, formError, settled, shorten, test, ticketShort, uniqueUrl } from "./fixtures";
 
-// Measured in the document, so a scroll between two readings does not count.
-const linksTop = (page: Page) =>
-  page.locator("#links").evaluate((el) => el.getBoundingClientRect().y + scrollY);
 const fits = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 const uniqueAlias = (info: { workerIndex: number; project: { name: string } }) =>
@@ -55,15 +52,14 @@ test.describe("alias field", () => {
     await expect(page.locator("#alias")).toBeInViewport({ ratio: 1 });
   });
 
-  // Linux system fonts set the bold message wider than macOS's, which once
-  // gave the longest one a fourth line at 360px and moved the list. Letter
-  // spacing on the message stands in for the wider font.
-  for (const spacing of ["normal", "0.12em"]) test(`an alias or URL error never moves the list (letter spacing ${spacing})`, async ({ page }, info) => {
+  // As in the approved design, a message takes its own lines and pushes the
+  // list down. Linux system fonts set the bold message wider than macOS's;
+  // letter spacing on the message stands in for the wider font.
+  for (const spacing of ["normal", "0.12em"]) test(`an alias or URL error shows whole, above the list, with no overflow (letter spacing ${spacing})`, async ({ page }, info) => {
     await page.goto("/");
     const taken = uniqueAlias(info);
     await createRow(page, uniqueUrl(info), taken);
     await settled(page);
-    const before = await linksTop(page);
     const cases: [string, string, string | RegExp][] = [
       [uniqueUrl(info), taken, "That alias is taken. Try another."],
       [uniqueUrl(info), "links", "That alias is reserved. Try another."],
@@ -77,7 +73,12 @@ test.describe("alias field", () => {
       await expect(formError(page)).toHaveText(message);
       await expect(formError(page)).toBeVisible();
       await formError(page).evaluate((el, spacing) => (el.style.letterSpacing = spacing), spacing);
-      expect(await linksTop(page), `list top after "${alias || url}"`).toBe(before);
+      const error = (await formError(page).boundingBox())!;
+      const form = (await page.locator("#create-form").boundingBox())!;
+      expect(error.x + error.width, `"${alias || url}" fits the form`).toBeLessThanOrEqual(form.x + form.width + 0.5);
+      const list = (await page.locator("#links").boundingBox())!;
+      expect(list.y, `the list starts below "${alias || url}"`).toBeGreaterThanOrEqual(error.y + error.height);
+      expect(await fits(page)).toBe(true);
     }
     // The message sits right under the line it is about.
     await field(page).fill(uniqueUrl(info));
