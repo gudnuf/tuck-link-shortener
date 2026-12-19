@@ -103,7 +103,8 @@ def icon(box: int, path: str, width: float) -> Markup:
     return h(
         '<svg class="icon" aria-hidden="true" focusable="false" '
         'viewBox="0 0 {box} {box}"><path d="{path}" fill="none" '
-        'stroke="currentColor" stroke-width="{width}"/></svg>',
+        'stroke="currentColor" stroke-width="{width}" stroke-linecap="round" '
+        'stroke-linejoin="round"/></svg>',
         box=box, path=path, width=width,
     )
 
@@ -209,7 +210,7 @@ def form(origin: str, url: str = "", alias: str = "",
         url_invalid=INVALID if field == "url" else "",
         # A failed save blames no field: Shorten takes focus and reads the error.
         submit_focus=SUBMIT_FOCUS if error and field is None else "",
-        # The prefix sits in the alias label, so a click on it focuses the input.
+        # The label wraps the prefix, so a click on it focuses the input.
         host=origin.partition("://")[2],
         alias=alias,
         alias_state=INVALID if field == "alias" else HINTED,

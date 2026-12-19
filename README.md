@@ -71,7 +71,7 @@ The preview URL is shared with reviewers directly and is not listed here.
 - Paste a long URL and get a short link such as `http://localhost:8787/k7m2qx`.
 - Visiting the short link redirects (302) to the stored URL and adds one click.
 - One page lists every link, newest first, with its click count, Copy and Open.
-- The list polls every 15 s while the tab is visible and has a Refresh button. New rows appear and counts update in place without moving focus.
+- The list polls every 15 s while the tab is visible and has a Refresh icon button. New rows appear and counts update in place without moving focus.
 - Links and counts persist in local D1 across restarts.
 - The server validates input and shows a message that states the rule, with your input kept and focus on the field at fault (URL or alias).
 - Unknown codes get a designed 404 page with a way home.
