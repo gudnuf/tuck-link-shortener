@@ -11,17 +11,21 @@ import asyncio
 import sys
 import time
 import traceback
-from typing import Protocol
+from collections.abc import Callable, Coroutine
+from typing import Any, Protocol
 from urllib.parse import parse_qs, urlsplit
 
+from pyodide.ffi import create_proxy
 from workers import Response, WorkerEntrypoint
 
 import links
 import views
+import visits
 from links import CODE_RE, RESERVED, D1Database, LinkRow, Rejected
 from markup import join
 
-ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD")}
+ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD"),
+         "stats": ("GET", "HEAD")}
 
 # Counts change on every click, one URL answers htmx and plain browsers
 # differently, and pages follow the theme cookie, so nothing may be reused.
@@ -56,11 +60,21 @@ class Request(Protocol):
     def url(self) -> str: ...
     @property
     def headers(self) -> Headers: ...
+    @property
+    def cf(self) -> object: ...
     async def text(self) -> str: ...
 
 
 class Env(Protocol):
     DB: D1Database
+
+
+class Context(Protocol):
+    def waitUntil(self, promise: object, /) -> None: ...  # noqa: N802 (the JS name)
+
+
+# Runs work after the response is sent (ctx.waitUntil in the Worker).
+Defer = Callable[[Coroutine[Any, Any, None]], None]
 
 
 def html(body: str, status: int = 200, extra: dict[str, str] | None = None,
@@ -151,14 +165,36 @@ async def post_link(request: Request, db: D1Database, origin: str, cookie: str |
     return html(views.home(origin, rows, cookie, form_html=form), refusal.status)
 
 
-async def route(request: Request, db: D1Database) -> Response:
+async def stats(db: D1Database, origin: str, code: str, cookie: str | None,
+                head: bool) -> Response:
+    found = await links.link(db, code)
+    if found is None:
+        return html(views.page(views.NOT_FOUND, cookie), 404, head=head)
+    summary = await visits.summary(db, code, visits.utc_now().date())
+    return html(views.stats(origin, code, *found, summary, cookie), head=head)
+
+
+def count_click(request: Request, db: D1Database, code: str, defer: Defer) -> None:
+    """Hand the click details to `defer`; nothing here may fail the redirect."""
+    work = visits.record(db, code, request, visits.utc_now())
+    try:
+        defer(work)
+    except Exception as error:
+        work.close()
+        visits.log_failure(error)
+
+
+async def route(request: Request, db: D1Database, defer: Defer) -> Response:
     method = request.method.upper()
     parts = urlsplit(request.url)
     origin = f"{parts.scheme}://{parts.netloc}"
     cookie = request.headers.get("cookie")
     is_htmx = request.headers.get("hx-request") == "true"
     code = code_from_path(parts.path)
-    key = parts.path if parts.path in ALLOW else "code" if code else None
+    stats_of = code_from_path(parts.path.removesuffix("/stats")) \
+        if parts.path.endswith("/stats") else None
+    key = (parts.path if parts.path in ALLOW else "code" if code
+           else "stats" if stats_of else None)
 
     if key and method not in ALLOW[key]:
         return plain("Method not allowed\n", 405, {"allow": ", ".join(ALLOW[key])})
@@ -175,20 +211,33 @@ async def route(request: Request, db: D1Database) -> Response:
         if cross_site(request, origin):
             return plain("Cross-site request refused\n", 403)
         return await post_link(request, db, origin, cookie, is_htmx)
+    if stats_of:
+        return await stats(db, origin, stats_of, cookie, method == "HEAD")
     if code:
         # Only a GET counts; HEAD looks the code up without changing it.
         url = await links.destination(db, code, count=method == "GET")
         if url is not None:
+            if method == "GET":
+                count_click(request, db, code, defer)
             return redirect(url, 302)
     return html(views.page(views.NOT_FOUND, cookie), 404, head=method == "HEAD")
 
 
 class Default(WorkerEntrypoint):
     env: Env
+    ctx: Context
+
+    def defer(self, work: Coroutine[Any, Any, None]) -> None:
+        # waitUntil takes a promise; the task crosses into JS as a proxy, which
+        # is destroyed once the task settles.
+        task = asyncio.ensure_future(work)
+        proxy = create_proxy(task)
+        task.add_done_callback(lambda _: proxy.destroy())
+        self.ctx.waitUntil(proxy)
 
     async def fetch(self, request: Request) -> Response:
         try:
-            return await route(request, self.env.DB)
+            return await route(request, self.env.DB, self.defer)
         except Exception:
             log_failure(f"{request.method.upper()} {urlsplit(request.url).path}")
             # A D1 error answers 503: the traceback goes to the log, never to the

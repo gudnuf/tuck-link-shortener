@@ -17,14 +17,18 @@ ORIGIN = "https://tuck.test"
 HX = {"hx-request": "true", "origin": ORIGIN}
 
 
+def discard(work):
+    work.close()
+
+
 def post(db, body, headers):
     request = Request("POST", f"{ORIGIN}/links", body, {"origin": ORIGIN, **headers})
     with mock.patch.object(links, "new_code", side_effect=["abc234"]):
-        return asyncio.run(entry.route(request, db))
+        return asyncio.run(entry.route(request, db, discard))
 
 
 def get(db, path):
-    return asyncio.run(entry.route(Request("GET", f"{ORIGIN}{path}"), db))
+    return asyncio.run(entry.route(Request("GET", f"{ORIGIN}{path}"), db, discard))
 
 
 def links_state(body):

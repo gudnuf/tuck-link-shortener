@@ -30,7 +30,14 @@
   Other hooks:
     #create-form #url #alias #form-error #links #announce
     #link-<id>                   one row per link, <id> = links.id
-    [data-count]                 the click count cell's number
+    [data-count]                 the click count cell's number, inside
+                                 a.stats-link to /<code>/stats
+    main.stats                   the per-link stats page (docs/clicks/PLAN.md):
+                                 .stats-title, .stats-meta lines, then one
+                                 .stats-group per breakdown (.stats-heading,
+                                 ol.bars of li.bar with .bar-label and
+                                 .bar-count; style="--share: N%" sets the bar
+                                 length), or .stats-empty with no recent clicks.
     [data-short-url]             absolute short URL text; selected as the
                                  clipboard fallback when copying fails
     [data-copy]                  on the Copy button: the absolute short URL
@@ -205,7 +212,7 @@
         <tr id="link-3" class="link" style="view-transition-name: link-3">
           <td class="link-short"><code data-short-url>http://localhost:8787/demo-day</code></td>
           <td class="link-dest"><span class="link-url" title="https://example.com/talks/2026/demo-day?utm_source=slides#agenda">https://example.com/talks/2026/demo-day?utm_source=slides#agenda</span></td>
-          <td class="link-count"><span data-count>12</span></td>
+          <td class="link-count"><a class="stats-link" href="/demo-day/stats"><span data-count>12</span><span class="visually-hidden"> clicks, view stats</span></a></td>
           <td class="link-actions">
             <button class="button copy" type="button" data-copy="http://localhost:8787/demo-day">Copy</button>
             <a class="button open" href="http://localhost:8787/demo-day" target="_blank" rel="noopener">Open</a>
@@ -214,7 +221,7 @@
         <tr id="link-2" class="link" data-state="just-created" style="view-transition-name: link-2">
           <td class="link-short"><code data-short-url>http://localhost:8787/k3m9q2</code> <span class="badge">Just created</span></td>
           <td class="link-dest"><span class="link-url" title="https://example.com/%E4%BD%A0%E5%A5%BD">https://example.com/%E4%BD%A0%E5%A5%BD</span></td>
-          <td class="link-count"><span data-count>0</span></td>
+          <td class="link-count"><a class="stats-link" href="/k3m9q2/stats"><span data-count>0</span><span class="visually-hidden"> clicks, view stats</span></a></td>
           <td class="link-actions">
             <button class="button copy" type="button" data-copy="http://localhost:8787/k3m9q2" data-state="copied" autofocus><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2"/></svg>Copied</button>
             <a class="button open" href="http://localhost:8787/k3m9q2" target="_blank" rel="noopener">Open</a>
@@ -223,7 +230,7 @@
         <tr id="link-1" class="link" style="view-transition-name: link-1">
           <td class="link-short"><code data-short-url>http://localhost:8787/x7p4rw</code></td>
           <td class="link-dest"><span class="link-url" title="http://localhost:8788/landing?x=1#y">http://localhost:8788/landing?x=1#y</span></td>
-          <td class="link-count"><span data-count>1</span></td>
+          <td class="link-count"><a class="stats-link" href="/x7p4rw/stats"><span data-count>1</span><span class="visually-hidden"> clicks, view stats</span></a></td>
           <td class="link-actions">
             <button class="button copy" type="button" data-copy="http://localhost:8787/x7p4rw">Copy</button>
             <a class="button open" href="http://localhost:8787/x7p4rw" target="_blank" rel="noopener">Open</a>
@@ -340,7 +347,7 @@
         <tr id="link-3" class="link" style="view-transition-name: link-3">
           <td class="link-short"><code data-short-url>http://localhost:8787/demo-day</code></td>
           <td class="link-dest"><span class="link-url" title="https://example.com/talks/2026/demo-day?utm_source=slides#agenda">https://example.com/talks/2026/demo-day?utm_source=slides#agenda</span></td>
-          <td class="link-count"><span data-count>12</span></td>
+          <td class="link-count"><a class="stats-link" href="/demo-day/stats"><span data-count>12</span><span class="visually-hidden"> clicks, view stats</span></a></td>
           <td class="link-actions">
             <button class="button copy" type="button" data-copy="http://localhost:8787/demo-day">Copy</button>
             <a class="button open" href="http://localhost:8787/demo-day" target="_blank" rel="noopener">Open</a>
@@ -378,7 +385,7 @@
       <tr id="link-3" class="link" data-state="just-created" style="view-transition-name: link-3">
         <td class="link-short"><code data-short-url>http://localhost:8787/p7rt4w</code> <span class="badge">Just created</span></td>
         <td class="link-dest"><span class="link-url" title="https://example.com/saved">https://example.com/saved</span></td>
-        <td class="link-count"><span data-count>0</span></td>
+        <td class="link-count"><a class="stats-link" href="/p7rt4w/stats"><span data-count>0</span><span class="visually-hidden"> clicks, view stats</span></a></td>
         <td class="link-actions">
           <button class="button copy" type="button" data-copy="http://localhost:8787/p7rt4w" autofocus>Copy</button>
           <a class="button open" href="http://localhost:8787/p7rt4w" target="_blank" rel="noopener">Open</a>
@@ -387,6 +394,27 @@
     </tbody>
   </table>
 </section>
+</section>
+
+<!-- ============================================================ stats -->
+<section class="contract-state" data-contract="stats">
+<p class="contract-label">state: stats (GET /demo-day/stats; one group shown, the page has five)</p>
+<main class="stats">
+  <a class="button home-link" href="/">All links</a>
+  <h1 class="stats-title">localhost:8787/demo-day</h1>
+  <p class="stats-meta"><span class="link-url" title="https://example.com/talks/2026/demo-day">https://example.com/talks/2026/demo-day</span></p>
+  <p class="stats-meta">12 clicks in all. 9 in the last 14 days, 1 of them from bots.</p>
+  <section class="stats-group">
+    <h2 class="stats-heading">Devices</h2>
+    <ol class="bars">
+      <li class="bar" style="--share: 100%"><span class="bar-label">Mobile</span><span class="bar-count">6</span></li>
+      <li class="bar" style="--share: 50%"><span class="bar-label">Desktop</span><span class="bar-count">3</span></li>
+    </ol>
+  </section>
+</main>
+<main class="stats">
+  <p class="stats-empty">No clicks in the last 14 days.</p>
+</main>
 </section>
 
 <!-- ============================================================ 404 -->

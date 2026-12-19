@@ -9,9 +9,11 @@ from __future__ import annotations
 import base64
 import hashlib
 import re
+from datetime import date
 
 from links import CODE_RE, RESERVED, LinkRow, Rejected
 from markup import Markup, h, join
+from visits import Summary
 
 # Without JS, Copy cannot copy. The CSP in entry.py allows this by hash.
 NOSCRIPT = Markup(".copy{display:none}")
@@ -107,7 +109,9 @@ ROW = """<tr id="link-{id}" class="link" role="row"{state} \
 style="view-transition-name: link-{id}">
 <td class="link-short" role="cell"><code data-short-url>{short}</code>{badge}</td>
 <td class="link-dest" role="cell"><span class="link-url" title="{url}">{url}</span></td>
-<td class="link-count" role="cell"><span data-count>{count}</span></td>
+<td class="link-count" role="cell"><a class="stats-link" href="/{code}/stats">\
+<span data-count>{count}</span><span class="visually-hidden">\
+ clicks, view stats</span></a></td>
 <td class="link-actions" role="cell">
 <button class="button copy" type="button" data-copy="{short}" \
 aria-label="Copy {short}"{copy_focus}>Copy</button>
@@ -210,6 +214,7 @@ def row(origin: str, link: LinkRow, created: str | None, focus: str) -> Markup:
     state, badge = JUST_CREATED if is_new else ("", "")
     short = f"{origin}/{link['code']}"
     return h(ROW, id=int(link["id"]), state=state, short=short, badge=badge,
+             code=link["code"],
              copy_focus=AUTOFOCUS if is_new and focus == "copy" else "",
              open_focus=AUTOFOCUS if is_new and focus == "open" else "",
              url=link["url"], count=int(link["clicks"]))
@@ -260,6 +265,60 @@ def created_fragment(origin: str, links: list[LinkRow] | None,
         form(origin, oob=True),
         announce("Short link created"),
     ])
+
+
+STATS = """<main class="stats">
+<a class="button home-link" href="/">All links</a>
+<h1 class="stats-title">{title}</h1>
+<p class="stats-meta"><span class="link-url" title="{url}">{url}</span></p>
+<p class="stats-meta">{meta}</p>
+{body}</main>
+"""
+GROUP = """<section class="stats-group">
+<h2 class="stats-heading">{heading}</h2>
+<ol class="bars">
+{bars}</ol>
+</section>
+"""
+# The bar length is a share of the group's largest count; tuck.css draws it.
+BAR = ('<li class="bar" style="--share: {share}%">'
+       '<span class="bar-label">{label}</span>'
+       '<span class="bar-count">{count}</span></li>\n')
+STATS_EMPTY = Markup('<p class="stats-empty">No clicks in the last 14 days.</p>\n')
+LABELS = {"": "Unknown", "T1": "Tor", "mobile": "Mobile", "tablet": "Tablet",
+          "desktop": "Desktop", "chrome": "Chrome", "safari": "Safari",
+          "firefox": "Firefox", "edge": "Edge", "samsung": "Samsung Internet",
+          "opera": "Opera", "other": "Other"}
+
+
+def clicks(n: int) -> str:
+    return f"{n} click{'' if n == 1 else 's'}"
+
+
+def group(heading: str, items: list[tuple[str, int]]) -> Markup:
+    most = max((n for _, n in items), default=0) or 1
+    bars = join(h(BAR, share=round(100 * n / most), label=label, count=n)
+                for label, n in items)
+    return h(GROUP, heading=heading, bars=bars)
+
+
+def stats(origin: str, code: str, url: str, total: int, summary: Summary,
+          cookie: str | None) -> Markup:
+    recent, bots = summary["total"], summary["bots"]
+    meta = f"{clicks(total)} in all. {recent} in the last 14 days" + (
+        f", {bots} of them from bots." if bots else ".")
+    days = [(f"{d:%b} {d.day}", n) for d, n in
+            ((date.fromisoformat(day), n) for day, n in summary["days"])]
+    body = STATS_EMPTY if not recent else join([
+        group("Last 14 days", days),
+        group("Countries", [(LABELS.get(k, k), n) for k, n in summary["countries"]]),
+        group("Devices", [(LABELS[k], n) for k, n in summary["devices"]]),
+        group("Browsers", [(LABELS[k], n) for k, n in summary["browsers"]]),
+        group("Referrers", [(k or "Direct", n) for k, n in summary["referrers"]]),
+    ])
+    main = h(STATS, title=f"{origin.partition('://')[2]}/{code}", url=url, meta=meta,
+             body=body)
+    return page(main, cookie)
 
 
 def announce(text: str) -> Markup:

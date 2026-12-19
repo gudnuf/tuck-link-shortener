@@ -61,6 +61,7 @@ class D1Result(Protocol):
 class D1Statement(Protocol):
     def bind(self, *values: object) -> D1Statement: ...
     async def first(self) -> dict[str, Any] | None: ...
+    async def run(self) -> object: ...
     async def all(self) -> D1Result: ...
 
 
@@ -201,6 +202,7 @@ INSERT = (
 # The only statement that changes `clicks`: read and increment in one step.
 REDIRECT = "UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url"
 LOOKUP = "SELECT url FROM links WHERE code = ?"
+LINK = "SELECT url, clicks FROM links WHERE code = ?"
 LIST = "SELECT id, code, url, clicks FROM links ORDER BY created_at DESC, id DESC"
 
 
@@ -226,6 +228,12 @@ async def destination(db: D1Database, code: str, *, count: bool) -> str | None:
     """Return the stored URL or None, counting a click when `count` is set."""
     row = await _first(db, REDIRECT if count else LOOKUP, code)
     return row["url"] if row else None
+
+
+async def link(db: D1Database, code: str) -> tuple[str, int] | None:
+    """The stored URL and click count, for the stats page."""
+    row = await _first(db, LINK, code)
+    return (row["url"], int(row["clicks"])) if row else None
 
 
 async def all_links(db: D1Database) -> list[LinkRow]:

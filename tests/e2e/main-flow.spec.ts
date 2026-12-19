@@ -114,7 +114,7 @@ test("keyboard: every stop shows a focus indicator, in the open alias disclosure
   expect(await tabUntil(page, "a.source-link")).toEqual([
     "alias",
     "refresh",
-    ...Array.from({ length: rows }, () => ["button.button.copy", "a.button.open"]).flat(),
+    ...Array.from({ length: rows }, () => ["a.stats-link", "button.button.copy", "a.button.open"]).flat(),
     "a.source-link",
   ]);
 

@@ -44,7 +44,8 @@ class DBError(RuntimeError):
 
 
 class FakeDB:
-    """Statements are named by kind: insert, list, redirect, lookup.
+    """Statements are named by kind: insert, list, redirect, lookup, link,
+    visit (the upsert) and stats. `bound` records each statement's values.
 
     `fail` kinds raise `error` (a DBError by default); `slow` kinds wait that
     many seconds first.
@@ -53,20 +54,34 @@ class FakeDB:
     def __init__(self, fail: set[str] | None = None, slow: dict[str, float] | None = None,
                  error: Exception | None = None):
         self.rows: list[dict] = []
+        self.visits: dict[tuple, int] = {}
+        self.bound: list[tuple[str, tuple]] = []
         self.fail = set(fail or ())
         self.slow = dict(slow or {})
         self.error = error
         self.ran: list[str] = []
 
     def prepare(self, sql: str) -> _Statement:
-        kind = ("insert" if sql.startswith("INSERT") else "list" if sql.startswith("SELECT id")
+        kind = ("visit" if sql.startswith("INSERT INTO visits")
+                else "insert" if sql.startswith("INSERT") else "list" if sql.startswith("SELECT id")
+                else "stats" if sql.startswith("SELECT hour")
+                else "link" if sql.startswith("SELECT url, clicks")
                 else "redirect" if sql.startswith("UPDATE") else "lookup")
         return _Statement(self, kind)
 
     def run(self, kind: str, args: tuple) -> object:
         self.ran.append(kind)
+        self.bound.append((kind, args))
         if kind in self.fail:
             raise self.error or DBError(f"D1_ERROR: {kind} failed")
+        if kind == "visit":
+            self.visits[args] = self.visits.get(args, 0) + 1
+            return None
+        if kind == "stats":
+            code, since = args
+            return [{"hour": k[1], "country": k[2], "device": k[3], "browser": k[4],
+                     "bot": k[5], "referrer_host": k[6], "count": n}
+                    for k, n in self.visits.items() if k[0] == code and k[1] >= since]
         if kind == "insert":
             code, url, is_alias = args
             if any(r["code"] == code for r in self.rows):
@@ -77,6 +92,8 @@ class FakeDB:
         if kind == "list":
             return [dict(r) for r in reversed(self.rows)]
         found = [r for r in self.rows if r["code"] == args[0]]
+        if kind == "link":
+            return {"url": found[0]["url"], "clicks": found[0]["clicks"]} if found else None
         return {"url": found[0]["url"]} if found else None
 
 
@@ -92,14 +109,18 @@ class _Statement:
         await asyncio.sleep(self.db.slow.get(self.kind, 0))
         return self.db.run(self.kind, self.args)
 
+    async def run(self) -> object:
+        await asyncio.sleep(self.db.slow.get(self.kind, 0))
+        return self.db.run(self.kind, self.args)
+
     async def all(self) -> SimpleNamespace:
         await asyncio.sleep(self.db.slow.get(self.kind, 0))
         return SimpleNamespace(results=self.db.run(self.kind, self.args))
 
 
 class Request:
-    def __init__(self, method: str, url: str, body: str = "", headers=None):
-        self.method, self.url, self._body = method, url, body
+    def __init__(self, method: str, url: str, body: str = "", headers=None, cf=None):
+        self.method, self.url, self._body, self.cf = method, url, body, cf
         self.headers = {k.lower(): v for k, v in (headers or {}).items()}
 
     async def text(self) -> str:
