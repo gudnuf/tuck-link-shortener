@@ -38,8 +38,12 @@ content="Tuck turns long URLs into short links and counts every click.">
 </head>
 <body>
 <header class="site-header">
-<a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false">\
-<use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
+<a class="brand" href="/">\
+<svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">\
+<use href="/favicon.svg#ink"></use>\
+<g class="stem"><use href="/favicon.svg#stem"></use>\
+<use class="corner" href="/favicon.svg#corner"></use></g></svg>\
+<span class="brand-name">Tuck</span></a>
 <div class="site-tools">
 <button class="button about-toggle" type="button" popovertarget="about">About</button>
 <div id="about" class="about" popover>

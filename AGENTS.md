@@ -24,7 +24,8 @@ src/links.py              # CODE_RE, RESERVED, ALPHABET, normalize_url, new_code
 src/views.py              # pages and fragments
 src/markup.py             # escape-by-default HTML helper (h, escape, join, Markup)
 client/app.ts             # TypeScript → public/assets/app.js (built, git-ignored)
-public/assets/            # htmx.min.js 2.0.11 (vendored), tuck.css, mark.svg
+public/assets/            # htmx.min.js 2.0.11 (vendored), tuck.css
+public/favicon.svg        # shared with the header
 tests/fixtures/contract.html  # frozen UI contract: every state, ids, data-state values
 tests/fixtures/validation.json  # PLAN.md §4 validation table as literal rows
 tests/unit/               # CPython unit tests: in-memory D1, stubbed js/workers

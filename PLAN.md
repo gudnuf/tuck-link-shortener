@@ -34,7 +34,7 @@ The direction was set with Impeccable. It replaced the first direction, "Folded 
 
 **Rationale.** Tuck is a quick tool used many times a day, so it should read like a steno pad. The page is calm, the one live action is obvious, and the list is easy to scan.
 - **Palette.** An eye-ease green ground and blue-black ink in light mode; carbon-paper indigo in dark mode.
-- **Color roles.** Cobalt marks only the live action: Shorten, then the new row's Copy. Red is reserved for errors and the mark's hook.
+- **Color roles.** Cobalt marks only the live action: Shorten, then the new row's Copy. Red is reserved for errors and the mark's folded corner.
 
 | Token group | Content |
 |---|---|
@@ -42,7 +42,7 @@ The direction was set with Impeccable. It replaced the first direction, "Folded 
 | Color | Ground, ink, muted ink, rule, cobalt action, red error, defined once per theme with `light-dark()`. Errors use text and an icon, never color alone. |
 | Shape | One rounded composer line holds the label, the URL field and Shorten. Pills and hairlines replace bordered boxes. |
 | Focus | A visible ring on every control, at least 3:1 against the ground. Text fields show it as a flat 2px edge on their own border; in error that edge is 3px in the error red, the only indicator. |
-| Motion | Row transitions on create and one turn of the Refresh arrow per press. The first paint is still, so a capture at load shows the finished page. All of it is off under reduced motion. |
+| Motion | The T shakes once on load. The new row unfolds and the T folds on save. Refresh turns its arrow once. All of it is off under reduced motion. |
 
 - **Layout.** A one-line headline sits above the composer. Under it a "Your link" line previews the short link: the origin prefix, then the alias as an inline field with a dashed rule and a pencil (placeholder "random"). The line is always shown. The hint and the form error share one slot of fixed height under it, so a message never moves the list. Refresh is an icon in the list heading. The list is one grid at every width: the short link as the display line (itself the link that opens it, in a new tab), the destination under it, the count, and an icon Copy.
 - **About and footer.** A native `popover` "About" card, which is a bottom sheet at 360px. A footer link goes to the source on GitHub.
@@ -53,7 +53,7 @@ The direction was set with Impeccable. It replaced the first direction, "Folded 
 - [ ] The URL field and the Shorten button are visible without scrolling at 360×640 and at 1440×900. Check: Playwright `toBeInViewport`.
 - [ ] A 2,000-character URL causes no horizontal overflow at 360px. Check: E2E asserts `scrollWidth <= clientWidth`.
 - [ ] Color has one role per hue: cobalt for the live action, red for errors. Check: the Impeccable audit.
-- [ ] Motion lasts 140–220 ms with ease-out (the Refresh arrow turns in 500 ms), and none runs under reduced motion. Check: the reduced-motion E2E finds `document.getAnimations()` empty after a create.
+- [ ] Controls transition in 140–220 ms, the Refresh arrow turns in 500 ms and logo motion finishes in about a second. Reduced motion disables all three. Check: the reduced-motion E2E finds `document.getAnimations()` empty after a create.
 - [ ] Every interactive element shows visible focus. Check: a keyboard-only E2E and the hands-on pass.
 
 ## 4. Phase 1 map
@@ -69,7 +69,8 @@ src/entry.py      # fetch handler, explicit dispatch, HTTP only
 src/links.py      # normalize_url, code/alias rules, SQL
 src/views.py      # pages and fragments
 src/markup.py     # escape-by-default helper (not html.py: it would shadow the stdlib)
-public/assets/    # htmx.min.js (2.0.11), app.js (built), tuck.css, mark.svg
+public/assets/    # htmx.min.js (2.0.11), app.js (built), tuck.css
+public/favicon.svg        # shared with the header
 public/favicon.svg
 tests/integration/  tests/e2e/  tests/fixtures/destination/   # second-origin page on :8788
 playwright.config.ts  README.md  AI_NOTES.md
@@ -183,7 +184,7 @@ The lead acts as a meta-agent. It owns PLAN.md, reviews every diff, integrates, 
 | **0 · Contract freeze** (short; the lead reviews it) | `wrangler.toml`, `pyproject.toml`/`uv.lock`, `package.json` with **all** npm scripts as stubs, `tsconfig.json`, migration 0001, `src/entry.py` route stubs, vendored htmx, `tuck.css` token names, the UI contract and `contract.html` in §4 | Right after the Gate 1 merge | M0: the frozen interfaces |
 | **A · Launch** | `flake.nix`, `flake.lock`, `dev`, `scripts/bootstrap`, `.gitignore` | After M0 | M1 |
 | **B · Core** (sole owner of server, SQL and markup) | `src/**`, `migrations/**` | After M0 | M2–M5, then M7 (alias) |
-| **C · Design** | `public/assets/tuck.css`, `client/app.ts`, `mark.svg`, `public/favicon.svg` | After M0 | M6. Markup changes go to Lane B as requests. |
+| **C · Design** | `public/assets/tuck.css`, `client/app.ts`, `public/favicon.svg` | After M0 | M6. Markup changes go to Lane B as requests. |
 | **D · Verification** | `tests/**`, `playwright.config.ts` | After M0. Installs browsers early (outside the launch path). | Destination fixture and smoke suite by M3. E2E specs run once M5 labels are stable. |
 
 **Protect order.** This is the sequence for getting checks green, not a list of cuts: create → redirect and count → list → persistence across restart → validation and 404 → alias. Polish lanes run in parallel but never block these.
