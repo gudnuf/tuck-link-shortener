@@ -19,6 +19,7 @@ Each decision's time, owner and reason: [docs/process/DECISIONS.md](docs/process
 - A full mobile-first redesign after the first look read as boxy.
 - Strict type checking for the Python, so type breaks get caught.
 - Keep all 14 findings of the second review round, each fixed test-first.
+- No Kotlin Multiplatform client beyond the browser: wanted, but far outside the challenge's scope.
 
 ## What AI got wrong, and how it was caught
 

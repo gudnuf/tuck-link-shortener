@@ -45,9 +45,9 @@ CI (`.github/workflows/ci.yml`) runs everything on every push: pinned actions, r
 - **Server-rendered HTML; htmx where declarative, strict TypeScript where coordinating.** Theme, timeouts, 503 handling and the 15 s poll are typed code in `client/app.ts`. No JSON routes, no CDN.
 - **Works without JavaScript.** Every route is a plain form post or link; htmx swaps fragments.
 - **URL validation on the server.** Only `http`/`https`, no credentials, and no links back to Tuck: its hostname on any port, or a loopback host (`localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`, `0.0.0.0`) on its port. `localhost:8788` passes. WHATWG parsing keeps `faß` distinct from `fass`. Errors state the rule, keeping the input.
-- **Security headers.** A CSP with no inline scripts and `frame-ancestors 'none'`, `nosniff`, and `Referrer-Policy: strict-origin-when-cross-origin`. Cross-site `POST /links` gets 403. All HTML is escaped by default.
 - **What counts as a click.** Every GET of a short link, prefetch and chat unfurlers included; not HEAD or unknown codes.
 - **Polling over websockets**, which on Workers need a Durable Object hub.
+- **One global list, no accounts.** The challenge asks for one page of every link, not accounts. Per-user lists would show each person only their own links, which means recording who made each and, with accounts, sign-in. The human weighed per-browser lists and kept the global one.
 
 Spec, routes and validation table: [PLAN.md](PLAN.md).
 
@@ -55,11 +55,11 @@ Spec, routes and validation table: [PLAN.md](PLAN.md).
 
 - No Firefox, real-phone or screen-reader run. E2E runs Chromium (desktop, 360px) and WebKit (desktop Safari, iPhone 15 emulation); WebKit projects need WebKit installed, as in CI.
 - Open redirect by design: any http(s) destination; no allowlist, reputation check, rate limit or auth, including the review-only preview deploy.
-- One global list, no accounts or pagination: the challenge asks for one page of every link. Deployed, every visitor sees every destination. Next step: a signed session cookie and an owner hash per link, scoping the list.
+- No pagination; deployed, every visitor sees every destination.
 - Without JS, a fast double submit can create two rows.
 - Share and the QR code need JS; Share needs a browser share sheet (`navigator.share`).
 - IDN hosts show as punycode, to defeat look-alikes.
-- Windows: use WSL2. Native `pywrangler dev` fails (uv can't run its downloaded Pyodide); WSL2 Ubuntu passed `./dev` and the integration tests in a one-off CI matrix (`5427f6d`).
+- Windows: use WSL2; native `pywrangler dev` fails. WSL2 Ubuntu passed `./dev` and the integration tests in a one-off CI matrix (`5427f6d`).
 - `nix run` passes create, redirect, count and restart on x86_64 Ubuntu and macOS arm64 in the non-blocking `nix.yml` (`bfe6f81`); aarch64-linux, Intel Macs, NixOS and Linux desktops are untried. CI runs the npm scripts on Ubuntu.
 
 Agents start with [AGENTS.md](AGENTS.md).
