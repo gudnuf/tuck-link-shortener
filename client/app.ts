@@ -189,6 +189,15 @@ document.addEventListener("click", (e) => {
   $("#qr-url", dialog)!.textContent = url;
   // A modal dialog closes on Esc and returns focus to this button by itself.
   dialog.showModal();
+  // WebKit rings the focused Close, and on Linux the opener focus returns to,
+  // even when a pointer opened the dialog (detail 0 is a keyboard click); it
+  // drops the ring only on a fresh focus.
+  const quiet = (el: HTMLElement | null) => { el?.blur(); el?.focus({ focusVisible: false }); };
+  if (e.detail) {
+    quiet($("button", dialog));
+    const opener = target.closest<HTMLElement>(".qr-open");
+    dialog.addEventListener("close", () => quiet(opener), { once: true });
+  }
 });
 
 // One update for the Refresh button, the 15 s poll and returning to the tab.
