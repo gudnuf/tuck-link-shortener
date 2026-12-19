@@ -326,7 +326,11 @@ test.describe("clipboard fallback", () => {
 });
 
 test.describe("content security policy", () => {
-  test.use({ allowedConsoleErrors: /^Executing inline script violates the following Content Security Policy directive\b/ });
+  // Chromium's wording, then WebKit's, for the same blocked inline script.
+  test.use({
+    allowedConsoleErrors:
+      /^(Executing inline script violates the following Content Security Policy directive\b|Refused to execute a script because its hash, its nonce, or 'unsafe-inline' appears in neither the script-src directive nor the default-src directive\b)/,
+  });
 
   test("a full page blocks an inline script by its CSP header", async ({ page }) => {
     await page.addInitScript(() =>
