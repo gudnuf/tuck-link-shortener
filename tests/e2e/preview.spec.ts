@@ -9,6 +9,29 @@ const linksTop = (page: Page) =>
   page.locator("#links").evaluate((el) => el.getBoundingClientRect().y + scrollY);
 const fits = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+// What hides part of the form error, empty when it shows whole: an ancestor
+// up to the form that clips its box, or anything drawn over its last line.
+const clipped = (page: Page) =>
+  formError(page).evaluate((el) => {
+    el.scrollIntoView({ block: "center" });
+    const problems: string[] = [];
+    const box = el.getBoundingClientRect();
+    for (let a = el.parentElement; a; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      const r = a.getBoundingClientRect();
+      if ((s.overflowX !== "visible" || s.overflowY !== "visible") &&
+        (box.top < r.top - 0.5 || box.bottom > r.bottom + 0.5 || box.left < r.left - 0.5 || box.right > r.right + 0.5))
+        problems.push(`clipped by ${a.tagName.toLowerCase()}.${a.className}`);
+      if (a.id === "create-form") break;
+    }
+    const range = document.createRange();
+    range.selectNodeContents(el.lastChild!);
+    const lines = range.getClientRects();
+    const last = lines[lines.length - 1];
+    const hit = document.elementFromPoint(last.x + last.width / 2, last.y + last.height / 2);
+    if (!hit || !el.contains(hit)) problems.push(`last line under ${hit?.tagName.toLowerCase() ?? "nothing"}`);
+    return problems;
+  });
 const uniqueAlias = (info: { workerIndex: number; project: { name: string } }) =>
   `p${Date.now().toString(36)}${info.workerIndex}${info.project.name.length}`;
 // Computed colours as the browser serializes them, to compare without parsing.
@@ -101,35 +124,41 @@ test.describe("alias field", () => {
     expect(error.y - bottom).toBeLessThanOrEqual(24);
   });
 
-  // WCAG 1.4.12 text spacing: with a user's letter spacing of 0.12em the
-  // longest messages may need more than the slot, so the list may move, but
-  // each message still shows whole, clipped by nothing and overlapping
-  // neither the heading nor the list.
-  test("with 0.12em letter spacing an error shows whole, unclipped, above the list", async ({ page }, info) => {
-    await page.goto("/");
-    const cases: [string, string, string][] = [
-      [uniqueUrl(info), "my launch!", "That alias has a space and “!”. Use 3–32 letters, digits or hyphens."],
-      [uniqueUrl(info), "a_b.c!d", "That alias has “_” and more. Use 3–32 letters, digits or hyphens."],
-      [`https://${"a".repeat(64)}.example/`, "", "Use a domain name of up to 253 characters, 63 between dots."],
-    ];
-    for (const [url, alias, message] of cases) {
-      await field(page).fill(url);
-      await aliasField(page).fill(alias);
-      await shorten(page).click();
-      await expect(formError(page)).toHaveText(message);
-      await formError(page).evaluate((el) => (el.style.letterSpacing = "0.12em"));
-      expect(await formError(page).evaluate((el) =>
-        el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), `${message} is not clipped`).toBe(true);
-      const error = (await formError(page).boundingBox())!;
-      const form = (await page.locator("#create-form").boundingBox())!;
-      expect(error.x + error.width, `${message} fits the form`).toBeLessThanOrEqual(form.x + form.width + 0.5);
-      const heading = (await page.locator("#links-title").boundingBox())!;
-      const list = (await page.locator("#links").boundingBox())!;
-      expect(list.y, `the list starts below ${message}`).toBeGreaterThanOrEqual(error.y + error.height);
-      expect(heading.y).toBeGreaterThanOrEqual(error.y + error.height);
-      expect(await fits(page)).toBe(true);
-    }
-  });
+  // The slot holds every message at the default text size. With a user's
+  // letter spacing of 0.12em (WCAG 1.4.12 text spacing) or a larger default
+  // font size the longest messages may need more than the slot, so the list
+  // may move, but each message still shows whole, clipped by nothing and
+  // overlapping neither the heading nor the list.
+  const adjustments: Record<string, (page: Page) => Promise<unknown>> = {
+    "0.12em letter spacing": (page) => formError(page).evaluate((el) => (el.style.letterSpacing = "0.12em")),
+    "a 150% default font size": (page) => page.evaluate(() => (document.documentElement.style.fontSize = "150%")),
+  };
+  for (const [name, adjust] of Object.entries(adjustments)) {
+    test(`with ${name} an error shows whole, unclipped, above the list`, async ({ page }, info) => {
+      await page.goto("/");
+      const cases: [string, string, string][] = [
+        [uniqueUrl(info), "my launch!", "That alias has a space and “!”. Use 3–32 letters, digits or hyphens."],
+        [uniqueUrl(info), "a_b.c!d", "That alias has “_” and more. Use 3–32 letters, digits or hyphens."],
+        [`https://${"a".repeat(64)}.example/`, "", "Use a domain name of up to 253 characters, 63 between dots."],
+      ];
+      for (const [url, alias, message] of cases) {
+        await field(page).fill(url);
+        await aliasField(page).fill(alias);
+        await shorten(page).click();
+        await expect(formError(page)).toHaveText(message);
+        await adjust(page);
+        expect(await clipped(page), `${message} is not clipped`).toEqual([]);
+        const error = (await formError(page).boundingBox())!;
+        const form = (await page.locator("#create-form").boundingBox())!;
+        expect(error.x + error.width, `${message} fits the form`).toBeLessThanOrEqual(form.x + form.width + 0.5);
+        const heading = (await page.locator("#links-title").boundingBox())!;
+        const list = (await page.locator("#links").boundingBox())!;
+        expect(list.y, `the list starts below ${message}`).toBeGreaterThanOrEqual(error.y + error.height);
+        expect(heading.y).toBeGreaterThanOrEqual(error.y + error.height);
+        expect(await fits(page)).toBe(true);
+      }
+    });
+  }
 
   test.describe("JS disabled", () => {
     test.use({ javaScriptEnabled: false });
