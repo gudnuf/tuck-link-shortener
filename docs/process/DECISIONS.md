@@ -146,3 +146,4 @@ Format: time · decision · why · who decided · alternatives rejected.
 - 23:29 · drop the by-hand steps from README (fb49507) · human asked; bootstrap already runs them · human
 - 23:29 · PR #4 review: merge to dev after blockers; Workers port feasible with caveats, spike the wasm32 build first · Claude, Fable, Neon agree; Codex refused by its cyber filter · lead
 - 23:32 · notes lane parked at 56ac5f7 (0004_notes, own save-error copy) · next base is origin/dev after PR #5 and #4 · lead
+- 23:41 · merged PR #6 (folded-T logo) into phase-1/polish as 2e2dfc8 and deployed it to tuck-preview (version 593a25ea) · human approved both for the recording; CI red only on preview.spec:63, which predates PR #6 and is with the design lane · human
