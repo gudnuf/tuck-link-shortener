@@ -393,11 +393,12 @@ html:not([data-can-copy-image]) #copy-image {
 }
 
 /* Each label is the whole field, so a tap anywhere on it, the alias prefix
-   included, lands in the input. */
-/* The label over the input; the alias's host prefix gives way to it. */
+   included, lands in the input. A long host gives way to the alias, which
+   keeps eleven characters (12ch: WebKit's ch runs narrower than its "0")
+   and leaves room for "localhost:8787/" in full at 360px. */
 .field {
   display: grid;
-  grid-template-columns: minmax(0, max-content) minmax(5ch, 1fr);
+  grid-template-columns: minmax(0, max-content) minmax(12ch, 1fr);
   align-items: center;
   min-width: 0;
   padding: 0.5rem calc(var(--inset) - 0.25rem);
@@ -409,7 +410,7 @@ html:not([data-can-copy-image]) #copy-image {
   background: linear-gradient(var(--rule) 0 0) top / calc(100% - 2 * var(--inset)) 1px no-repeat;
 }
 
-.field:has([aria-invalid="true"]) {
+.field:has([aria-invalid="true"]:not(:focus-visible)) {
   box-shadow: inset 0 0 0 2px var(--red);
 }
 
@@ -507,8 +508,10 @@ html:not([data-can-copy-image]) #copy-image {
   font-weight: 600;
 }
 
-.form-error:empty {
-  display: none;
+/* The slot is reserved, so an error never moves the list: two lines on a
+   phone, one where the form is wide. A longer message still grows it. */
+.form-error {
+  min-height: 2lh;
 }
 
 /* A resend makes the last error stale; hidden, not removed, so nothing jumps. */
@@ -992,7 +995,7 @@ html:not([data-can-copy-image]) #copy-image {
 
   .composer {
     grid-area: 1 / 1 / 2 / 3;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr 1.2fr;
     padding-inline-end: 9.25rem;
   }
 
@@ -1009,6 +1012,7 @@ html:not([data-can-copy-image]) #copy-image {
 
   .form-error {
     grid-area: 2 / 1 / 3 / 3;
+    min-height: 1lh;
   }
 
   .links {
