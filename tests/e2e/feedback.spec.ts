@@ -136,6 +136,10 @@ test.describe("first paint", () => {
   test("the header uses the favicon and tap targets are at least 44px", async ({ page }, info) => {
     await page.goto("/");
     await create(page, uniqueUrl(info));
+    const brand = page.getByRole("link", { name: "Tuck", exact: true });
+    await expect(brand).toHaveAttribute("href", "/");
+    const initial = await brand.locator(".brand-name").evaluate((el) => getComputedStyle(el, "::first-letter").fontSize);
+    expect(initial).toBe("0px");
     await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/favicon.svg");
     await expect(page.locator('.mark use[href="/favicon.svg#ink"]')).toBeVisible();
     await expect(page.locator('.mark use[href="/favicon.svg#stem"]')).toBeVisible();

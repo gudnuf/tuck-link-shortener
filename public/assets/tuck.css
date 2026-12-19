@@ -189,18 +189,30 @@ a {
 }
 
 .brand {
-  gap: 0.5rem;
   min-height: 2.75rem;
   border-radius: 0.5rem;
-  font-size: 1.25rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-size: 1.875rem;
+  font-weight: 850;
+  letter-spacing: -0.055em;
+  line-height: 1;
   text-decoration: none;
 }
 
+.brand-name {
+  margin-inline-start: -0.21em;
+  transform: skewX(-12deg);
+}
+
+/* The SVG supplies the visible T. Keep the whole name for speech and selection. */
+.brand-name::first-letter {
+  font-size: 0;
+  letter-spacing: 0;
+}
+
 .mark {
-  width: 1.7em;
-  height: 1.7em;
+  width: 1.04em;
+  height: 1.04em;
+  transform-origin: 70% 50%;
 }
 
 .mark .stem {
@@ -857,9 +869,9 @@ a {
 @keyframes tuck-shake {
   0%, 100% { transform: none; }
   18% { transform: translate(-3px, -2px) rotate(-20deg) scale(1.22); }
-  35% { transform: translate(3px, -1px) rotate(16deg) scale(1.16); }
+  35% { transform: translate(-1px, -1px) rotate(16deg) scale(1.16); }
   51% { transform: translateX(-2px) rotate(-11deg) scale(1.1); }
-  67% { transform: translateX(1px) rotate(7deg); }
+  67% { transform: rotate(7deg); }
   83% { transform: rotate(-3deg); }
 }
 
