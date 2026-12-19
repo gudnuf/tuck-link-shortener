@@ -44,7 +44,7 @@ class DBError(RuntimeError):
 
 
 class FakeDB:
-    """Statements are named by kind: insert, list, redirect, lookup.
+    """Statements are named by kind: insert, list, ticket, redirect, lookup.
 
     `fail` kinds raise `error` (a DBError by default); `slow` kinds wait that
     many seconds first.
@@ -60,6 +60,7 @@ class FakeDB:
 
     def prepare(self, sql: str) -> _Statement:
         kind = ("insert" if sql.startswith("INSERT") else "list" if sql.startswith("SELECT id")
+                else "ticket" if sql.startswith("SELECT code")
                 else "redirect" if sql.startswith("UPDATE") else "lookup")
         return _Statement(self, kind)
 
@@ -71,12 +72,15 @@ class FakeDB:
             code, url = args
             if any(r["code"] == code for r in self.rows):
                 return None
-            row = {"id": len(self.rows) + 1, "code": code, "url": url, "clicks": 0}
+            row = {"id": len(self.rows) + 1, "code": code, "url": url, "clicks": 0,
+                   "created_at": "2026-12-19T10:42:13.000Z"}
             self.rows.append(row)
             return {"id": row["id"]}
         if kind == "list":
-            return [dict(r) for r in reversed(self.rows)]
+            return [{k: r[k] for k in ("id", "code", "url", "clicks")} for r in reversed(self.rows)]
         found = [r for r in self.rows if r["code"] == args[0]]
+        if kind == "ticket":
+            return {k: found[0][k] for k in ("code", "url", "clicks", "created_at")} if found else None
         return {"url": found[0]["url"]} if found else None
 
 

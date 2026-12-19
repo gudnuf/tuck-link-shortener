@@ -1,5 +1,5 @@
 // PLAN.md §8 E2E: invalid input, taken alias, alias creation, 404 page.
-import { create, expect, field, formError, aliasField, rowFor, shorten, test, uniqueUrl } from "./fixtures";
+import { aliasField, create, expect, field, formError, rowFor, seed, shorten, test, ticketShort, uniqueUrl } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -12,7 +12,8 @@ async function oneFormOneList(page: import("@playwright/test").Page) {
 
 test("invalid input shows the server message, focuses the field, keeps the input and the list", async ({ page }, info) => {
   const existing = uniqueUrl(info);
-  await create(page, existing);
+  await seed(page, existing);
+  await page.goto("/");
   await oneFormOneList(page);
 
   await field(page).fill("example.com/x");
@@ -29,11 +30,14 @@ test("invalid input shows the server message, focuses the field, keeps the input
   await expect(page).toHaveURL(/\/$/);
 });
 
-test("a taken alias shows a 409 message and clears the just-created mark; fixing it creates a row that shows /<alias>", async ({ page }, info) => {
+test("a taken alias shows a 409 message in place; fixing it opens the new link's ticket", async ({ page }, info) => {
   const alias = `t${Date.now().toString(36)}${info.workerIndex}${info.project.name.length}`;
-  const first = await create(page, uniqueUrl(info), alias);
-  await expect(first).toHaveAttribute("data-state", "just-created");
-  await expect(first.getByText("Just created")).toBeVisible();
+  const origin = new URL(page.url()).origin;
+  await create(page, uniqueUrl(info), alias);
+  await expect(page.locator(".ticket .badge")).toHaveText("Created");
+  expect(await ticketShort(page)).toBe(`${origin}/${alias}`);
+  await page.getByRole("link", { name: "Shorten another" }).click();
+  await expect(field(page)).toHaveValue("");
   await page.evaluate(() => ((window as unknown as { marker: number }).marker = 7));
 
   const second = uniqueUrl(info);
@@ -49,23 +53,22 @@ test("a taken alias shows a 409 message and clears the just-created mark; fixing
   await expect(aliasField(page)).toHaveValue(alias);
   await expect(aliasField(page)).toHaveAttribute("aria-invalid", "true");
   await expect(rowFor(page, second)).toHaveCount(0);
-  await expect(first).not.toHaveAttribute("data-state", /.*/);
-  await expect(first.getByText("Just created")).toBeHidden();
   await oneFormOneList(page);
+  // The error swapped in place: the page was not reloaded.
+  expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(7);
 
   await aliasField(page).fill(`${alias}-2`);
   await shorten(page).click();
-  const row = rowFor(page, second);
-  await expect(row).toHaveCount(1);
-  await expect(row.locator("[data-short-url]")).toHaveText(`${new URL(page.url()).origin}/${alias}-2`);
-  await expect(formError(page)).toBeEmpty();
-  expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(7);
+  await expect(page).toHaveURL(`${origin}/links/${alias}-2`);
+  expect(await ticketShort(page)).toBe(`${origin}/${alias}-2`);
 });
 
-test("an unknown code shows the 404 page and its home link returns to the workspace", async ({ page }) => {
-  const res = await page.goto("/no-such-link-here");
-  expect(res?.status()).toBe(404);
-  await expect(page.locator("main")).toHaveAttribute("data-state", "404");
+test("an unknown code or ticket shows the 404 page and its home link returns to the workspace", async ({ page }) => {
+  for (const path of ["/no-such-link-here", "/links/no-such-link-here"]) {
+    const res = await page.goto(path);
+    expect(res?.status(), path).toBe(404);
+    await expect(page.locator("main")).toHaveAttribute("data-state", "404");
+  }
   await page.getByRole("link", { name: "Make a short link" }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(field(page)).toBeVisible();

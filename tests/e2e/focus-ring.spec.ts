@@ -1,11 +1,16 @@
-// A pointer click or a script hand-off never draws a focus ring; a keyboard
+// A pointer click or a page hand-off never draws a focus ring; a keyboard
 // user still sees one on the same controls.
 import type { Locator, Page } from "@playwright/test";
-import { create, expect, field, shorten, tabKey, test, uniqueUrl } from "./fixtures";
+import { create, expect, field, rowFor, seed, shorten, tabKey, test, uniqueUrl } from "./fixtures";
 
 // The outline the control draws right now, and whether it is the focused one.
-const ring = (target: Locator) =>
-  target.evaluate((el) => `${el === document.activeElement ? "focused" : "unfocused"} ${getComputedStyle(el).outlineStyle}`);
+// A row's link draws its ring on ::after, which covers the row.
+const ring = (target: Locator, pseudo: "::after" | null = null) =>
+  target.evaluate((el, pseudo) =>
+    `${el === document.activeElement ? "focused" : "unfocused"} ${getComputedStyle(el, pseudo).outlineStyle}`, pseudo);
+// Save image is a download link; the others are buttons.
+const control = (page: Page, name: string) =>
+  page.getByRole(name === "Save image" ? "link" : "button", { name, exact: true });
 const twoFrames = (page: Page) =>
   page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
@@ -18,74 +23,66 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("a mouse submit hands focus to the new row's Copy without a ring", async ({ page }, info) => {
+test("a mouse submit lands on the ticket with its heading focused and no ring", async ({ page }, info) => {
   await page.goto("/");
-  const row = await create(page, uniqueUrl(info));
-  await expect(row).toHaveAttribute("data-state", "just-created");
-  const copy = row.getByRole("button", { name: /^Copy / });
-  await expect(copy).toBeFocused();
+  await create(page, uniqueUrl(info));
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toBeFocused();
   await twoFrames(page);
-  expect(await ring(copy)).toBe("focused none");
+  expect(await ring(heading)).toBe("focused none");
+});
+
+test("clicking the ticket's buttons and a row's Copy shows no ring", async ({ page }, info) => {
+  const destination = uniqueUrl(info);
+  const code = await seed(page, destination);
+  await page.goto(`/links/${code}`);
+  for (const name of ["Copy link", "Share", "Save image"]) {
+    const button = control(page, name);
+    await button.click();
+    await twoFrames(page);
+    expect(await ring(button), name).toMatch(/ none$/);
+  }
+  await page.goto("/");
+  const copy = rowFor(page, destination).getByRole("button", { name: /^Copy / });
   await copy.click();
   await twoFrames(page);
   expect(await ring(copy)).toMatch(/ none$/);
 });
 
-test("clicking Copy, Share and QR code shows no ring", async ({ page }, info) => {
-  await page.goto("/");
+test("keyboard focus rings a row, its Copy and the ticket's controls", async ({ page }, info) => {
   const destination = uniqueUrl(info);
-  await create(page, destination);
-  // A fresh load: the row is no longer just created.
+  const code = await seed(page, destination);
   await page.goto("/");
-  const row = page.locator("#links").getByRole("row").filter({ hasText: destination });
-  await expect(row).not.toHaveAttribute("data-state", /.*/);
-  for (const name of [/^Copy /, /^Share /, /^QR code for/]) {
-    const button = row.getByRole("button", { name });
-    await button.click();
-    await twoFrames(page);
-    if (/QR/.test(String(name))) {
-      const dialog = page.getByRole("dialog", { name: "QR code" });
-      await expect(dialog).toBeVisible();
-      expect(await ring(dialog.getByRole("button", { name: "Close" }))).toMatch(/ none$/);
-      await dialog.getByRole("button", { name: "Close" }).click();
-      await expect(dialog).toBeHidden();
-      await twoFrames(page);
-    }
-    expect(await ring(button), String(name)).toMatch(/ none$/);
-  }
-});
-
-test("keyboard focus on Copy, Share and QR code shows the ring, and Escape returns it", async ({ page }, info) => {
-  await page.goto("/");
-  const destination = uniqueUrl(info);
-  await create(page, destination);
-  await page.goto("/");
-  const row = page.locator("#links").getByRole("row").filter({ hasText: destination });
+  const row = rowFor(page, destination);
+  await page.keyboard.press(tabKey(page));
   await row.locator("a.short").focus();
-  for (const name of [/^Copy /, /^Share /, /^QR code for/]) {
+  expect(await ring(row.locator("a.short"), "::after")).toBe("focused solid");
+  await page.keyboard.press(tabKey(page));
+  const copy = row.getByRole("button", { name: /^Copy / });
+  await expect(copy).toBeFocused();
+  expect(await ring(copy)).toBe("focused solid");
+
+  await page.goto(`/links/${code}`);
+  await page.locator(".ticket-open").focus();
+  for (const name of ["Copy link", "Share", "Save image"]) {
     await page.keyboard.press(tabKey(page));
-    const button = row.getByRole("button", { name });
+    const button = control(page, name);
     await expect(button).toBeFocused();
-    expect(await ring(button), String(name)).toBe("focused solid");
+    expect(await ring(button), name).toBe("focused solid");
   }
-  const open = row.getByRole("button", { name: /^QR code for/ });
-  await page.keyboard.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "QR code" });
-  await expect(dialog).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await expect(open).toBeFocused();
-  expect(await ring(open)).toBe("focused solid");
 });
 
-test("a keyboard submit still rings the new row's Copy", async ({ page }, info) => {
+test("a keyboard submit focuses the ticket heading without a ring; Tab rings Open", async ({ page }, info) => {
   await page.goto("/");
   await field(page).fill(uniqueUrl(info));
-  await page.keyboard.press(tabKey(page));
-  await expect(shorten(page)).toBeFocused();
+  await shorten(page).focus();
   await page.keyboard.press("Enter");
-  const copy = page.locator('.link[data-state="just-created"]').getByRole("button", { name: /^Copy / });
-  await expect(copy).toBeFocused();
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toBeFocused();
   await twoFrames(page);
-  expect(await ring(copy)).toBe("focused solid");
+  expect(await ring(heading)).toBe("focused none");
+  await page.keyboard.press(tabKey(page));
+  const open = page.locator(".ticket-open");
+  await expect(open).toBeFocused();
+  expect(await ring(open)).toBe("focused solid");
 });

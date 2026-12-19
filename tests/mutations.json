@@ -35,7 +35,7 @@
     "why": "an alias can claim a route name such as links"
   },
   {
-    "file": "src/links.py", "find": "if code not in RESERVED and (", "replace": "if (",
+    "file": "src/links.py", "find": "if code not in RESERVED and await", "replace": "if await",
     "test": "test_links.RandomCodes.test_a_reserved_word_is_skipped_without_an_insert",
     "why": "a random code can land on a reserved name"
   },
@@ -65,9 +65,14 @@
     "why": "another site can create links through a visitor's browser"
   },
   {
-    "file": "src/entry.py", "find": "rows = await rows_or_none(db, SAVE_BUDGET - (time.monotonic() - start))", "replace": "rows = await links.all_links(db)",
-    "test": "test_entry.CommittedCreate.test_list_read_failing_after_the_insert_still_reports_success",
-    "why": "a saved link is reported as failed when the list read fails, so the user saves it twice"
+    "file": "src/links.py", "find": "await _first(db, TICKET, code)", "replace": "await _first(db, REDIRECT, code)",
+    "test": "test_entry.Tickets.test_a_ticket_shows_the_link_and_counts_nothing",
+    "why": "opening a ticket counts a click"
+  },
+  {
+    "file": "src/views.py", "find": "<dt>Goes to</dt><dd>{url}</dd>", "replace": "<dt>Goes to</dt><dd><a href=\"{url}\">{url}</a></dd>",
+    "test": "test_entry.Tickets.test_the_destination_is_escaped_text_and_never_a_link",
+    "why": "the ticket links straight to the destination, so a visit skips the count"
   },
   {
     "file": "src/entry.py", "find": "failed: {type(error).__name__}", "replace": "failed: {error!r}",
@@ -83,5 +88,15 @@
     "file": "src/markup.py", "find": "{k: escape(v) for k", "replace": "{k: v for k",
     "test": "test_entry.Guardrails.test_a_hostile_destination_is_listed_as_escaped_text",
     "why": "a stored destination renders as live HTML"
+  },
+  {
+    "file": "src/entry.py", "find": "if qr and await links.ticket(db, qr[0]):", "replace": "if qr:",
+    "test": "test_entry.QRCodes.test_an_unknown_code_or_format_is_the_404_page",
+    "why": "any well-formed code gets a QR code, saved or not"
+  },
+  {
+    "file": "src/entry.py", "find": "IMMUTABLE = \"public, max-age=31536000, immutable\"", "replace": "IMMUTABLE = \"no-store\"",
+    "test": "test_entry.QRCodes.test_the_svg_is_black_on_white_and_scales",
+    "why": "every ticket view downloads the QR code again"
   }
 ]

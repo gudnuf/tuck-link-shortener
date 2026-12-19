@@ -38,7 +38,7 @@ for (const width of [360, 1280]) {
       await expect(page.locator("#theme-toggle")).toBeVisible();
     });
 
-    test("the preview line keeps the end of the host and a slug that typing never moves", async ({ page }) => {
+    test("the alias field keeps the end of the host and an input that typing never moves", async ({ page }) => {
       const prefix = page.locator(".field-prefix");
       const alias = page.locator("#alias");
       await expect(prefix).toHaveText(`${HOST}/`);
@@ -81,10 +81,8 @@ for (const width of [360, 1280]) {
         expect(outer.x + outer.width).toBeLessThanOrEqual(width);
       }
       expect(await fits(page)).toBe(true);
-      await expect(link).toHaveAttribute("href", short);
+      await expect(link).toHaveAttribute("href", "/links/k3m9q2");
       await expect(row.locator(".copy")).toHaveAttribute("data-copy", short);
-      await expect(row.locator(".share")).toHaveAttribute("data-share", short);
-      await expect(row.locator(".qr-open")).toHaveAttribute("data-qr", short);
     });
   });
 }

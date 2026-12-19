@@ -1,10 +1,10 @@
-// PLAN.md §8 E2E variants: JS disabled, reduced motion, View Transitions removed.
-import { create, expect, field, formError, rowFor, shorten, test, uniqueUrl } from "./fixtures";
+// PLAN.md §8 E2E variants: JS disabled, reduced motion.
+import { create, expect, field, formError, shorten, test, uniqueUrl } from "./fixtures";
 
 test.describe("JS disabled", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("POST redirects to /?created= with the row marked and its short link focused; Refresh lands on /", async ({ page }, info) => {
+  test("POST redirects to the ticket with the badge and its heading focused; Links lands on /", async ({ page }, info) => {
     const destination = uniqueUrl(info);
     // The form posts under the page's own Referrer-Policy: no-referrer would
     // send Origin: null here, which Tuck refuses with 403.
@@ -13,17 +13,21 @@ test.describe("JS disabled", () => {
     await field(page).fill(destination);
     await shorten(page).click();
     expect((await posted).status()).toBe(303);
-    await expect(page).toHaveURL(/\/\?created=[a-km-np-z2-9]{6}$/);
-    const row = rowFor(page, destination);
-    await expect(row).toHaveAttribute("data-state", "just-created");
-    await expect(row).toContainText("Just created");
-    await expect(row.locator("[data-count]")).toHaveText("0");
-    // Copy needs JS, so it is hidden and the short link takes the hand-off focus.
-    await expect(row.locator("[data-copy]")).toBeHidden();
-    await expect(row.getByRole("link", { name: /\(opens in a new tab\)$/ })).toBeFocused();
-    await page.locator("#refresh").click();
+    await expect(page).toHaveURL(/\/links\/[a-km-np-z2-9]{6}\?created=1$/);
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect(heading.locator(".badge")).toHaveText("Created");
+    await expect(heading).toBeFocused();
+    await expect(page.locator(".ticket-dest dd")).toHaveText(destination);
+    await expect(page.locator(".ticket [data-count]")).toHaveText("0");
+    // Copy and Share need JS; Open, the QR code and Save image do not.
+    await expect(page.locator(".ticket .copy")).toBeHidden();
+    await expect(page.locator(".ticket .share")).toBeHidden();
+    await expect(page.locator("#qr-code")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Save image" })).toBeVisible();
+    await expect(page.locator(".ticket-open")).toBeVisible();
+    await page.getByRole("link", { name: "Links" }).click();
     await expect(page).toHaveURL(/:\d+\/$/);
-    await expect(row).not.toHaveAttribute("data-state", /.*/);
+    await expect(page.locator("#links tbody").getByRole("row").filter({ hasText: destination })).toHaveCount(1);
   });
 
   test("an error re-renders the form and focuses the field; loading /links then lands on /", async ({ page }) => {
@@ -45,24 +49,8 @@ test.describe("reduced motion", () => {
 
   test("no animations run and the result is the same", async ({ page }, info) => {
     await page.goto("/");
-    const row = await create(page, uniqueUrl(info));
-    await expect(row).toHaveAttribute("data-state", "just-created");
-    await expect(row.getByRole("button", { name: "Copy" })).toBeFocused();
+    await create(page, uniqueUrl(info));
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
-  });
-});
-
-test.describe("View Transitions removed", () => {
-  test("the result is the same, applied instantly", async ({ page }, info) => {
-    await page.addInitScript(() => {
-      delete (Document.prototype as { startViewTransition?: unknown }).startViewTransition;
-    });
-    await page.goto("/");
-    expect(await page.evaluate(() => "startViewTransition" in document)).toBe(false);
-    const row = await create(page, uniqueUrl(info));
-    await expect(row).toHaveAttribute("data-state", "just-created");
-    await expect(row.locator("[data-count]")).toHaveText("0");
-    await expect(row.getByRole("button", { name: "Copy" })).toBeFocused();
-    await expect(page.locator("#announce")).toHaveText("Short link created");
   });
 });

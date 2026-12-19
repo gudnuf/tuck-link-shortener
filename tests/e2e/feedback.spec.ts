@@ -14,18 +14,6 @@ test("an alias error puts focus in the alias field and describes it with the mes
   await expect(alias).toHaveAccessibleDescription(/That alias is reserved/);
 });
 
-test.describe("refresh", () => {
-  test("a refresh clears the just-created highlight and badge", async ({ page }, info) => {
-    await page.goto("/");
-    const row = await create(page, uniqueUrl(info));
-    await expect(row.getByText("Just created")).toBeVisible();
-    await page.locator("#refresh").click();
-    await expect(page.locator("#announce")).toHaveText(/List updated|new link/);
-    await expect(row).not.toHaveAttribute("data-state", /.*/);
-    await expect(row.getByText("Just created")).toBeHidden();
-  });
-});
-
 test.describe("first paint", () => {
   test("the logo shakes once on load unless motion is reduced", async ({ page }) => {
     await page.addInitScript(() => {
@@ -93,38 +81,6 @@ test.describe("first paint", () => {
   });
 });
 
-test("the corner folds once per saved link and respects reduced motion", async ({ page }, info) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/");
-  // Observe at swap time so a slow assertion cannot miss a short animation.
-  const folds = await page.locator(".mark").evaluateHandle((el) => {
-    const seen = new Set<Animation>();
-    document.addEventListener("htmx:afterSwap", () => {
-      for (const animation of el.getAnimations({ subtree: true })) {
-        if (!(animation instanceof CSSAnimation)) seen.add(animation);
-      }
-    });
-    return seen;
-  });
-  const count = () => folds.evaluate((seen) => seen.size);
-  const settled = () => folds.evaluate((seen) => Promise.all([...seen].map((a) => a.finished.then(() => true))));
-  await field(page).fill(uniqueUrl(info));
-  await aliasField(page).fill("links");
-  await shorten(page).click();
-  await expect(formError(page)).toContainText("reserved");
-  expect(await count()).toBe(0);
-  await page.locator("#alias").fill("");
-  await create(page, uniqueUrl(info));
-  await expect.poll(count).toBe(3);
-  await settled();
-  await create(page, uniqueUrl(info));
-  await expect.poll(count).toBe(6);
-  await settled();
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await create(page, uniqueUrl(info));
-  expect(await count()).toBe(6);
-});
-
 // htmx applies autofocus when the swap settles, 20 ms after the swap by
 // default. A MutationObserver runs before the next paint, so it sees what
 // has focus on the first frame that shows the change: keys typed from then
@@ -151,13 +107,4 @@ test("focus is on the field at fault on the first frame that shows the error", a
   await field(page).press("Enter");
   await expect(formError(page)).toContainText("reserved");
   expect(await seen()).toBe("alias");
-});
-
-test("focus is on Copy on the first frame that shows the new row", async ({ page }, info) => {
-  await page.goto("/");
-  await field(page).fill(uniqueUrl(info));
-  const seen = await focusOnFirstFrame(page, ".link[data-state] .badge");
-  await field(page).press("Enter");
-  await expect(page.locator(".link[data-state]")).toHaveCount(1);
-  expect(await seen()).toMatch(/^Copy/);
 });
