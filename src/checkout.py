@@ -14,16 +14,19 @@ import re
 import secrets
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
 
 from workers import Response
 
 import orders
 import views
-from links import Rejected
+from links import D1Database, Rejected
 from markup import Markup, h, join
 from wallet_client import WalletClient
+
+if TYPE_CHECKING:  # entry imports this module
+    from entry import Request
 
 PREFIX = "/checkout/"
 CAPABILITY = re.compile(r"[A-Za-z0-9_-]{43}")  # secrets.token_urlsafe(32)
@@ -157,7 +160,7 @@ CHANGE = {
 DESTINATION = "SELECT url FROM links WHERE code = ?"
 
 
-def wallet(env: Any) -> WalletClient | None:
+def wallet(env: object) -> WalletClient | None:
     """The wallet client when PAID_MODE is "on"; None keeps Phase 1 behavior."""
     if getattr(env, "PAID_MODE", "off") != "on":
         return None
@@ -174,7 +177,7 @@ def now() -> int:
     return int(time.time())
 
 
-def requester(request: Any) -> tuple[str, dict[str, str]]:
+def requester(request: Request) -> tuple[str, dict[str, str]]:
     """The browser's requester id from its cookie, or a new one and its
     Set-Cookie. A random id, so people behind one shared IP stay apart."""
     found = REQUESTER.search(request.headers.get("cookie") or "")
@@ -186,7 +189,7 @@ def requester(request: Any) -> tuple[str, dict[str, str]]:
                                  f"HttpOnly; SameSite=Lax{secure}"}  # fmt: skip
 
 
-def bot_requester(request: Any, claimed: str, bot_secret: str) -> str | None:
+def bot_requester(request: Request, claimed: str, bot_secret: str) -> str | None:
     """The Nostr user the bot speaks for, or None for a browser.
 
     A `requester` field or a bearer counts only with the bot's secret
@@ -203,8 +206,8 @@ def bot_requester(request: Any, claimed: str, bot_secret: str) -> str | None:
     return claimed
 
 
-async def start(request: Any, db: Any, wallet: WalletClient, alias: str, url: str,
-                claimed: str, is_htmx: bool) -> Response:
+async def start(request: Request, db: D1Database, wallet: WalletClient, alias: str,
+                url: str, claimed: str, is_htmx: bool) -> Response:
     """Reserve `alias` and send the browser to its checkout; raises `Rejected`.
 
     On the web the rate limit counts by client IP, which Cloudflare's edge
@@ -243,7 +246,7 @@ def main(state: str, title: str, body: Markup, cookie: str | None, *,
                         focus=focus), cookie)  # fmt: skip
 
 
-def page(origin: str, capability: str, order: dict[str, Any], state: str, url: str,
+def page(origin: str, capability: str, order: orders.OrderRow, state: str, url: str,
          cookie: str | None, refusal: Rejected | None = None) -> Markup:
     path, short = PREFIX + capability, f"{origin}/{order['alias']}"
     price, change, pending = order["price_sat"], order["change_sat"], state in PENDING
@@ -287,8 +290,8 @@ def unavailable(path: str, cookie: str | None) -> Markup:
     return main("unavailable", TITLES["unavailable"], body, cookie, focus=FOCUS)
 
 
-async def route(request: Any, db: Any, wallet: orders.Wallet,
-                cross_site: Callable[[Any, str], bool]) -> Response:
+async def route(request: Request, db: D1Database, wallet: orders.Wallet,
+                cross_site: Callable[[Request, str], bool]) -> Response:
     """Answer any request under /checkout/; `cross_site` is entry's check."""
     method = request.method.upper()
     parts = urlsplit(request.url)
@@ -323,13 +326,13 @@ async def route(request: Any, db: Any, wallet: orders.Wallet,
     return Response(body or None, status=status, headers={**HTML, **extra})
 
 
-async def _answer(request: Any, db: Any, wallet: orders.Wallet, origin: str,
-                  capability: str, order: dict[str, Any],
+async def _answer(request: Request, db: D1Database, wallet: orders.Wallet, origin: str,
+                  capability: str, order: orders.OrderRow,
                   cookie: str | None) -> tuple[Markup | str, int]:
     # The alias row holds the destination while the order lives; an expired
     # order's alias may already be someone else's.
     held = await db.prepare(DESTINATION).bind(order["alias"]).first()
-    url = held["url"] if held else ""
+    url: str = held["url"] if held else ""
     if request.method.upper() == "POST":
         token = parse_qs(await request.text()).get("token", [""])[0].strip()
         try:
@@ -341,12 +344,12 @@ async def _answer(request: Any, db: Any, wallet: orders.Wallet, origin: str,
         state = await orders.reconcile(db, wallet, order, now())
         if state in PENDING and request.headers.get("hx-request") == "true":
             return "", 204  # the poll found nothing new, so htmx swaps nothing
-    return page(origin, capability, await orders.by_id(db, order["id"]), state,
-                url, cookie), 200  # fmt: skip
+    fresh = await orders.by_id(db, order["id"]) or order
+    return page(origin, capability, fresh, state, url, cookie), 200
 
 
-async def _change(wallet: Any, origin: str, capability: str, order: dict[str, Any],
-                  cookie: str | None) -> tuple[Markup, int]:
+async def _change(wallet: orders.Wallet, origin: str, capability: str,
+                  order: orders.OrderRow, cookie: str | None) -> tuple[Markup, int]:
     """The change claim, the only place the change token is shown. The wallet
     returns the same token until it is spent."""
     path = PREFIX + capability

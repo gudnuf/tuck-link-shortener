@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import hashlib
 import secrets
-from typing import Any, Protocol
+from typing import Any, Protocol, TypedDict, cast
 
-from links import Rejected
+from links import D1Database, Rejected
 from wallet_contract.wallet_validate import ContractError, validate
 
 PRICE_SAT = 10
@@ -28,12 +28,25 @@ UNKNOWN_GRACE_S = 2 * WALLET_TIMEOUT_S
 BASE32 = "abcdefghijklmnopqrstuvwxyz234567"
 
 
+class OrderRow(TypedDict):
+    """An order as BY_ID and BY_CAP select it."""
+
+    id: str
+    alias: str
+    state: str
+    expires_at: int
+    price_sat: int
+    failure: str | None
+    change_sat: int | None
+
+
 class Wallet(Protocol):
     """The wallet client: a validated OrderResult or ErrorResponse, or None
     when the answer is unclear (timeout, network error, contract violation)."""
 
     async def settle(self, request: dict[str, Any]) -> dict[str, Any] | None: ...
     async def order(self, order_id: str) -> dict[str, Any] | None: ...
+    async def change(self, order_id: str) -> dict[str, Any] | None: ...
 
 
 def new_order_id() -> str:
@@ -85,29 +98,32 @@ BY_ID = f"SELECT {COLUMNS} FROM orders WHERE id = ?"
 BY_CAP = f"SELECT {COLUMNS} FROM orders WHERE cap_hash = ?"
 
 
-async def _first(db: Any, sql: str, *args: object) -> dict[str, Any] | None:
+async def _first(db: D1Database, sql: str, *args: object) -> dict[str, Any] | None:
     return await db.prepare(sql).bind(*args).first()
 
 
-async def by_id(db: Any, order_id: str) -> dict[str, Any] | None:
-    return await _first(db, BY_ID, order_id)
+async def by_id(db: D1Database, order_id: str) -> OrderRow | None:
+    # BY_ID and BY_CAP select exactly OrderRow's columns.
+    return cast(OrderRow | None, await _first(db, BY_ID, order_id))
 
 
-async def by_capability(db: Any, capability: str) -> dict[str, Any] | None:
-    return await _first(db, BY_CAP, digest(capability))
+async def by_capability(db: D1Database, capability: str) -> OrderRow | None:
+    return cast(OrderRow | None, await _first(db, BY_CAP, digest(capability)))
 
 
-async def _state(db: Any, order_id: str) -> str:
+async def _state(db: D1Database, order_id: str) -> str:
     row = await _first(db, "SELECT state FROM orders WHERE id = ?", order_id)
+    if row is None:  # no statement deletes an order
+        raise LookupError(order_id)
     return row["state"]
 
 
-async def sweep(db: Any, now: int) -> None:
+async def sweep(db: D1Database, now: int) -> None:
     """Expire reserved orders past their TTL and free their aliases."""
     await db.batch([db.prepare(EXPIRE).bind(now), db.prepare(RELEASE)])
 
 
-async def reserve(db: Any, alias: str, url: str, requester: str, now: int,
+async def reserve(db: D1Database, alias: str, url: str, requester: str, now: int,
                   source: str | None = None) -> tuple[str, str]:
     """Hold `alias` for a new order. Returns (order id, checkout capability).
 
@@ -136,11 +152,11 @@ async def reserve(db: Any, alias: str, url: str, requester: str, now: int,
                    "again later.", 429, field="alias")  # fmt: skip
 
 
-async def start_paying(db: Any, order_id: str, now: int) -> bool:
+async def start_paying(db: D1Database, order_id: str, now: int) -> bool:
     return await _first(db, START, order_id, now) is not None
 
 
-async def activate(db: Any, order_id: str) -> bool:
+async def activate(db: D1Database, order_id: str) -> bool:
     """paid -> active, flipping the alias row in the same D1 transaction."""
     changed, _ = await db.batch(
         [db.prepare(ACTIVATE).bind(order_id), db.prepare(PUBLISH).bind(order_id)]
@@ -148,7 +164,7 @@ async def activate(db: Any, order_id: str) -> bool:
     return bool(changed.results)
 
 
-async def _apply(db: Any, order: dict[str, Any], current: str,
+async def _apply(db: D1Database, order: OrderRow, current: str,
                  result: dict[str, Any] | None, now: int) -> str:
     """Move `order` out of `current` (paying or uncertain) per the wallet."""
     order_id = order["id"]
@@ -173,7 +189,7 @@ async def _apply(db: Any, order: dict[str, Any], current: str,
     return await _state(db, order_id)
 
 
-async def pay(db: Any, wallet: Wallet, order: dict[str, Any], token: str,
+async def pay(db: D1Database, wallet: Wallet, order: OrderRow, token: str,
               now: int) -> str:
     """Try to settle a reserved order with `token`; return the new state.
 
@@ -192,7 +208,7 @@ async def pay(db: Any, wallet: Wallet, order: dict[str, Any], token: str,
     return await _apply(db, order, "paying", await wallet.settle(request), now)
 
 
-async def reconcile(db: Any, wallet: Wallet, order: dict[str, Any], now: int) -> str:
+async def reconcile(db: D1Database, wallet: Wallet, order: OrderRow, now: int) -> str:
     """Finish a `paid` order, or ask the wallet about an `uncertain` one."""
     state = await _state(db, order["id"])
     if state == "paid":

@@ -8,11 +8,11 @@ cannot silently weaken validation.
 """
 
 import re
-from typing import Any
+from typing import Any, cast
 
 from .wallet_schema import SCHEMA
 
-DEFS: dict[str, Any] = SCHEMA["$defs"]
+DEFS = cast(dict[str, Any], SCHEMA["$defs"])
 KEYWORDS = {
     "$ref", "description", "type", "const", "enum", "pattern", "minLength",
     "maxLength", "minimum", "maximum", "required", "properties",
@@ -38,10 +38,8 @@ def validate(name: str, value: Any) -> Any:
 def _check(s: dict[str, Any], v: Any, path: str) -> None:
     if "$ref" in s:
         _check(_resolve(s), v, path)
-    if "type" in s:
-        # bool is an int subclass in Python; JSON true is never an integer.
-        if type(v) is not TYPES[s["type"]]:
-            raise ContractError(path, f"expected {s['type']}")
+    if "type" in s and not _is_type(v, s["type"]):
+        raise ContractError(path, f"expected {s['type']}")
     if "const" in s and v != s["const"]:
         raise ContractError(path, f"expected {s['const']!r}")
     if "enum" in s and v not in s["enum"]:
@@ -71,6 +69,12 @@ def _check(s: dict[str, Any], v: Any, path: str) -> None:
             _check(sub, v[key], f"{path}.{key}")
     if "oneOf" in s or "anyOf" in s:
         _check_union(s, v, path)
+
+
+def _is_type(v: Any, name: str) -> bool:
+    # bool is an int subclass in Python; JSON true is never an integer. A
+    # call, not an inline `type(v) is`, so v stays Any for the checks after it.
+    return type(v) is TYPES[name]
 
 
 def _resolve(s: dict[str, Any]) -> dict[str, Any]:

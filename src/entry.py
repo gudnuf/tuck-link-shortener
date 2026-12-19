@@ -11,7 +11,7 @@ import asyncio
 import sys
 import time
 import traceback
-from typing import Any, Protocol
+from typing import Protocol
 from urllib.parse import parse_qs, urlsplit
 
 from workers import Response, WorkerEntrypoint
@@ -21,6 +21,7 @@ import links
 import views
 from links import CODE_RE, RESERVED, D1Database, LinkRow, Rejected
 from markup import join
+from wallet_client import WalletClient
 
 ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD")}
 
@@ -107,7 +108,7 @@ async def rows_or_none(db: D1Database, timeout: float | None = None
 
 
 async def post_link(request: Request, db: D1Database, origin: str, cookie: str | None,
-                    is_htmx: bool, wallet: Any) -> Response:
+                    is_htmx: bool, wallet: WalletClient | None) -> Response:
     start = time.monotonic()
     fields = parse_qs(await request.text(), keep_blank_values=True)
     raw_url = fields.get("url", [""])[0]
@@ -145,7 +146,8 @@ async def post_link(request: Request, db: D1Database, origin: str, cookie: str |
     return html(views.home(origin, rows, cookie, form_html=form), refusal.status)
 
 
-async def route(request: Request, db: D1Database, wallet: Any = None) -> Response:
+async def route(request: Request, db: D1Database,
+                wallet: WalletClient | None = None) -> Response:
     method = request.method.upper()
     parts = urlsplit(request.url)
     origin = f"{parts.scheme}://{parts.netloc}"

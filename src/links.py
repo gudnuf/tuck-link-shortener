@@ -66,6 +66,7 @@ class D1Statement(Protocol):
 
 class D1Database(Protocol):
     def prepare(self, query: str) -> D1Statement: ...
+    async def batch(self, statements: list[D1Statement]) -> list[D1Result]: ...
 
 
 class Rejected(ValueError):

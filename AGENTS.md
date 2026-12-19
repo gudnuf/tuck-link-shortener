@@ -65,7 +65,7 @@ npm run check:contract              # CSS/TS names must exist in contract.html
 - htmx vs TypeScript: use htmx attributes where declarative behavior is simpler (requests, swaps, triggers, OOB updates). Use explicit, strictly typed TypeScript in `client/app.ts` where coordinating browser behavior reads more clearly in code (theme, focus, visibility, error handling). Don't hand-roll what an `hx-` attribute does, and don't stretch `hx-` attributes into logic.
 - No JSON routes. `src/` is about 735 lines (views.py is 267 of them, the types about 50) and `client/app.ts` about 160 logic lines; grow them only for behavior. Comments explain why.
 - `npm run typecheck` checks TypeScript and Python (pyright strict); new code must pass it. Rows are `links.LinkRow`; D1 and the request are typed by the Protocols in `links.py` and `entry.py`.
-- Phase 2 (paid mode) sizes: `src/*.py` 1303 lines (checkout.py 374, orders.py 203, views.py 278), `client/app.ts` 147 logic lines, `tuck.css` 976 lines.
+- Phase 2 (paid mode) sizes: `src/*.py` 1406 lines (checkout.py 377, orders.py 219, views.py 287), `client/app.ts` 162 logic lines, `tuck.css` 983 lines.
 - No dead code: `tsc` (`noUnusedLocals`/`noUnusedParameters`) and `ruff` must be clean.
 - Tests are written before code; expected values are literals, never produced by the code under test.
 - Do not put local absolute paths, secrets or transcripts in committed files.

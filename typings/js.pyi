@@ -11,5 +11,11 @@ class URL:
     @staticmethod
     def new(url: str, /) -> URL: ...
 
+class AbortSignal:
+    @staticmethod
+    def timeout(ms: float, /) -> AbortSignal: ...
+
+class Request: ...
+
 # Bindings differ per Worker; entry.Default declares its own.
 Env = Any
