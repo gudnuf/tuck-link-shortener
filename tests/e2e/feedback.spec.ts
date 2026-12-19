@@ -32,22 +32,6 @@ test.describe("refresh", () => {
     await expect(row).not.toHaveAttribute("data-state", /.*/);
     await expect(row.getByText("Just created")).toBeHidden();
   });
-
-  test("a refresh while offline says so visibly and logs no console error", async ({ page, context }) => {
-    await page.goto("/");
-    await context.setOffline(true);
-    await page.locator("#refresh").click();
-    const status = page.locator("#announce");
-    await expect(status).toHaveText("Could not refresh. Check your connection and try again.");
-    await expect(status).toBeInViewport();
-    const box = (await status.boundingBox())!;
-    expect(box.width).toBeGreaterThan(100);
-    await context.setOffline(false);
-    await page.locator("#refresh").click();
-    // Other tests share this server, so new rows may have arrived meanwhile.
-    await expect(status).toHaveText(/List updated|new link/);
-    expect((await status.boundingBox())!.width).toBeLessThan(5);
-  });
 });
 
 test.describe("first paint", () => {

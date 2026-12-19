@@ -270,16 +270,29 @@ test.describe("motion with no reduced-motion preference", () => {
 test.describe("offline toast", () => {
   for (const motion of ["reduce", "no-preference"] as const) {
     // PLAN.md §3: failures never animate, with or without reduced motion.
-    test(`with ${motion} motion the toast shows and hides after 6 s without animating`, async ({ page, context }) => {
+    test(`with ${motion} motion the toast shows without animating, gives way to a refresh, and hides after 6 s`, async ({ page, context }) => {
       await page.emulateMedia({ reducedMotion: motion });
       await page.clock.install();
       await page.goto("/");
-      await context.setOffline(true);
-      await page.locator("#refresh").click();
+      const refresh = page.locator("#refresh");
       const toast = page.locator("#announce");
+      await context.setOffline(true);
+      await refresh.click();
+      await expect(toast).toHaveText("Could not refresh. Check your connection and try again.");
       await expect(toast).toHaveAttribute("data-state", "error");
       await expect(toast).toBeInViewport();
+      expect((await toast.boundingBox())!.width).toBeGreaterThan(100);
       expect(await toast.evaluate((el) => el.getAnimations().length)).toBe(0);
+
+      await context.setOffline(false);
+      await refresh.click();
+      // Other tests share this server, so new rows may have arrived meanwhile.
+      await expect(toast).toHaveText(/List updated|new link/);
+      expect((await toast.boundingBox())!.width).toBeLessThan(5);
+
+      await context.setOffline(true);
+      await refresh.click();
+      await expect(toast).toHaveAttribute("data-state", "error");
       await page.clock.runFor(6_100);
       await expect(toast).not.toHaveAttribute("data-state", /.*/);
       await context.setOffline(false);
