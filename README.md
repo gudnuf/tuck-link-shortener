@@ -64,7 +64,7 @@ uv run pywrangler deploy --env preview   # from a clean checkout at a pushed SHA
 
 `[env.preview]` in `wrangler.toml` deploys a separate Worker, `tuck-preview`, on a Cloudflare-hosted subdomain with its own remote D1. Local dev and the tests never touch it, and CI does not deploy. The preview is an open redirector with no rate limit and no access control: it exists for review only.
 
-Preview URL: _(pending: preview URL, owner decision)_
+The preview URL is shared with reviewers directly and is not listed here.
 
 ## What it does
 
