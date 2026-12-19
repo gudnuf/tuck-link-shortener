@@ -5,7 +5,9 @@
 //   cashuAcrash (settles, then drops the connection),
 //   cashuApending (pending until settleLater(orderId) or failLater(orderId)),
 //   cashuAgarbage (200 with an off-contract body).
-// GET /v1/orders/<id>/change answers cashuBchange_<id> for settled change.
+// GET /v1/orders/<id>/change answers cashuBchange_<id> for settled change;
+// claimStates.set(<id>, "spent" | "expired") overrides that claim's state.
+// offline = true drops every connection, as an unreachable wallet does.
 // Like the real wallet, a settled order is stored under its order_id and a
 // repeated settle returns the stored result without settling again.
 import { createServer } from "node:http";
@@ -19,7 +21,7 @@ const FAILURES = {
 
 export async function startFakeWallet(secret) {
   const results = new Map(); // order_id -> stored OrderResult
-  const wallet = { requests: [], settlements: new Map(), results };
+  const wallet = { requests: [], settlements: new Map(), results, claimStates: new Map(), offline: false };
 
   function settled(req, change) {
     const n = (wallet.settlements.get(req.order_id) ?? 0) + 1;
@@ -65,6 +67,7 @@ export async function startFakeWallet(secret) {
     for await (const chunk of req) raw += chunk;
     const body = raw ? JSON.parse(raw) : null;
     wallet.requests.push({ method: req.method, path: req.url, auth: req.headers.authorization, body });
+    if (wallet.offline) return res.destroy();
     if (req.headers.authorization !== `Bearer ${secret}`) {
       return send(res, 401, { code: "unauthorized", message: "Bad bearer secret." });
     }
@@ -81,9 +84,10 @@ export async function startFakeWallet(secret) {
       const stored = results.get(claim[1]);
       if (stored?.status !== "settled") return send(res, 404, { code: "unknown_order", message: "No such order." });
       const some = stored.change_sat > 0;
+      const state = wallet.claimStates.get(claim[1]) ?? (some ? "available" : "none");
       return send(res, 200, {
-        order_id: claim[1], state: some ? "available" : "none", change_sat: stored.change_sat,
-        token: some ? `cashuBchange_${claim[1]}` : null, expires_at: some ? 1_800_604_800 : null,
+        order_id: claim[1], state, change_sat: stored.change_sat,
+        token: state === "available" ? `cashuBchange_${claim[1]}` : null, expires_at: some ? 1_800_604_800 : null,
       });
     }
     const match = req.method === "GET" && req.url.match(/^\/v1\/orders\/(ord_[0-9a-z]{26})$/);

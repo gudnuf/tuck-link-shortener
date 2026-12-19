@@ -2,6 +2,7 @@
 // shutdown. Playwright's webServer passes TUCK_PORT, because its config needs
 // the URL up front; without it the harness picks a free port itself.
 //   TUCK_PORT=8810 node tests/support/serve.mjs
+// TUCK_VARS, a JSON object, becomes Worker env bindings (paid mode).
 // Prints "tuck ready on <origin> (state <dir>)" once it answers.
 import { removeState, startTuck, tempState } from "./tuck.mjs";
 
@@ -28,5 +29,5 @@ if (process.env.TUCK_EXIT_WITH_STDIN) {
   process.stdin.resume();
 }
 
-tuck = await startTuck({ stateDir, port });
+tuck = await startTuck({ stateDir, port, vars: JSON.parse(process.env.TUCK_VARS ?? "{}") });
 console.log(`tuck ready on ${tuck.origin} (state ${stateDir})`);
