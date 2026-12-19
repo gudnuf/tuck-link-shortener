@@ -350,6 +350,12 @@ describe("routes and 404", () => {
     assert.equal((await c.row(code)).count, 0);
   });
 
+  test("/links/ is the All links page, like /links", async () => {
+    const res = await c.request("/links/");
+    assert.equal(res.status, 200);
+    assert.ok(res.body.includes(">All links</h1>"));
+  });
+
   test("htmx is served as JavaScript", async () => {
     const res = await c.request("/assets/htmx.min.js");
     assert.equal(res.status, 200);

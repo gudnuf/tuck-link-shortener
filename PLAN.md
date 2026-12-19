@@ -86,7 +86,7 @@ Lane 0 also commits `tests/fixtures/contract.html`: one static page showing ever
 | Method | Path | Without `HX-Request` | With `HX-Request` | Notes |
 |---|---|---|---|---|
 | GET, HEAD | `/` | 200, the form and the five newest links (`ORDER BY created_at DESC, id DESC LIMIT ?`, bound to 5). If the list cannot be read: 503 with `#links` unavailable and the form intact. | GET: 200, the `#links` fragment of the five newest, with `Vary` and `no-store` | |
-| GET, HEAD | `/links` | 200, the page of every link, newest first (h1 "All links", no form). If the list cannot be read: 503 with `#links` unavailable. | GET: 200, the `#links` fragment of every link, with `Vary` and `no-store` | |
+| GET, HEAD | `/links` (or `/links/`) | 200, the page of every link, newest first (h1 "All links", no form). If the list cannot be read: 503 with `#links` unavailable. | GET: 200, the `#links` fragment of every link, with `Vary` and `no-store` | |
 | POST | `/links` | Success: 303 to `/links/<code>?created=1`. Error: 422 (invalid), 409 (taken or reserved) or 503 (no free code, or D1 failed) re-renders the full page with the input preserved. | Success: 200, empty body, `HX-Redirect: /links/<code>?created=1`. 422/409/503 send the form fragment, which replaces the form; a 503 also announces its message out of band in `#announce`. | `htmx.config.responseHandling` swaps 422, 409 and 503, ahead of the defaults. A 422, 409 or 503 that is not Tuck's `#create-form` fragment (the outer handler's plain text, a proxy's HTML page) is not swapped and shows the form's own error. |
 | GET, HEAD | `/links/<code>` | 200, the ticket; reading it never counts. `?created=1` adds the "Created" badge and autofocuses the heading. Unknown code: the 404 page. D1 failure: 503. | Same | One trailing slash tolerated, like `/:code` |
 | GET, HEAD | `/links/<code>/qr.svg`, `/links/<code>/qr.png` | 200, the QR code for the short URL (segno, black on white, PNG at 16 px a module) with `Cache-Control: public, max-age=31536000, immutable`; never counts. Unknown code: the 404 page. | Same | |
@@ -95,7 +95,7 @@ Lane 0 also commits `tests/fixtures/contract.html`: one static page showing ever
 | any other | known path | 405 with `Allow` (`/`: GET, HEAD; `/links`: GET, HEAD, POST; `/links/<code>` and its QR codes, `/:code`: GET, HEAD) | Same | |
 | static | `/assets/*`, `/favicon.svg`, `/llms.txt`, `/manifest.webmanifest`, `/apple-touch-icon.png` | Served by Wrangler assets before the Worker runs; `/llms.txt` is `text/plain; charset=utf-8` and `/manifest.webmanifest` is `application/manifest+json`. Their dots keep them out of `CODE_RE`. A missing asset falls through to a 404 because it is multi-segment, and never reaches code lookup. | | |
 
-Dispatch is explicit. Known routes are matched first. Then `/:code` matches only a single path segment that, once lowercased and stripped of one trailing slash, matches `^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])\Z` (`\Z`, because `$` also matches before a trailing newline). Anything else is a 404 without a database query.
+Dispatch is explicit. `/links/` is treated as `/links` for every method. Known routes are matched first. Then `/:code` matches only a single path segment that, once lowercased and stripped of one trailing slash, matches `^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])\Z` (`\Z`, because `$` also matches before a trailing newline). Anything else is a 404 without a database query.
 
 ### Data
 ```sql

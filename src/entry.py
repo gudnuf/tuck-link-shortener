@@ -169,13 +169,15 @@ async def post_link(request: Request, db: D1Database, origin: str, cookie: str |
 async def route(request: Request, db: D1Database) -> Response:
     method = request.method.upper()
     parts = urlsplit(request.url)
+    # One trailing slash is tolerated, as on /<code>/ and /links/<code>/.
+    path = "/links" if parts.path == "/links/" else parts.path
     origin = f"{parts.scheme}://{parts.netloc}"
     cookie = request.headers.get("cookie")
     is_htmx = request.headers.get("hx-request") == "true"
-    code = code_from_path(parts.path)
-    ticket = ticket_from_path(parts.path)
-    qr = qr_from_path(parts.path)
-    key = (parts.path if parts.path in ALLOW else "code" if code
+    code = code_from_path(path)
+    ticket = ticket_from_path(path)
+    qr = qr_from_path(path)
+    key = (path if path in ALLOW else "code" if code
            else "ticket" if ticket else "qr" if qr else None)
 
     if key and method not in ALLOW[key]:
