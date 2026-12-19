@@ -62,8 +62,11 @@ step "npm run build"
 npm run --silent build >&2
 done_step
 
+# In a terminal Wrangler asks before migrating, and closed stdin aborts that
+# prompt, so the server would start on an empty database. --force is for this
+# local database only; remote migrations keep the prompt.
 step "applying D1 migrations"
-uv run pywrangler d1 migrations apply DB --local --persist-to "$STATE" >&2
+uv run pywrangler d1 migrations apply DB --local --persist-to "$STATE" --force >&2
 done_step
 
 # The server runs in its own process group (job control on), so one signal to
