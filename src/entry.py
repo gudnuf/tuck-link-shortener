@@ -201,12 +201,13 @@ async def route(request: Request, db: D1Database) -> Response:
     key = parts.path if parts.path in ALLOW else "code" if code else None
 
     # POST on a code is allowed only for a note; links keep their 405.
-    if code and method == "POST" and (note := await notes.lookup(db, code)):
-        if cross_site(request, origin):
-            return plain("Cross-site request refused\n", 403)
-        return await unlock_note(request, db, code, note, cookie)
-    if key and method not in ALLOW[key]:
+    note = await notes.lookup(db, code) if code and method == "POST" else None
+    if key and method not in ALLOW[key] and note is None:
         return plain("Method not allowed\n", 405, {"allow": ", ".join(ALLOW[key])})
+    if key and method == "POST" and cross_site(request, origin):
+        return plain("Cross-site request refused\n", 403)
+    if code and note is not None:
+        return await unlock_note(request, db, code, note, cookie)
     if key == "/":
         created = parse_qs(parts.query).get("created", [None])[0]
         rows = await rows_or_none(db)
@@ -217,13 +218,9 @@ async def route(request: Request, db: D1Database) -> Response:
             return redirect("/", 303)
         return html(views.links_section(origin, await links.all_links(db)))
     if key == "/links":
-        if cross_site(request, origin):
-            return plain("Cross-site request refused\n", 403)
         return await post_link(request, db, origin, cookie, is_htmx)
     if key == "/notes" and method != "POST":
         return html(notes.create_page(cookie), head=method == "HEAD")
-    if key in ("/notes", "/notes/preview") and cross_site(request, origin):
-        return plain("Cross-site request refused\n", 403)
     if key == "/notes":
         return await post_note(request, db, cookie)
     if key == "/notes/preview":
