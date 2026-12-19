@@ -1,8 +1,9 @@
 // scripts/bootstrap refuses a busy port and suggests another. The suggestion
 // must not be the busy port itself. In a real terminal it migrates a fresh
-// database without asking for confirmation.
+// database without asking for confirmation, and leaves node_modules alone.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { statSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -46,12 +47,14 @@ test("bootstrap migrates a fresh database in a terminal without a prompt", async
   const cmd = underTerminal(["bash", join(ROOT, "scripts/bootstrap")]);
   if (!cmd) return t.skip("`script` is not available");
   const port = await freePort();
+  const wrangler = join(ROOT, "node_modules/.bin/wrangler");
+  const before = statSync(wrangler).ino;
 
   // stdin is /dev/null, so nobody can answer a prompt. Once the server
   // starts, SIGTERM to bootstrap runs its trap, which stops the server's
   // process group.
   const child = spawn(cmd[0], cmd[1], {
-    env: { ...process.env, TUCK_PORT: String(port), TUCK_STATE: ttyState, NO_COLOR: "1" },
+    env: { ...process.env, TUCK_PORT: String(port), TUCK_STATE: ttyState, TUCK_SKIP_INSTALL: "1", NO_COLOR: "1" },
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });
@@ -85,6 +88,9 @@ test("bootstrap migrates a fresh database in a terminal without a prompt", async
     }
   }
 
+  // Other test files run `npx wrangler` (through pywrangler) at the same time,
+  // so an `npm ci` here deletes their wrangler mid-run.
+  assert.equal(statSync(wrangler).ino, before, "bootstrap reinstalled node_modules");
   assert.doesNotMatch(out, /About to apply/);
   assert.match(out, /0001_links\.sql.*✅/);
   const stray = spawnSync("pgrep", ["-f", ttyState], { encoding: "utf8" });
