@@ -15,7 +15,7 @@ Every decision, with its time, owner and reason, is logged in [docs/process/DECI
 - The htmx vs TypeScript rule (declarative in `hx-`, coordination in typed code).
 - A full mobile-first redesign after the first look read as boxy.
 - Strict type checking for the Python, so contributors cannot break types unnoticed.
-- Which review findings to fix and which to list as limits.
+- How far to take the second review round: all 14 follow-up findings were fixed, each test-first.
 
 ## What AI got wrong, and how it was caught
 
@@ -23,7 +23,7 @@ Every decision, with its time, owner and reason, is logged in [docs/process/DECI
 - **IDNA 2003 host encoding.** The first validator used Python's `idna` codec, which maps `faß` to `fass`, a different domain from the one browsers visit. A release reviewer caught it; hosts now go through the Worker's WHATWG URL parser, with a test for `faß`.
 - **`no-referrer` broke the no-JS form.** With the common hardening choice `Referrer-Policy: no-referrer`, Chromium sends `Origin: null` on the plain form POST, and Tuck's own cross-site check returns 403. The no-JS E2E variant failed with it; the policy is `strict-origin-when-cross-origin`, and a test now pins it.
 - **A double-submit race.** The test lane found a rapid double click could create two rows: htmx re-enabled the button before the swap finished. The fix (`a90d396`) keeps the form pending until the swap; the repeated test went from 74/80 to 80/80.
-- **A lane force-pushed its own branch.** The lead then banned history rewrites for every lane: a moved base is merged in, never rebased.
+- **A simplification removed a rule it thought was redundant.** The pass dropped the reduced-motion rule for view-transition pseudo-elements, assuming zeroed durations covered it. The reduced-motion E2E then failed about 1 run in 12; the lane traced it, restored the rule and showed 210/210 on repeat.
 
 ## How output is verified
 
