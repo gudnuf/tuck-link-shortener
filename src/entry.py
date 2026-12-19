@@ -25,8 +25,8 @@ RETARGET = {"hx-retarget": "#create-form", "hx-reswap": "outerHTML"}
 # Scripts come only from Tuck. The one inline <style> (hiding Copy without JS)
 # is allowed by its hash. Style attributes carry only per-row
 # view-transition-name values, and the one data: image is the mark's CSS mask.
-# no-referrer would make browsers send `Origin: null` on same-origin POSTs,
-# which cross_site() refuses.
+# no-referrer makes Chromium send `Origin: null` on the no-JS form POST, which
+# cross_site() refuses (variants.spec.ts fails with it).
 SECURITY = {
     "x-content-type-options": "nosniff",
     "referrer-policy": "strict-origin-when-cross-origin",
