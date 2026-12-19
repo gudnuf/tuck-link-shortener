@@ -116,3 +116,4 @@ Format: time · decision · why · who decided · alternatives rejected.
 - 22:10 · docs/process/STATE.md stays in the repo as evidence of the process and is rewritten as a short chronological account. · Human decision. · human
 - 22:10 · WebKit gets tested: desktop Safari and an iPhone-sized WebKit project, also in CI. Product bugs found there are routed after the design merge. · Human: Safari had never run. · human
 - 22:10 · Phase 2 change is custodial until claimed (human: yes). · Human decision. · human
+- 22:14 · No per-user link ownership; the README limit now gives the reason (the must-have lists every link), the deployed privacy cost and the next step (signed session cookie, owner hash, scoped list). · Human: sharpen the README instead of adding a 'yours' marker. · human

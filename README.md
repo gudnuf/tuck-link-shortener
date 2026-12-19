@@ -51,7 +51,7 @@ The full spec, routes and validation table are in [PLAN.md](PLAN.md).
 
 - No WebKit, Firefox, real-phone or screen-reader run. E2E runs in Chromium (desktop and 360px); a WebKit project runs only where WebKit is installed.
 - Open redirect by design: any http(s) destination, no allowlist or reputation check, no rate limit, no auth. This includes the preview deploy, which is for review only and is shared with reviewers directly.
-- One global, unbounded list (no accounts, no pagination).
+- One global list with no accounts or pagination, because the challenge asks for a page showing every link. Deployed, that exposes every destination to every visitor. Next step: a signed, HTTP-only session cookie, an owner hash on each link, and the list scoped to its owner.
 - Counts include prefetch and chat unfurlers.
 - Without JS, a fast double submit can create two rows; the fix is client-side.
 - IDN hosts show as punycode on purpose, to defeat look-alike hosts.
