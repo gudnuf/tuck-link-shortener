@@ -143,10 +143,8 @@ INSERT = (
 )
 # The only statement that changes `clicks`: read and increment in one step.
 # A reserved alias (Phase 2 checkout) neither redirects nor lists.
-REDIRECT = (
-    "UPDATE links SET clicks = clicks + 1 WHERE code = ? AND status = 'active' "
-    "RETURNING url"
-)
+REDIRECT = """UPDATE links SET clicks = clicks + 1
+WHERE code = ? AND status = 'active' RETURNING url"""
 LOOKUP = "SELECT url FROM links WHERE code = ? AND status = 'active'"
 LIST = (
     "SELECT id, code, url, clicks FROM links WHERE status = 'active' "

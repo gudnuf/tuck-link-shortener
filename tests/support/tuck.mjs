@@ -57,7 +57,8 @@ function exitOnSignals() {
   }
 }
 
-export async function startTuck({ stateDir, port, readyTimeoutMs = 180_000 } = {}) {
+// `vars` become `--var KEY:VALUE` flags (Worker env bindings), e.g. paid mode.
+export async function startTuck({ stateDir, port, vars = {}, readyTimeoutMs = 180_000 } = {}) {
   exitOnSignals();
   stateDir = resolve(stateDir ?? tempState());
   port ??= await freePort();
@@ -74,7 +75,8 @@ export async function startTuck({ stateDir, port, readyTimeoutMs = 180_000 } = {
   const child = spawn(
     "uv",
     ["run", "pywrangler", "dev", "--persist-to", stateDir, "--port", String(port),
-      "--inspector-port", String(inspector)],
+      "--inspector-port", String(inspector),
+      ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])],
     { cwd: ROOT, env: ENV, detached: true, stdio: ["ignore", "pipe", "pipe"] },
   );
   live.add(child);

@@ -12,9 +12,12 @@ from urllib.parse import parse_qs, urlsplit
 
 from workers import Response, WorkerEntrypoint
 
+import checkout
 import links
+import orders
 import views
 from links import CODE_RE, RESERVED, Rejected
+from wallet_client import WalletClient
 
 ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD")}
 
@@ -53,13 +56,21 @@ def cross_site(request: Any, origin: str) -> bool:
 
 
 async def create(request: Any, db: Any, origin: str, cookie: str | None,
-                 is_htmx: bool) -> Response:
+                 is_htmx: bool, wallet: orders.Wallet | None) -> Response:
     fields = parse_qs(await request.text(), keep_blank_values=True)
     raw_url = fields.get("url", [""])[0]
     raw_alias = fields.get("alias", [""])[0]
     try:
         url = links.normalize_url(raw_url, own_origin=origin)
-        code = await links.create(db, url, links.parse_alias(raw_alias))
+        alias = links.parse_alias(raw_alias)
+        if alias and wallet:
+            # Paid mode: an alias is only ever held here, never created free.
+            _, capability = await orders.reserve(
+                db, alias, url, checkout.requester(request), checkout.now())
+            if is_htmx:
+                return html("", 200, {"hx-redirect": checkout.PREFIX + capability})
+            return redirect(checkout.PREFIX + capability, 303)
+        code = await links.create(db, url, alias)
     except Rejected as error:
         refusal = error
     except Exception:
@@ -80,7 +91,8 @@ async def create(request: Any, db: Any, origin: str, cookie: str | None,
     return html(views.home(origin, rows, cookie, form_html=form), refusal.status)
 
 
-async def route(request: Any, db: Any) -> Response:
+async def route(request: Any, db: Any,
+                wallet: orders.Wallet | None = None) -> Response:
     method = request.method.upper()
     parts = urlsplit(request.url)
     origin = f"{parts.scheme}://{parts.netloc}"
@@ -102,7 +114,16 @@ async def route(request: Any, db: Any) -> Response:
     if key == "/links":
         if cross_site(request, origin):
             return plain("Cross-site request refused\n", 403)
-        return await create(request, db, origin, cookie, is_htmx)
+        return await create(request, db, origin, cookie, is_htmx, wallet)
+    capability = parts.path.removeprefix(checkout.PREFIX)
+    if wallet and parts.path.startswith(checkout.PREFIX) and "/" not in capability:
+        if method not in ("GET", "POST"):
+            return plain("Method not allowed\n", 405, {"allow": "GET, POST"})
+        if method == "POST" and cross_site(request, origin):
+            return plain("Cross-site request refused\n", 403)
+        body, status = await checkout.handle(request, db, wallet, origin, capability,
+                                             cookie)  # fmt: skip
+        return html(body, status)
     if code:
         # Only a GET counts; HEAD looks the code up without changing it.
         url = await links.destination(db, code, count=method == "GET")
@@ -111,10 +132,18 @@ async def route(request: Any, db: Any) -> Response:
     return html(views.page(views.NOT_FOUND, cookie), 404, head=method == "HEAD")
 
 
+def paid_wallet(env: Any) -> WalletClient | None:
+    """The wallet client when PAID_MODE is "on"; None keeps Phase 1 behavior."""
+    if getattr(env, "PAID_MODE", "off") != "on":
+        return None
+    url, secret = getattr(env, "WALLET_URL", ""), getattr(env, "WALLET_SECRET", "")
+    return WalletClient(url, secret)
+
+
 class Default(WorkerEntrypoint):
     async def fetch(self, request: Any) -> Response:
         try:
-            return await route(request, self.env.DB)
+            return await route(request, self.env.DB, paid_wallet(self.env))
         except Exception:
             # A D1 error answers 503: no traceback, and no 302 for a failed count.
             return plain("Tuck could not reach its database. Try again.\n", 503,

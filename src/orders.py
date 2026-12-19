@@ -168,7 +168,7 @@ async def pay(db: Any, wallet: Wallet, order: dict[str, Any], token: str,
     try:
         validate("SettleRequest", request)
     except ContractError:
-        raise Rejected("That is not a Cashu token. Nothing was spent.", 422,
+        raise Rejected("That is not a Cashu token.", 422,
                        field="token") from None  # fmt: skip
     await sweep(db, now)
     if not await start_paying(db, order["id"], now):

@@ -1,0 +1,221 @@
+// Paid mode (PLAN.md §9 payment cases) as far as the Worker can observe them:
+// one real Tuck process with PAID_MODE on, talking to the fake wallet in
+// tests/support/fake-wallet.mjs. Mint-side facts (the payer's token stays
+// spendable, change redeems at Testnut) belong to the wallet's own tests.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { after, before, describe, test } from "node:test";
+import { client } from "../support/http.mjs";
+import { startFakeWallet } from "../support/fake-wallet.mjs";
+import { ROOT, removeState, startTuck } from "../support/tuck.mjs";
+
+const SECRET = "test-only-bearer";
+const DEST = "https://example.com/paid?x=1";
+
+let tuck;
+let wallet;
+let c;
+let requesters = 0;
+
+before(async () => {
+  wallet = await startFakeWallet(SECRET);
+  tuck = await startTuck({ vars: { PAID_MODE: "on", WALLET_URL: wallet.url, WALLET_SECRET: SECRET } });
+  c = client(tuck.origin);
+}, { timeout: 240_000 });
+
+after(async () => {
+  await tuck?.stop();
+  if (tuck) removeState(tuck.stateDir);
+  await wallet?.stop();
+});
+
+// Each reservation comes from its own requester: one open order per requester.
+async function reserve(alias, headers = {}) {
+  const ip = `198.51.100.${++requesters}`;
+  const res = await c.post({ url: DEST, alias }, { "cf-connecting-ip": ip, ...headers });
+  assert.equal(res.status, 303, res.body.slice(0, 300));
+  const path = res.headers.get("location");
+  assert.match(path, /^\/checkout\/[A-Za-z0-9_-]{43}$/);
+  return path;
+}
+
+function pay(path, token) {
+  return c.request(path, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", origin: tuck.origin },
+    body: new URLSearchParams({ token }).toString(),
+  });
+}
+
+const stateOf = (res) => res.body.match(/Order state: <strong>(\w+)<\/strong>/)?.[1];
+const settles = () => wallet.requests.filter((r) => r.path === "/v1/settle");
+const lastOrderId = () => settles().at(-1).body.order_id;
+
+async function payExpect(path, token, state, status = 200) {
+  const res = await pay(path, token);
+  assert.equal(res.status, status);
+  assert.equal(stateOf(res), state);
+  return res;
+}
+
+describe("reservation", () => {
+  test("an alias is held, not created: 404 and unlisted until paid", async () => {
+    const path = await reserve("held-alias");
+    const page = await c.request(path);
+    assert.equal(page.status, 200);
+    assert.equal(stateOf(page), "reserved");
+    assert.equal((await c.request("/held-alias")).status, 404);
+    assert.equal((await c.request("/held-alias", { method: "HEAD" })).status, 404);
+    assert.equal(await c.row("held-alias"), undefined);
+    assert.equal((await c.post({ url: DEST, alias: "held-alias" }, { "cf-connecting-ip": "203.0.113.1" })).status, 409);
+  });
+
+  test("random links stay free", async () => {
+    const code = await c.create(DEST);
+    assert.equal((await c.request(`/${code}`)).status, 302);
+    assert.equal(settles().length, 0);
+  });
+
+  test("htmx gets HX-Redirect to the checkout", async () => {
+    const res = await c.post({ url: DEST, alias: "htmx-alias" },
+      { "cf-connecting-ip": "203.0.113.2", "hx-request": "true" });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("hx-redirect"), /^\/checkout\/[A-Za-z0-9_-]{43}$/);
+  });
+
+  test("one open reservation per requester", async () => {
+    const headers = { "cf-connecting-ip": "203.0.113.3" };
+    assert.equal((await c.post({ url: DEST, alias: "one-open-a" }, headers)).status, 303);
+    assert.equal((await c.post({ url: DEST, alias: "one-open-b" }, headers)).status, 429);
+  });
+
+  test("an unknown capability is a 404", async () => {
+    assert.equal((await c.request(`/checkout/${"a".repeat(43)}`)).status, 404);
+  });
+});
+
+describe("payment cases", () => {
+  test("exact: active, redirects and counts; bearer and body sent", async () => {
+    const path = await reserve("pay-exact");
+    await payExpect(path, "cashuAexact", "active");
+    const sent = settles().at(-1);
+    assert.equal(sent.auth, `Bearer ${SECRET}`);
+    assert.match(sent.body.order_id, /^ord_[a-z2-7]{26}$/);
+    assert.deepEqual(sent.body, { order_id: sent.body.order_id, token: "cashuAexact", price_sat: 10 });
+    assert.equal(wallet.settlements.get(sent.body.order_id), 1);
+    const hop = await c.request("/pay-exact");
+    assert.equal(hop.status, 302);
+    assert.equal(hop.headers.get("location"), DEST);
+    assert.equal((await c.row("pay-exact")).count, 1);
+  });
+
+  test("overpaid: active, change recorded", async () => {
+    const path = await reserve("pay-over");
+    const res = await payExpect(path, "cashuAover", "active");
+    assert.match(res.body, /Your change of 5 sat is held for you\./);
+  });
+
+  test("underpaid: reserved, not spent, and a retry can pay", async () => {
+    const path = await reserve("pay-under");
+    const res = await payExpect(path, "cashuAunder", "reserved");
+    assert.match(res.body, /worth less than the price and fees\. Nothing was spent\./);
+    assert.equal((await c.request("/pay-under")).status, 404);
+    await payExpect(path, "cashuAexact", "active");
+  });
+
+  test("garbled token: 422 and no wallet request", async () => {
+    const path = await reserve("pay-garbled");
+    const before = wallet.requests.length;
+    const res = await payExpect(path, "not a token", "reserved", 422);
+    assert.match(res.body, /That is not a Cashu token\. Nothing was spent\./);
+    assert.equal(wallet.requests.length, before);
+  });
+
+  test("wrong mint and already spent: reserved with a clear message", async () => {
+    const path = await reserve("pay-wrong");
+    assert.match((await payExpect(path, "cashuAwrongmint", "reserved")).body, /Testnut mint only/);
+    assert.match((await payExpect(path, "cashuAspent", "reserved")).body, /already spent/);
+    assert.equal(wallet.settlements.get(lastOrderId()), undefined);
+  });
+
+  test("replay after success: unchanged, no new wallet call", async () => {
+    const path = await reserve("pay-replay");
+    await payExpect(path, "cashuAexact", "active");
+    const before = wallet.requests.length;
+    await payExpect(path, "cashuAexact", "active");
+    assert.equal((await c.request(path)).status, 200);
+    assert.equal(wallet.requests.length, before);
+  });
+
+  test("simultaneous submits: one wallet call, one settlement", async () => {
+    const path = await reserve("pay-twice");
+    const before = settles().length;
+    const both = await Promise.all([pay(path, "cashuAslow"), pay(path, "cashuAslow")]);
+    assert.deepEqual(both.map((r) => r.status), [200, 200]);
+    assert.equal(settles().length, before + 1);
+    assert.equal(wallet.settlements.get(lastOrderId()), 1);
+    assert.equal(stateOf(await c.request(path)), "active");
+  });
+
+  test("mint outage: reserved, then a retry pays", async () => {
+    const path = await reserve("pay-outage");
+    assert.match((await payExpect(path, "cashuAoutage", "reserved")).body, /The mint did not answer/);
+    await payExpect(path, "cashuAexact", "active");
+  });
+
+  test("crash after the mint accepts: uncertain, then reconciled once", async () => {
+    const path = await reserve("pay-crash");
+    await payExpect(path, "cashuAcrash", "uncertain");
+    assert.equal((await c.request("/pay-crash")).status, 404);
+    assert.equal(stateOf(await c.request(path)), "active");
+    assert.equal(stateOf(await c.request(path)), "active");
+    assert.equal(wallet.settlements.get(lastOrderId()), 1);
+    assert.equal((await c.request("/pay-crash")).status, 302);
+  });
+
+  test("off-contract wallet answer: uncertain, never paid", async () => {
+    const path = await reserve("pay-garbage");
+    await payExpect(path, "cashuAgarbage", "uncertain");
+    assert.equal((await c.request("/pay-garbage")).status, 404);
+    assert.equal(stateOf(await c.request(path)), "active");
+  });
+
+  test("pending: uncertain until the wallet answers, then reconciled", async () => {
+    const paid = await reserve("pend-paid");
+    await payExpect(paid, "cashuApending", "uncertain");
+    const paidId = lastOrderId();
+    assert.equal(stateOf(await c.request(paid)), "uncertain");
+    wallet.settleLater(paidId);
+    assert.equal(stateOf(await c.request(paid)), "active");
+
+    const refused = await reserve("pend-refused");
+    await payExpect(refused, "cashuApending", "uncertain");
+    wallet.failLater(lastOrderId());
+    assert.equal(stateOf(await c.request(refused)), "reserved");
+  });
+});
+
+describe("expiry", () => {
+  test("TTL expires reserved orders only; in-flight orders are untouched", async () => {
+    const idle = await reserve("exp-idle");
+    const busy = await reserve("exp-busy");
+    await payExpect(busy, "cashuApending", "uncertain");
+    const busyId = lastOrderId();
+    // Move both deadlines into the past instead of waiting 10 minutes.
+    const sql = "UPDATE orders SET expires_at = 0 WHERE alias IN ('exp-idle', 'exp-busy')";
+    const run = spawnSync("uv", ["run", "pywrangler", "d1", "execute", "DB", "--local",
+      "--persist-to", tuck.stateDir, "--command", sql], { cwd: ROOT, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+
+    const expired = await c.request(idle);
+    assert.equal(stateOf(expired), "expired");
+    assert.match(expired.body, /alias is free again/);
+    assert.equal(stateOf(await pay(idle, "cashuAexact")), "expired");
+    assert.equal(stateOf(await c.request(await reserve("exp-idle"))), "reserved");
+
+    assert.equal(stateOf(await c.request(busy)), "uncertain");
+    wallet.settleLater(busyId);
+    assert.equal(stateOf(await c.request(busy)), "active");
+    assert.equal((await c.request("/exp-busy")).status, 302);
+  }, { timeout: 60_000 });
+});
