@@ -14,8 +14,9 @@ import links
 
 ORIGIN = "https://tuck.test"
 HX = {"hx-request": "true", "origin": ORIGIN}
+# On the ticket the short URL may break after the host's slash only.
 SHORT_TEXT = ('<code data-short-url><span class="short-scheme">https://</span>'
-              '<bdi>tuck.test/abc234</bdi></code>')
+              '<bdi>tuck.test/<wbr>abc234</bdi></code>')
 
 
 def post(db, body, headers):

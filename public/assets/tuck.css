@@ -190,7 +190,6 @@ a {
 }
 
 .site-footer,
-.site-tools,
 .brand,
 .links-head,
 .ticket-nav {
@@ -202,6 +201,22 @@ a {
 .ticket-nav {
   justify-content: space-between;
   gap: 0.75rem;
+}
+
+/* At a large text size the controls wrap under the heading, still on the
+   right, instead of squeezing Refresh below its 44px target or past the
+   column. The heading's margin pushes the rest of its line right. */
+.links-head {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.links-head .links-title {
+  margin-inline-end: auto;
+}
+
+#refresh {
+  flex: none;
 }
 
 .site-header {
@@ -246,27 +261,26 @@ a {
   transform-origin: 40.625% 87.5%;
 }
 
-/* The footer: the GitHub mark, then About and the theme toggle. The toggle
-   comes last, so About stays put when app.ts unhides it. */
-.site-tools {
-  gap: 0.25rem;
-}
-
+/* The footer: the theme toggle, then the GitHub mark at the column's right
+   edge. The mark comes last, so it stays put when app.ts unhides the
+   toggle, and stands alone without JS. */
 .site-footer {
+  justify-content: flex-end;
   gap: 0.25rem;
   padding-block: 1.5rem;
   color: var(--ink-muted);
   font-size: var(--text-sm);
 }
 
-/* The mark alone, in a 44px target whose icon lines up with the text above. */
+/* The mark alone, in a 44px target whose icon lines up with the column's
+   right edge. */
 .source-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-width: 2.75rem;
   min-height: 2.75rem;
-  margin-inline-start: -0.625rem;
+  margin-inline-end: -0.625rem;
   border-radius: 0.5rem;
 }
 
@@ -310,7 +324,6 @@ a {
   scale: 0.97;
 }
 
-.about-toggle,
 .theme-toggle,
 #refresh,
 #back,
@@ -318,7 +331,6 @@ a {
   background: none;
 }
 
-.about-toggle,
 #refresh,
 .ticket-open {
   color: var(--ink-muted);
@@ -540,8 +552,7 @@ html:not([data-can-copy-image]) #copy-image {
   margin-top: 0;
 }
 
-.links-title,
-.about-title {
+.links-title {
   font-size: var(--text-lg);
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -549,7 +560,6 @@ html:not([data-can-copy-image]) #copy-image {
 
 /* The home page's way to every link: quiet, beside Refresh. */
 .all-links {
-  margin-inline-start: auto;
   padding-inline: 0.75rem;
   background: none;
   color: var(--ink-muted);
@@ -809,10 +819,13 @@ html:not([data-can-copy-image]) #copy-image {
   letter-spacing: 0;
 }
 
-/* The destination on its own line, then the facts in a row that wraps. */
+/* The destination on its own line, then code, created time and clicks in
+   one row. Where the row is short of room a value wraps inside its column,
+   so the server's longer UTC time never pushes Clicks to a row of its own. */
 .ticket-facts {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: start;
   gap: 0.75rem 2rem;
   margin: 0;
 }
@@ -822,7 +835,13 @@ html:not([data-can-copy-image]) #copy-image {
 }
 
 .ticket-dest {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 39.99rem) {
+  .ticket-facts {
+    column-gap: 1.5rem;
+  }
 }
 
 .ticket-facts dt {
@@ -859,10 +878,13 @@ html:not([data-can-copy-image]) #copy-image {
 }
 
 /* The stub: the code and Save image, under the details on a phone, beside
-   them on a wide screen. Its height on a phone is the card's --stub. */
+   them on a wide screen. Its height on a phone is the card's --stub. Save
+   takes the width it needs and the code up to 8rem of the rest, so a narrow
+   window with a mouse, where Save is a split button, shrinks the code. */
 .ticket-qr {
   display: grid;
-  grid-template-columns: 8rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 8rem) auto;
+  justify-content: space-between;
   align-items: center;
   gap: 1rem;
   position: relative;
@@ -987,63 +1009,21 @@ html:not([data-can-copy-image]) #copy-image {
   text-wrap: balance;
 }
 
-/* ---------------------------------------------------------------- about
-   A native popover: Esc, a click outside and Close all dismiss it with no
-   script. A sheet from the bottom edge on a phone; on wider screens a card
-   above its button in the footer. */
-.about {
-  inset: auto 0 0;
-  width: 100%;
-  margin: 0;
-  padding: 1.5rem 1.25rem 1.25rem;
-  border: 0;
-  border-radius: var(--radius) var(--radius) 0 0;
-  background: var(--paper-raised);
-  color: var(--ink);
-  box-shadow: 0 0 0 1px var(--rule), var(--shadow);
-  opacity: 0;
-  translate: 0 1rem;
-  transition: var(--dur-base) var(--ease-out) allow-discrete;
-  transition-property: opacity, translate, overlay, display;
-}
-
-.about:popover-open {
-  display: grid;
-  gap: 0.75rem;
-  opacity: 1;
-  translate: 0 0;
-}
-
-@starting-style {
-  .about:popover-open {
-    opacity: 0;
-    translate: 0 1rem;
-  }
-}
-
-/* The scrim behind the About sheet and the QR code: ink-tinted on the light
-   paper, plain black on the dark one. Set per theme, because a ::backdrop
-   does not take the page's color-scheme in every engine. */
-.about::backdrop,
+/* The scrim behind the QR code: ink-tinted on the light paper, plain black
+   on the dark one. Set per theme, because a ::backdrop does not take the
+   page's color-scheme in every engine. */
 .qr-dialog::backdrop {
   background: #0b123066;
 }
 
-.theme-dark .about::backdrop,
 .theme-dark .qr-dialog::backdrop {
   background: #000000a6;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not(.theme-light) .about::backdrop,
   :root:not(.theme-light) .qr-dialog::backdrop {
     background: #000000a6;
   }
-}
-
-.about-close {
-  justify-self: start;
-  margin-top: 0.25rem;
 }
 
 /* ---------------------------------------------------------------- QR code
@@ -1213,33 +1193,6 @@ html:not([data-can-copy-image]) #copy-image {
     padding: 1.25rem var(--inset);
   }
 
-  /* Without anchor positioning: the bottom of the screen, on the column's
-     left edge, where the footer is when its button can be pressed. */
-  .about {
-    inset: auto auto var(--pad) max(var(--pad), calc(50vw - 21rem));
-    width: 22rem;
-    border-radius: var(--radius);
-    translate: 0 0.5rem;
-  }
-
-  @supports (anchor-name: --about) {
-    .about-toggle {
-      anchor-name: --about;
-    }
-
-    .about {
-      position-anchor: --about;
-      inset: auto auto anchor(top) anchor(left);
-      margin: 0 0 0.5rem;
-      position-try-fallbacks: flip-block;
-    }
-  }
-
-  @starting-style {
-    .about:popover-open {
-      translate: 0 0.5rem;
-    }
-  }
 }
 
 /* ---------------------------------------------------------------- motion */

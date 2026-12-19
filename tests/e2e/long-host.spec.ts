@@ -4,7 +4,7 @@
 // the real stylesheet and script.
 import { execFileSync } from "node:child_process";
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, seed, test, uniqueUrl } from "./fixtures";
 
 const HOST = "tuck-preview.example-account42.workers.dev";
 const html = execFileSync("uv", ["run", "python", "-B", "tests/unit/long_host_page.py"], { encoding: "utf8" });
@@ -95,4 +95,21 @@ test("localhost and a four-digit port show in full beside the slug at 360px", as
   const prefix = page.locator(".field-prefix");
   await expect(prefix).toHaveText(`${host}/`);
   expect((await box(prefix.locator("bdi"))).x).toBeGreaterThanOrEqual((await box(prefix)).x - 0.5);
+});
+
+// The ticket's heading may break after the host's slash, never inside the
+// code, when the code fits on a line.
+test("at 360px the ticket heading keeps the code on one line", async ({ page }, info) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const code = await seed(page, uniqueUrl(info));
+  await page.goto(`/links/${code}`);
+  const tops = await page.locator(".ticket-title bdi").evaluate((el, n) => {
+    const node = el.lastChild as Text;
+    const range = document.createRange();
+    range.setStart(node, node.length - n);
+    range.setEnd(node, node.length);
+    return [...range.getClientRects()].map((r) => Math.round(r.top));
+  }, code.length);
+  expect(new Set(tops).size, `${code} is on one line`).toBe(1);
+  expect(await fits(page)).toBe(true);
 });

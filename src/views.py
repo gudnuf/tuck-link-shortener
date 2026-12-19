@@ -53,27 +53,14 @@ content="Tuck turns long URLs into short links and counts every click.">
 <use class="corner" href="/favicon.svg#corner"></use></g></svg>\
 <span class="brand-name">Tuck</span></a>
 </header>
-{main}<footer class="site-footer"><a class="source-link" \
-href="https://github.com/gudnuf/tuck-link-shortener" aria-label="Source on GitHub" \
-title="Source on GitHub">{github}</a>
-<div class="site-tools">
-<button class="button about-toggle" type="button" popovertarget="about">About</button>
-<div id="about" class="about" popover>
-<h2 class="about-title">About Tuck</h2>
-<p>Tuck turns long URLs into short links and counts every click.</p>
-<p>It was built for a fullstack interview challenge as a Python Cloudflare Worker \
-with D1 and htmx, by a human directing a team of AI agents.</p>
-<p>The <a href="https://github.com/gudnuf/tuck-link-shortener">source and AI notes</a> \
-are on GitHub.</p>
-<button class="button about-close" type="button" popovertarget="about" \
-popovertargetaction="hide">Close</button>
-</div>
+{main}<footer class="site-footer">\
 <button id="theme-toggle" class="theme-toggle" type="button" hidden \
 aria-pressed="{pressed}" aria-label="Dark theme"><svg class="theme-icon" \
 aria-hidden="true" focusable="false" viewBox="0 0 24 24">\
 <circle cx="12" cy="12" r="8"></circle><path d="M12 4a8 8 0 0 1 0 16z"></path>\
-</svg></button>
-</div>
+</svg></button><a class="source-link" \
+href="https://github.com/gudnuf/tuck-link-shortener" aria-label="Source on GitHub" \
+title="Source on GitHub">{github}</a>
 </footer>
 </body>
 </html>
@@ -296,8 +283,12 @@ def form(origin: str, url: str = "", alias: str = "",
     )
 
 
-def short_text(short: str) -> Markup:
+def short_text(short: str, *, wrap: bool = False) -> Markup:
     scheme, _, rest = short.partition("://")
+    if wrap:
+        # A line may break after the host's slash, so the code stays whole.
+        host, _, code = rest.partition("/")
+        rest = h("{host}/<wbr>{code}", host=host, code=code)
     return h(SHORT_TEXT, scheme=scheme, rest=rest)
 
 
@@ -358,11 +349,12 @@ def ticket(origin: str, link: Ticket, cookie: str | None, created: bool) -> Mark
     at = datetime.fromisoformat(link["created_at"])
     when = f"{at.day} {at:%b %Y, %H:%M} UTC"
     focus, badge = CREATED if created else ("", "")
+    text = short_text(short, wrap=True)
     return page(h(
-        TICKET, created=focus, text=join([badge, short_text(short)]), short=short,
+        TICKET, created=focus, text=join([badge, text]), short=short,
         url=link["url"], code=link["code"], iso=link["created_at"], when=when,
         clicks=int(link["clicks"]), back=BACK_ICON, open=OPEN_ICON,
-        caption=short_text(short),
+        caption=text,
         copy=COPY_ICON, share=SHARE_ICON, save=SAVE_ICON, more=MORE_ICON,
         image=IMAGE_ICON, print=PRINT_ICON,
     ), cookie)

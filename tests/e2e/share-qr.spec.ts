@@ -365,6 +365,33 @@ test.describe("Save image", () => {
     expect(await page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
   });
 
+  test.describe("in a 360px window", () => {
+    test.use({ viewport: { width: 360, height: 800 } });
+
+    test("the split button fits inside the stub, beside the code", async ({ page }, info) => {
+      await ticket(page, info);
+      const more = page.getByRole("button", { name: "Copy image or print" });
+      test.skip(!(await more.isVisible()), "the menu shows for a fine pointer only");
+      const box = (sel: string) => page.locator(sel).evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, width: r.width };
+      });
+      const stub = await page.locator(".ticket-qr").evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const s = getComputedStyle(el);
+        return { left: r.left + parseFloat(s.paddingLeft), right: r.right - parseFloat(s.paddingRight) };
+      });
+      const code = await box("#qr-code");
+      const save = await box("#save-image");
+      const menu = await box(".save-more");
+      expect(save.left, "Save image starts after the code").toBeGreaterThanOrEqual(code.right);
+      expect(menu.right, "the menu half ends inside the stub").toBeLessThanOrEqual(stub.right + 0.5);
+      expect(menu.width).toBeGreaterThanOrEqual(40);
+      expect(code.left).toBeGreaterThanOrEqual(stub.left - 0.5);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    });
+  });
+
   test("print shows only the QR code and the short link, black on white", async ({ page }, info) => {
     const { short } = await ticket(page, info);
     await page.emulateMedia({ media: "print", colorScheme: "dark" });
@@ -420,3 +447,21 @@ test.describe("JS disabled", () => {
     expect(await decodePng(page, Buffer.concat(png))).toBe(short);
   });
 });
+
+// The server's UTC time is longer than the script's local one; both keep
+// Code, Created and Clicks in one row on a phone.
+for (const javaScriptEnabled of [true, false]) {
+  test.describe(`${javaScriptEnabled ? "with" : "without"} JS at 360px`, () => {
+    test.use({ javaScriptEnabled, viewport: { width: 360, height: 800 } });
+
+    test("the ticket's code, created time and clicks share one row", async ({ page }, info) => {
+      await ticket(page, info);
+      if (!javaScriptEnabled) await expect(page.locator(".ticket-facts time")).toHaveText(/ UTC$/);
+      const tops = await page.locator(".ticket-facts dt").evaluateAll((dts) =>
+        dts.slice(1).map((dt) => `${dt.textContent} ${Math.round(dt.getBoundingClientRect().top)}`));
+      expect(tops.map((t) => t.split(" ")[0])).toEqual(["Code", "Created", "Clicks"]);
+      expect(new Set(tops.map((t) => t.split(" ")[1])).size, tops.join(", ")).toBe(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    });
+  });
+}

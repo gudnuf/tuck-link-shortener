@@ -2,7 +2,7 @@
 // the short link as the link, the 404 mark, and what an error does to the
 // highlight and the focus ring.
 import type { Locator, Page } from "@playwright/test";
-import { aliasField, create, createRow, expect, field, formError, settled, shorten, test, ticketShort, uniqueUrl } from "./fixtures";
+import { aliasField, create, createRow, expect, field, formError, seed, settled, shorten, test, ticketShort, uniqueUrl } from "./fixtures";
 
 // Measured in the document, so a scroll between two readings does not count.
 const linksTop = (page: Page) =>
@@ -131,10 +131,17 @@ test.describe("alias field", () => {
   // overlapping neither the heading nor the list.
   const adjustments: Record<string, (page: Page) => Promise<unknown>> = {
     "0.12em letter spacing": (page) => formError(page).evaluate((el) => (el.style.letterSpacing = "0.12em")),
-    "a 150% default font size": (page) => page.evaluate(() => (document.documentElement.style.fontSize = "150%")),
+    // Verdana on macOS and DejaVu Sans on Linux are wider than either
+    // system UI font; Linux CI overflowed where macOS fit.
+    "a 150% default font size and a wide font": (page) => page.evaluate(() => {
+      document.documentElement.style.fontSize = "150%";
+      document.documentElement.style.setProperty("--font-ui", "Verdana, \"DejaVu Sans\", sans-serif");
+    }),
   };
   for (const [name, adjust] of Object.entries(adjustments)) {
     test(`with ${name} an error shows whole, unclipped, above the list`, async ({ page }, info) => {
+      // A row, so the list head shows All links beside Refresh.
+      await seed(page, uniqueUrl(info));
       await page.goto("/");
       const cases: [string, string, string][] = [
         [uniqueUrl(info), "my launch!", "That alias has a space and “!”. Use 3–32 letters, digits or hyphens."],
@@ -155,9 +162,14 @@ test.describe("alias field", () => {
         const list = (await page.locator("#links").boundingBox())!;
         expect(list.y, `the list starts below ${message}`).toBeGreaterThanOrEqual(error.y + error.height);
         expect(heading.y).toBeGreaterThanOrEqual(error.y + error.height);
-        // At 150% on a 360px phone the page itself is wider than the screen
-        // (README, Known limits); the error is checked above.
-        if (!name.includes("font size")) expect(await fits(page)).toBe(true);
+        expect(await fits(page)).toBe(true);
+        // The list head keeps its controls inside the column and Refresh
+        // keeps its 44px target.
+        expect(await page.locator(".links-head").evaluate((el) => {
+          const edge = el.getBoundingClientRect().right;
+          return [...el.children].filter((c) => c.getBoundingClientRect().right > edge + 0.5).map((c) => c.className);
+        })).toEqual([]);
+        expect((await page.locator("#refresh").boundingBox())!.width).toBeGreaterThanOrEqual(44);
       }
     });
   }
@@ -284,7 +296,7 @@ test("a focused field in error shows one ring, in the error colour", async ({ pa
     expect(await style(ringed, "boxShadow")).not.toContain(red);
     expect(await style(input, "outlineStyle")).toBe("none");
     // Not focused: the error edge alone, no ring.
-    await page.getByRole("button", { name: "About" }).focus();
+    await page.getByRole("button", { name: "Shorten" }).focus();
     expect(await style(ringed, "outlineStyle")).toBe("none");
     await page.keyboard.press("Escape");
   }

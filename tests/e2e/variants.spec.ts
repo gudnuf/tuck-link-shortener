@@ -41,7 +41,7 @@ test.describe("JS disabled", () => {
     const shown = () => page.locator("button, [role=button]").evaluateAll((els) => els
       .filter((el) => el.checkVisibility({ visibilityProperty: true }))
       .map((el) => el.getAttribute("aria-label") ?? el.textContent!.trim()));
-    for (const [path, buttons] of [["/", ["Shorten", "About"]], ["/links", ["About"]], [`/links/${code}`, ["About"]]] as const) {
+    for (const [path, buttons] of [["/", ["Shorten"]], ["/links", []], [`/links/${code}`, []]] as const) {
       await page.goto(path);
       expect(await shown(), path).toEqual(buttons);
       await expect(page.locator("body"), path).not.toContainText("JavaScript");
