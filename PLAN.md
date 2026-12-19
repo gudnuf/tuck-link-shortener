@@ -33,7 +33,7 @@ Tuck turns a long URL into a short link, redirects visitors, counts each redirec
 The direction was set with Impeccable. It replaced the first direction, "Folded paper", after the human found that one too boxy and stacked.
 
 **Rationale.** Tuck is a quick tool used many times a day, so it should read like a steno pad. The page is calm, the one live action is obvious, and the list is easy to scan.
-- **Palette.** An eye-ease green ground and blue-black ink in light mode; carbon-paper indigo in dark mode.
+- **Palette.** An eye-ease green ground and blue-black ink in light mode; a green-black ground (`#131715`) and pale green ink (`#e4eddf`) in dark mode.
 - **Color roles.** Cobalt marks only the live action: Shorten, then the ticket's Copy link. Red is reserved for errors and the mark's folded corner.
 
 | Token group | Content |
