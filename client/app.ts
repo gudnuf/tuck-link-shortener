@@ -64,7 +64,7 @@ const setPending = (form: HTMLElement, busy: boolean) => {
   if (busy) form.dataset.state = "pending"; else delete form.dataset.state;
 };
 // A create also makes any list update still in flight stale (see update).
-let generation = 0;
+let generation = 0, outstanding = 0;
 on("htmx:beforeRequest", (d) => { generation++; setPending(d.elt, true); });
 on("htmx:afterRequest", (d) => d.successful || setPending(d.elt, false));
 // A 503 carrying the re-rendered form says so with HX-Retarget. Any other 503
@@ -115,29 +115,47 @@ document.addEventListener("click", async (e) => {
 // inserted where the server lists them, so focus, scroll and selection stay
 // put. Returns the number of new rows, null when the request failed, or
 // undefined when it was skipped or overtaken by a newer update or a create:
-// an older response must never move a count back.
-const update = async (): Promise<number | null | undefined> => {
+// an older response must never move a count back. An automatic update waits
+// out one in flight instead of overtaking it, or a server slower than the
+// poll would never land one.
+const update = async (auto = false): Promise<number | null | undefined> => {
   // A create is about to swap the list itself.
   if ($("#create-form")?.dataset.state === "pending") return undefined;
   // Offline, a fetch would only fail and log a console error.
   if (!navigator.onLine) return null;
+  if (auto && outstanding) return undefined;
   const mine = ++generation;
+  outstanding++;
   try {
     const res = await fetch("/links", { headers: { "HX-Request": "true" } });
     const fresh = res.ok ? $("#links", new DOMParser().parseFromString(await res.text(), "text/html")) : null;
     if (mine !== generation) return undefined;
     const list = $("#links");
     if (!fresh || !list) return null;
-    // A row is "just created" only until the list next updates.
-    list.querySelectorAll<HTMLElement>(".link[data-state]").forEach((row) => delete row.dataset.state);
+    // A row is "just created" only until the list next updates. Its Copy
+    // loses the accent at once: a change nobody asked for never animates.
+    list.querySelectorAll<HTMLElement>(".link[data-state]").forEach((row) => {
+      const copy = $(".copy", row);
+      copy?.style.setProperty("transition", "none");
+      delete row.dataset.state;
+      if (copy) void getComputedStyle(copy).backgroundColor;
+      copy?.style.removeProperty("transition");
+    });
     const rows = [...fresh.querySelectorAll<HTMLElement>(".link")];
     const body = $("tbody", list);
     let added = 0;
     if (!body) {
       // No table yet (empty or unavailable): the fresh table or message takes
       // the note's place, and the heading and Refresh (which may hold focus) stay.
-      const next = $("table, .empty", fresh);
-      if (next) $(".empty, .unavailable", list)?.replaceWith(next);
+      const next = $("table, .empty", fresh), old = $(".empty, .unavailable", list);
+      // Open or Copy in the note may hold focus: the same control in the new
+      // row (same aria-label) takes it, or else Refresh.
+      const label = old?.contains(document.activeElement) ? document.activeElement!.getAttribute("aria-label") : undefined;
+      if (next) old?.replaceWith(next);
+      if (label !== undefined) {
+        const same = [...list.querySelectorAll<HTMLElement>("[aria-label]")].find((el) => el.getAttribute("aria-label") === label);
+        (same ?? $("#refresh", list))?.focus();
+      }
       added = rows.length;
     } else {
       $(".unavailable", list)?.remove();
@@ -145,8 +163,9 @@ const update = async (): Promise<number | null | undefined> => {
       for (const row of rows) {
         const have = $(`#${row.id}`, list);
         if (have) {
-          const cell = $("[data-count]", have);
-          if (cell) cell.textContent = $("[data-count]", row)?.textContent ?? "";
+          // An unchanged count is left alone, so a selection in it survives.
+          const cell = $("[data-count]", have), count = $("[data-count]", row)?.textContent ?? "";
+          if (cell && cell.textContent !== count) cell.textContent = count;
         } else {
           if (prev) prev.after(row); else body.prepend(row);
           added++;
@@ -159,11 +178,13 @@ const update = async (): Promise<number | null | undefined> => {
   } catch {
     // The counts shown are still true as of the last update.
     return mine === generation ? null : undefined;
+  } finally {
+    outstanding--;
   }
 };
 // Only a page with the list polls it: the 404 page never downloads it.
 if ($("#links")) {
-  const updateIfVisible = () => { if (document.visibilityState === "visible") void update(); };
+  const updateIfVisible = () => { if (document.visibilityState === "visible") void update(true); };
   setInterval(updateIfVisible, 15_000);
   document.addEventListener("visibilitychange", updateIfVisible);
   addEventListener("pageshow", (e) => e.persisted && updateIfVisible());
