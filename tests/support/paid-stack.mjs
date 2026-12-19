@@ -13,6 +13,26 @@ import { ROOT, freePort, removeState, startTuck, tempState } from "./tuck.mjs";
 
 const BIN = join(ROOT, "target", "debug");
 
+// Cashu tokens, and the per-run secrets once known, never reach output.
+let known = [];
+export function redact(text) {
+  let out = String(text).replace(/cashu[AB][A-Za-z0-9_=+/-]+/g, "<token>");
+  for (const s of known) if (s) out = out.split(s).join("<secret>");
+  return out;
+}
+
+// Runs one setup step. A failure names the step, so a suite whose setup
+// throws says which part (build, wallet, Worker, funding) broke.
+export async function step(name, fn) {
+  try {
+    return await fn();
+  } catch (e) {
+    const err = new Error(`paid stack setup failed at "${name}": ${redact(e.message)}`);
+    console.error(err.message);
+    throw err;
+  }
+}
+
 // The test-hooks build reads TUCK_WALLET_TEST_CRASH_AT; without it set, it
 // behaves like the release wallet.
 export function buildRust() {
@@ -56,8 +76,12 @@ export async function startPaidStack({ label = "tuck-paid" } = {}) {
   chmodSync(dir, 0o700);
   const secret = randomBytes(32).toString("hex");
   const botSecret = randomBytes(32).toString("hex");
-  const made = spawnSync(join(BIN, "wallet"), ["new-test-mnemonic", join(dir, "wallet.mnemonic")]);
-  if (made.status !== 0) throw new Error("wallet new-test-mnemonic failed");
+  known = [secret, botSecret];
+  await step("wallet mnemonic", () => {
+    const made = spawnSync(join(BIN, "wallet"), ["new-test-mnemonic", join(dir, "wallet.mnemonic")]);
+    if (made.status !== 0) throw new Error(`exit ${made.status}`);
+    known.push(readFileSync(join(dir, "wallet.mnemonic"), "utf8").trim());
+  });
   const port = await freePort(9100, 9600);
   const url = `http://127.0.0.1:${port}`;
   const envFile = join(dir, "worker.env");
@@ -92,8 +116,8 @@ export async function startPaidStack({ label = "tuck-paid" } = {}) {
     }
     await wallet.exited;
   }
-  await up();
-  const tuck = await startTuck({ stateDir: join(dir, "d1"), envFile });
+  await step("wallet start", () => up());
+  const tuck = await step("Worker start", () => startTuck({ stateDir: join(dir, "d1"), envFile }));
 
   async function walletGet(path) {
     const res = await fetch(url + path, { headers: { authorization: `Bearer ${secret}` } });
@@ -119,8 +143,16 @@ export async function startPaidStack({ label = "tuck-paid" } = {}) {
     payer(...args) {
       const r = spawnSync(join(BIN, "examples", "payer"), [join(dir, "payer"), ...args.map(String)],
         { encoding: "utf8", timeout: 120_000 });
-      const out = JSON.parse(r.stdout || "{}");
-      if (r.status !== 0) throw new Error(`payer ${args[0]}: ${out.error ?? r.stderr}`);
+      let out = {};
+      try {
+        out = JSON.parse(r.stdout || "{}");
+      } catch {
+        // A crash can leave partial output; the exit status explains it.
+      }
+      if (r.status !== 0) {
+        const why = out.error ?? (r.error ? r.error.code : `exit ${r.status ?? r.signal}: ${r.stderr}`);
+        throw new Error(`payer ${args[0]}: ${redact(why)}`);
+      }
       return out;
     },
     // Every wallet log line so far, for the "no secrets in logs" checks.

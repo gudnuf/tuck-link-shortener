@@ -5,7 +5,7 @@
 //   nix develop -c npm run test:nostr
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { buildRust, startPaidStack } from "./paid-stack.mjs";
+import { buildRust, startPaidStack, step } from "./paid-stack.mjs";
 import { ROOT } from "./tuck.mjs";
 
 const manifest = join(ROOT, "bot", "Cargo.toml");
@@ -27,11 +27,11 @@ for (const args of [
   if (status !== 0) process.exit(status);
 }
 
-buildRust();
+await step("cargo build", () => buildRust());
 const stack = await startPaidStack({ label: "tuck-nostr" });
 let status = 1;
 try {
-  stack.payer("fund", 32);
+  await step("payer funding", () => stack.payer("fund", 32));
   const before = await stack.balance();
   status = run(["test", "--manifest-path", manifest, "-p", "bot"], {
     ...process.env,
