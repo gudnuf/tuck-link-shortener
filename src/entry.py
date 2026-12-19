@@ -30,6 +30,7 @@ ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"),
 # differently, and pages follow the theme cookie, so nothing may be reused.
 NO_STORE = {"cache-control": "no-store", "vary": "HX-Request"}
 RETARGET = {"hx-retarget": "#create-form", "hx-reswap": "outerHTML"}
+NOTE_RETARGET = {"hx-retarget": "#note-form", "hx-reswap": "outerHTML"}
 # Seconds from a POST's start to its 201. app.ts gives up after 10 s, and a
 # create that looks failed gets resent, so the list read after the insert
 # stops in time to send the saved row alone.
@@ -154,7 +155,8 @@ async def post_link(request: Request, db: D1Database, origin: str, cookie: str |
     return html(views.home(origin, rows, cookie, form_html=form), refusal.status)
 
 
-async def post_note(request: Request, db: D1Database, cookie: str | None) -> Response:
+async def post_note(request: Request, db: D1Database, origin: str, cookie: str | None,
+                    is_htmx: bool) -> Response:
     text = await request.text()
     oversized = len(text) > notes.MAX_FORM
     fields = {} if oversized else parse_qs(text, keep_blank_values=True)
@@ -173,8 +175,15 @@ async def post_note(request: Request, db: D1Database, cookie: str | None) -> Res
         log_failure("note save")
         refusal = Rejected(notes.SAVE_FAILED, 503, field=None)
     else:
-        return redirect(f"/?created={code}", 303)
-    return html(notes.create_page(cookie, raw_body, raw_alias, refusal), refusal.status)
+        if not is_htmx:
+            return redirect(f"/?created={code}", 303)
+        saved = join([notes.created(origin, code), views.announce("Note saved")])
+        return html(saved, 201)
+    form = notes.form(origin, raw_body, raw_alias, refusal)
+    if is_htmx:
+        announce = views.announce(str(refusal)) if refusal.field is None else ""
+        return html(join([form, announce]), refusal.status, NOTE_RETARGET)
+    return html(notes.create_page(origin, cookie, form), refusal.status)
 
 
 async def unlock_note(request: Request, db: D1Database, code: str, note: notes.NoteRow,
@@ -220,9 +229,9 @@ async def route(request: Request, db: D1Database) -> Response:
     if key == "/links":
         return await post_link(request, db, origin, cookie, is_htmx)
     if key == "/notes" and method != "POST":
-        return html(notes.create_page(cookie), head=method == "HEAD")
+        return html(notes.create_page(origin, cookie), head=method == "HEAD")
     if key == "/notes":
-        return await post_note(request, db, cookie)
+        return await post_note(request, db, origin, cookie, is_htmx)
     if key == "/notes/preview":
         text = await request.text()
         # An oversized form gets the size message without being parsed.

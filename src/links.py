@@ -48,7 +48,8 @@ class LinkRow(TypedDict):
     id: int
     code: str
     url: str
-    clicks: int
+    clicks: int  # a note's views
+    kind: str  # "link" or "note"
 
 
 # The parts of a D1 binding Tuck calls. workers-runtime-sdk converts results
@@ -201,7 +202,11 @@ INSERT = (
 # The only statement that changes `clicks`: read and increment in one step.
 REDIRECT = "UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url"
 LOOKUP = "SELECT url FROM links WHERE code = ?"
-LIST = "SELECT id, code, url, clicks FROM links ORDER BY created_at DESC, id DESC"
+# Links and notes in one newest-first list; a note has no destination.
+LIST = """SELECT id, code, url, clicks, kind FROM (
+SELECT id, code, url, clicks, 'link' AS kind, created_at FROM links
+UNION ALL SELECT id, code, '', views, 'note', created_at FROM notes)
+ORDER BY created_at DESC, id DESC"""
 
 
 async def _first(db: D1Database, sql: str, *args: object) -> dict[str, Any] | None:
@@ -232,7 +237,7 @@ async def insert_coded(db: D1Database, insert: str, alias: str | None,
 async def create(db: D1Database, url: str, alias: str | None) -> LinkRow:
     """Insert a link and return its new row, or raise `Rejected` (409 or 503)."""
     link_id, code = await insert_coded(db, INSERT, alias, url)
-    return {"id": link_id, "code": code, "url": url, "clicks": 0}
+    return {"id": link_id, "code": code, "url": url, "clicks": 0, "kind": "link"}
 
 
 async def destination(db: D1Database, code: str, *, count: bool) -> str | None:

@@ -41,6 +41,7 @@ content="Tuck turns long URLs into short links and counts every click.">
 <a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false">\
 <use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
 <div class="site-tools">
+<a class="button note-link" href="/notes">New note</a>
 <button class="button about-toggle" type="button" popovertarget="about">About</button>
 <div id="about" class="about" popover>
 <h2 class="about-title">About Tuck</h2>
@@ -103,8 +104,8 @@ ERROR_ICON = Markup(
 
 # tuck.css lays the table out as blocks and grids, which drops table semantics
 # in some browsers (Safari), so every element states its role.
-ROW = """<tr id="link-{id}" class="link" role="row"{state} \
-style="view-transition-name: link-{id}">
+ROW = """<tr id="{row_id}" class="link" role="row"{kind}{state} \
+style="view-transition-name: {row_id}">
 <td class="link-short" role="cell"><code data-short-url>{short}</code>{badge}</td>
 <td class="link-dest" role="cell"><span class="link-url" title="{url}">{url}</span></td>
 <td class="link-count" role="cell"><span data-count>{count}</span></td>
@@ -209,10 +210,14 @@ def row(origin: str, link: LinkRow, created: str | None, focus: str) -> Markup:
     is_new = link["code"] == created
     state, badge = JUST_CREATED if is_new else ("", "")
     short = f"{origin}/{link['code']}"
-    return h(ROW, id=int(link["id"]), state=state, short=short, badge=badge,
+    # A note row shows only its short link, the word Note and its views.
+    note = link["kind"] == "note"
+    return h(ROW, row_id=f"{'note' if note else 'link'}-{int(link['id'])}",
+             kind=Markup(' data-kind="note"' if note else ""), state=state,
+             short=short, badge=badge,
              copy_focus=AUTOFOCUS if is_new and focus == "copy" else "",
              open_focus=AUTOFOCUS if is_new and focus == "open" else "",
-             url=link["url"], count=int(link["clicks"]))
+             url="Note" if note else link["url"], count=int(link["clicks"]))
 
 
 def links_section(origin: str, links: list[LinkRow], created: str | None = None,

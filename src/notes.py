@@ -146,73 +146,120 @@ async def unlock(db: D1Database, code: str, note: NoteRow, password: str) -> str
     raise Locked(max(again["wait"] if again else 0, 1))
 
 
-CREATE_PAGE = """<main class="workspace">
-<h1 class="lede">Tuck a note behind a password.</h1>
-<form id="note-form" class="create" action="/notes" method="post"{state}>
-<div class="field">
-<label class="field-label" for="body">Note (markdown)</label>
-<textarea id="body" name="body" rows="12"{body_invalid}>
+# Built on the links form: the same composer line, error region and alias
+# disclosure, so tuck.css and app.ts treat both forms alike. The textarea
+# previews itself; hx-params keeps the password out of preview requests.
+FORM = """<form id="note-form" class="create note-form" action="/notes" method="post"
+{state}hx-post="/notes" hx-target="this" hx-swap="outerHTML" hx-sync="this:drop">
+<div class="note-editor">
+<label class="editor-label" for="body">Note (markdown)</label>
+<textarea id="body" name="body" rows="10"
+hx-post="/notes/preview" hx-trigger="input changed delay:300ms" hx-params="body" \
+hx-target="#note-preview" hx-swap="outerHTML" hx-sync="this:replace"{body_invalid}>
 {body}</textarea>
-</div>
+<h2 class="editor-label">Preview</h2>
+{preview}</div>
+<div class="composer">
 <div class="field">
-<label class="field-label" for="password">Password (8 or more characters)</label>
+<label class="field-label" for="password">Password (8+ characters)</label>
 <input id="password" name="password" type="password" \
 autocomplete="new-password"{password_invalid}>
 </div>
-<div class="field">
-<label class="field-label" for="alias">Custom alias (optional)</label>
-<input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
-autocapitalize="none" autocorrect="off" spellcheck="false" \
-value="{alias}"{alias_invalid}>
+<button class="button button-primary" type="submit" \
+data-pending-label="Saving…"{submit_focus}>Save note</button>
 </div>
-<p id="note-error" class="form-error">{message}</p>
-<button class="button button-primary" type="submit"{submit_focus}>Save note</button>
+<p id="form-error" class="form-error" data-network-error="Could not reach Tuck. \
+Check your connection and try again.">{message}</p>
+<details class="alias"{open}>
+<summary class="alias-toggle">Custom alias (optional)</summary>
+<label class="composer alias-field" for="alias">
+<span class="visually-hidden">Custom alias (optional)</span>
+<span class="field-prefix">{host}/</span>
+<input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
+autocapitalize="none" autocorrect="off" spellcheck="false"
+value="{alias}"{alias_invalid}>
+</label>
+<p class="field-hint">3–32 letters, digits or hyphens; starts and ends with \
+a letter or digit. Saved in lowercase.</p>
+</details>
 </form>
-</main>
 """
 
-UNLOCK_PAGE = """<main class="workspace">
-<h1 class="lede">This note is behind a password.</h1>
-<form id="unlock-form" class="create" action="/{code}" method="post"{state}>
+CREATED = """<div id="note-created" class="note-created">
+<p class="note-created-title">Note saved. Share the link, and send the password \
+another way.</p>
+<p class="note-created-link"><code data-short-url>{short}</code></p>
+<div class="link-actions">
+<button class="button button-primary copy" type="button" data-copy="{short}" \
+aria-label="Copy {short}" autofocus>Copy</button>
+<a class="button open" href="{short}" target="_blank" rel="noopener" \
+aria-label="Open {short}">Open</a>
+<a class="button" href="/notes">Write another</a>
+</div>
+</div>
+"""
+
+UNLOCK_FORM = """<form id="unlock-form" class="create" action="/{code}" \
+method="post"{state}>
+<div class="composer">
 <div class="field">
 <label class="field-label" for="password">Password</label>
 <input id="password" name="password" type="password" \
 autocomplete="current-password"{focus}>
 </div>
-<p id="note-error" class="form-error">{message}</p>
 <button class="button button-primary" type="submit">Unlock</button>
+</div>
+<p id="form-error" class="form-error">{message}</p>
 </form>
-</main>
 """
 
-INVALID = Markup(' aria-invalid="true" aria-describedby="note-error" autofocus')
-DESCRIBED = Markup(' aria-describedby="note-error" autofocus')
-ERROR_STATE = Markup(' data-state="error"')
+INVALID = Markup(' aria-invalid="true" aria-describedby="form-error" autofocus')
+DESCRIBED = Markup(' aria-describedby="form-error" autofocus')
+ERROR_STATE = Markup('data-state="error" ')
 
 
 def _message(error: Rejected | None) -> Markup:
     return join([views.ERROR_ICON, str(error)]) if error else Markup("")
 
 
-def create_page(cookie: str | None, body: str = "", alias: str = "",
-                error: Rejected | None = None) -> Markup:
+def _page(lede: str, content: Markup, cookie: str | None) -> Markup:
+    # The live region is the one app.ts announces into, as on the home page.
+    main = h('<main class="workspace">\n<h1 class="lede">{lede}</h1>\n'
+             '{content}</main>\n'
+             '<div id="announce" class="visually-hidden" role="status" '
+             'aria-live="polite"></div>\n', lede=lede, content=content)
+    return views.page(main, cookie)
+
+
+def form(origin: str, body: str = "", alias: str = "",
+         error: Rejected | None = None) -> Markup:
     # The password is never sent back, whatever went wrong.
     field = error.field if error else None
-    main = h(CREATE_PAGE, state=ERROR_STATE if error else "", body=body, alias=alias,
+    return h(FORM, state=ERROR_STATE if error else "", body=body, alias=alias,
+             preview=preview(body)[0], host=origin.partition("://")[2],
+             open=Markup(" open" if field == "alias" or alias else ""),
              body_invalid=INVALID if field == "body" else "",
              password_invalid=INVALID if field == "password" else "",
              alias_invalid=INVALID if field == "alias" else "",
              submit_focus=DESCRIBED if error and field is None else "",
              message=_message(error))
-    return views.page(main, cookie)
+
+
+def create_page(origin: str, cookie: str | None, form_html: Markup | None = None
+                ) -> Markup:
+    return _page("Tuck a note behind a password.", form_html or form(origin), cookie)
+
+
+def created(origin: str, code: str) -> Markup:
+    return h(CREATED, short=f"{origin}/{code}")
 
 
 def unlock_page(code: str, cookie: str | None, error: Rejected | None = None) -> Markup:
     focus = Markup(" autofocus") if error is None else (
         DESCRIBED if isinstance(error, Locked) else INVALID)
-    main = h(UNLOCK_PAGE, code=code, state=ERROR_STATE if error else "",
-             focus=focus, message=_message(error))
-    return views.page(main, cookie)
+    content = h(UNLOCK_FORM, code=code, focus=focus, message=_message(error),
+                state=Markup(' data-state="error"') if error else "")
+    return _page("This note is behind a password.", content, cookie)
 
 
 def note_page(body: str, cookie: str | None) -> Markup:

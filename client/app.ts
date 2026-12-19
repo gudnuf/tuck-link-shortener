@@ -67,10 +67,10 @@ const setPending = (form: HTMLElement, busy: boolean) => {
 let generation = 0, outstanding = 0;
 on("htmx:beforeRequest", (d) => { generation++; setPending(d.elt, true); });
 on("htmx:afterRequest", (d) => d.successful || setPending(d.elt, false));
-// A 503 carrying the re-rendered form says so with HX-Retarget. Any other 503
-// (the outer handler's plain text) must not replace the list.
+// A 503 carrying a re-rendered form (links or notes) says so with HX-Retarget.
+// Any other 503 (the outer handler's plain text) must not replace the list.
 on("htmx:beforeSwap", (d) => {
-  if (d.xhr.status === 503 && d.xhr.getResponseHeader("HX-Retarget") !== "#create-form") {
+  if (d.xhr.status === 503 && !d.xhr.getResponseHeader("HX-Retarget")) {
     d.shouldSwap = false;
     d.isError = true;
   }

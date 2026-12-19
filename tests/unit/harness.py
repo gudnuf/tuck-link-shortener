@@ -102,7 +102,8 @@ class FakeDB:
             code, url, is_alias = args
             if any(r["code"] == code for r in self.rows):
                 return None
-            row = {"id": len(self.rows) + 1, "code": code, "url": url, "clicks": 0}
+            row = {"id": len(self.rows) + 1, "code": code, "url": url, "clicks": 0,
+                   "kind": "link"}
             self.rows.append(row)
             return {"id": row["id"]}
         if kind == "list":

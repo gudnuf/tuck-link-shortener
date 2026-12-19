@@ -406,5 +406,51 @@
 <footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></footer>
 </section>
 
+<!-- ============================================================ notes (separate track) -->
+<section class="contract-state" data-contract="notes">
+<p class="contract-label">state: notes (editor with preview, saved link, password page, note page, a note row)</p>
+<header class="site-header">
+  <a class="brand" href="/"><svg class="mark" aria-hidden="true" focusable="false"><use href="/assets/mark.svg#mark"></use></svg><span class="brand-name">Tuck</span></a>
+  <div class="site-tools">
+    <a class="button note-link" href="/notes">New note</a>
+  </div>
+</header>
+<main class="workspace">
+  <h1 class="lede">Tuck a note behind a password.</h1>
+  <form id="note-form" class="create note-form" action="/notes" method="post" data-state="pending">
+    <div class="note-editor">
+      <label class="editor-label" for="body">Note (markdown)</label>
+      <textarea id="body" name="body" rows="10"># Plan</textarea>
+      <h2 class="editor-label">Preview</h2>
+      <div id="note-preview" class="note-body"><h1>Plan</h1></div>
+    </div>
+    <div class="composer">
+      <div class="field">
+        <label class="field-label" for="password">Password (8+ characters)</label>
+        <input id="password" name="password" type="password" autocomplete="new-password">
+      </div>
+      <button class="button button-primary" type="submit" data-pending-label="Saving…">Save note</button>
+    </div>
+    <p id="form-error" class="form-error"></p>
+  </form>
+  <div id="note-created" class="note-created">
+    <p class="note-created-title">Note saved. Share the link, and send the password another way.</p>
+    <p class="note-created-link"><code data-short-url>http://localhost:8787/k3m9q2</code></p>
+    <div class="link-actions">
+      <button class="button button-primary copy" type="button" data-copy="http://localhost:8787/k3m9q2">Copy</button>
+      <a class="button open" href="http://localhost:8787/k3m9q2" target="_blank" rel="noopener">Open</a>
+    </div>
+  </div>
+  <form id="unlock-form" class="create" action="/k3m9q2" method="post" data-state="error"></form>
+  <article id="note" class="note-body"><h1>Plan</h1></article>
+  <table class="links-table"><tbody>
+    <tr id="note-4" class="link" data-kind="note" style="view-transition-name: note-4">
+      <td class="link-dest"><span class="link-url" title="Note">Note</span></td>
+      <td class="link-count"><span data-count>1</span></td>
+    </tr>
+  </tbody></table>
+</main>
+</section>
+
 </body>
 </html>
