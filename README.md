@@ -2,9 +2,11 @@
 
 Tuck is a link shortener. It turns a long URL into a short link, redirects with a 302, counts each redirect and lists every link newest first on one page, `/links`; the home page shows the five newest. A create lands on the link's page, `/links/<code>`, with its QR code, Copy, Share and Save image. It runs as a Python Cloudflare Worker on local D1. The addition: an optional custom alias (`/demo-day`, not `/k7m2qx`) for links read aloud or copied from a slide.
 
-AI agents wrote the code and docs; the human set direction, reviewed at gates and merges every PR into `main`. Details: [AI_NOTES.md](AI_NOTES.md).
+AI agents wrote the code and docs; the human set direction, reviewed at gates and decides every merge into `main`. Details: [AI_NOTES.md](AI_NOTES.md).
 
 Working time: _(pending: final timing, confirmed by the human)_. Demo video: _(pending: demo video link)_.
+
+Preview: https://tuck-preview.damiangoodenough1.workers.dev, a review-only deploy of `main` with its own D1. Anyone with the link can create links there.
 
 ## Run it
 
