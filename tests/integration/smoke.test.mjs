@@ -207,10 +207,15 @@ describe("aliases", () => {
     assert.equal(head.headers.get("location"), "https://example.com/original");
   });
 
-  test("reserved alias is 409", async () => {
+  test("reserved alias is 409, including the names routes own", async () => {
     const before = (await c.rows()).length;
-    const res = await c.post({ url: "https://example.com/pay", alias: "checkout" });
-    assert.equal(res.status, 409);
+    // /links and /assets are routed before any code lookup, so an alias there
+    // could be created but never reached.
+    for (const alias of ["checkout", "links", "assets", "Links"]) {
+      const res = await c.post({ url: "https://example.com/pay", alias });
+      assert.equal(res.status, 409, alias);
+      assert.match(res.body, /That alias is reserved/, alias);
+    }
     assert.equal((await c.rows()).length, before);
   });
 
