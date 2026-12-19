@@ -32,7 +32,9 @@ htmx.config.responseHandling = [
 ];
 // htmx has no timeout by default, so a hung request would leave "Shortening…"
 // up forever. There is no retry: a POST that succeeded slowly would duplicate.
-htmx.config.timeout = 10_000;
+// The list update uses the same limit: a hung one would block every poll.
+const TIMEOUT = 10_000;
+htmx.config.timeout = TIMEOUT;
 // htmx would inject an inline <style> for indicators, which the CSP blocks and
 // Tuck does not use (the pending control is its own).
 htmx.config.includeIndicatorStyles = false;
@@ -209,7 +211,7 @@ const update = async (auto = false): Promise<number | null | undefined> => {
   const mine = ++generation;
   outstanding++;
   try {
-    const res = await fetch("/links", { headers: { "HX-Request": "true" } });
+    const res = await fetch("/links", { headers: { "HX-Request": "true" }, signal: AbortSignal.timeout(TIMEOUT) });
     const page = res.ok ? new DOMParser().parseFromString(await res.text(), "text/html") : null;
     const fresh = page && $("#links", page);
     if (mine !== generation) return undefined;
