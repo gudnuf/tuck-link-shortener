@@ -1,7 +1,7 @@
 [
   {
     "file": "src/links.py", "find": "SET clicks = clicks + 1", "replace": "SET clicks = clicks + 0",
-    "test": "tests/integration/source-rules.test.mjs: clicks is changed only by the one UPDATE … RETURNING statement",
+    "test": "test_links.Counter.test_each_get_adds_one_and_head_adds_none",
     "why": "redirects stop counting"
   },
   {
