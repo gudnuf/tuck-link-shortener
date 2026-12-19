@@ -2818,6 +2818,7 @@ dependencies = [
  "cdk-sqlite",
  "tempfile",
  "tokio",
+ "uuid",
 ]
 
 [[package]]

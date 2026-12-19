@@ -9,6 +9,7 @@ publish = false
 axum = "=0.8.9"
 cdk = { version = "=0.18.8", default-features = false, features = ["wallet"] }
 cdk-sqlite = { version = "=0.18.8", default-features = false, features = ["wallet"] }
+uuid = { version = "=1.29.3", features = ["v4"] }
 tokio = { version = "=1.54.2", features = ["macros", "rt-multi-thread", "net"] }
 
 [dev-dependencies]

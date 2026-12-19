@@ -15,12 +15,15 @@ use std::time::Duration;
 use bip39::Mnemonic;
 use cdk::amount::SplitTarget;
 use cdk::mint_url::MintUrl;
-use cdk::nuts::{CurrencyUnit, Id, MintQuoteState, PaymentMethod, Proof, SecretKey, Token};
+use cdk::nuts::{CurrencyUnit, Id, MintQuoteState, PaymentMethod, Proof, SecretKey, State, Token};
 use cdk::secret::Secret;
 use cdk::wallet::{ReceiveOptions, SendOptions, Wallet};
 use cdk::Amount;
 use cdk_sqlite::WalletSqliteDatabase;
-use wallet::{check_token, settle, GuardError, SettleError, TESTNUT_URL};
+use uuid::Uuid;
+use wallet::{
+    check_token, hold_owed_change, settle, token_proofs, GuardError, SettleError, TESTNUT_URL,
+};
 
 const PRICE: u64 = 10;
 const FUND: u64 = 64;
@@ -133,17 +136,19 @@ async fn testnut_receive_change_restart_restore() {
         assert_eq!(delta, PRICE, "merchant keeps exactly the price");
         assert!(s.change_offline, "change sent without a second swap");
         assert_eq!(s.send_fee, 0);
-        changes.push((
-            s.change_amount,
-            s.change.expect("overpaid, so change exists"),
-        ));
+        let change = s.change.expect("overpaid, so change exists");
+        let proofs = token_proofs(&merchant, &Token::from_str(&change.0).expect("token"))
+            .await
+            .expect("change proofs");
+        // P1 stores these per order; the order id is the reservation key.
+        changes.push((Uuid::new_v4(), s.change_amount, change, proofs));
     }
     let merchant_ys = unspent_ys(&merchant).await;
-    let change_total: u64 = changes.iter().map(|(a, _)| a).sum();
+    let change_total: u64 = changes.iter().map(|c| c.1).sum();
 
     // 3a. Restore from the seed alone before the payer claims the change.
-    // CDK derives the change outputs from the merchant's seed, so a restore
-    // finds them as unspent merchant funds until the payer redeems them.
+    // CDK derives the change outputs from the merchant's seed, so the restore
+    // does collide: it finds the owed change as unspent merchant funds.
     let early = open(TESTNUT_URL, &dir.path().join("restore-early.sqlite"), seed).await;
     let r = early.restore().await.expect("early restore");
     println!(
@@ -152,11 +157,35 @@ async fn testnut_receive_change_restart_restore() {
         r.spent.to_u64(),
         r.pending.to_u64()
     );
-    assert_eq!(r.unspent.to_u64(), kept + change_total);
+    assert_eq!(
+        r.unspent.to_u64(),
+        kept + change_total,
+        "restore brings unclaimed change back"
+    );
+    assert_eq!(balance(&early).await, kept + change_total);
+
+    // Reconcile: reserve the owed change under its order id.
+    let mut held = 0;
+    for (order_id, _, _, proofs) in &changes {
+        held += hold_owed_change(&early, *order_id, proofs)
+            .await
+            .expect("hold change");
+    }
+    let spendable = balance(&early).await;
+    println!("after reconcile: held {held}, spendable {spendable}");
+    assert_eq!(held, change_total);
+    assert_eq!(spendable, kept, "owed change is not merchant balance");
+    assert!(
+        early
+            .prepare_send(Amount::from(kept + 1), SendOptions::default())
+            .await
+            .is_err(),
+        "owed change cannot be spent"
+    );
     drop(early);
 
     // The payer redeems the change at Testnut.
-    for (amount, token) in changes {
+    for (_, amount, token, _) in &changes {
         let before = balance(&payer).await;
         let got = payer
             .receive(&token.0, ReceiveOptions::default())
@@ -165,11 +194,24 @@ async fn testnut_receive_change_restart_restore() {
             .to_u64();
         println!(
             "payer: redeemed change {got} of {amount} (fee {}), balance {}",
-            amount - got,
+            *amount - got,
             balance(&payer).await
         );
         assert_eq!(balance(&payer).await, before + got);
     }
+
+    // NUT-07: the mint reports every change proof spent once redeemed.
+    let all_change: Vec<Proof> = changes.iter().flat_map(|c| c.3.clone()).collect();
+    let states = merchant
+        .check_proofs_spent(all_change.clone())
+        .await
+        .expect("NUT-07");
+    let spent = states.iter().filter(|s| s.state == State::Spent).count();
+    println!(
+        "NUT-07: {spent} of {} change proofs spent",
+        all_change.len()
+    );
+    assert_eq!(spent, all_change.len());
 
     // 3b. Restart: drop the merchant and reopen from the same seed and DB.
     drop(merchant);
@@ -190,6 +232,13 @@ async fn testnut_receive_change_restart_restore() {
     assert_eq!(r.unspent.to_u64(), kept);
     assert_eq!(balance(&fresh).await, kept);
     assert_eq!(unspent_ys(&fresh).await, merchant_ys);
+    for (order_id, _, _, proofs) in &changes {
+        let held = hold_owed_change(&fresh, *order_id, proofs)
+            .await
+            .expect("hold change");
+        assert_eq!(held, 0, "redeemed change is not held");
+    }
+    assert_eq!(balance(&fresh).await, kept);
 
     // The restored wallet must resume past the used counters: reusing one
     // would make the mint refuse the new outputs as already signed. A full
