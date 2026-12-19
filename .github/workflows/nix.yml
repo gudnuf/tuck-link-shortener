@@ -1,0 +1,69 @@
+name: Nix on Linux
+
+# Proves `nix run` works on Linux. Separate from CI and not required: a Nix
+# setup is several times slower than setup-uv and setup-node.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nix-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nix-run:
+    name: nix run smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TUCK_PORT: "8790"
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No magic-nix-cache: restoring it took longer than building.
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - name: Create, follow, count, restart
+        run: |
+          set -euo pipefail
+          export TUCK_STATE="$RUNNER_TEMP/tuck-state"
+          base="http://localhost:$TUCK_PORT"
+          log="$RUNNER_TEMP/tuck.log"
+
+          # setsid gives the launcher its own process group to signal.
+          start() {
+            setsid nix run . >>"$log" 2>&1 &
+            pid=$!
+            for _ in $(seq 1 600); do
+              if curl -sf -o /dev/null "$base/"; then return; fi
+              kill -0 "$pid" 2>/dev/null || { cat "$log"; echo "nix run exited"; exit 1; }
+              sleep 1
+            done
+            cat "$log"; echo "no answer on $base after 600 s"; exit 1
+          }
+          stop() {
+            kill -TERM -- "-$pid"
+            wait "$pid" || true
+            if pgrep -x workerd; then echo "workerd outlived the launcher"; exit 1; fi
+          }
+          count() { curl -sf "$base/" | grep -o '<span data-count>[0-9]*' | cut -d'>' -f2; }
+
+          start
+          code=$(curl -s -o /dev/null -w '%{http_code}' --data 'url=https://example.com/nix&alias=nixci' "$base/links")
+          [ "$code" = 303 ] || { echo "create returned $code"; exit 1; }
+          hop=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$base/nixci")
+          [ "$hop" = "302 https://example.com/nix" ] || { echo "redirect was '$hop'"; exit 1; }
+          [ "$(count)" = 1 ] || { echo "count after one visit: $(count)"; exit 1; }
+          stop
+
+          start
+          [ "$(count)" = 1 ] || { echo "count after restart: $(count)"; exit 1; }
+          stop
+          echo "nix run on Linux: created, redirected, counted, persisted"
+      - name: Launcher log
+        if: always()
+        run: cat "$RUNNER_TEMP/tuck.log" || true

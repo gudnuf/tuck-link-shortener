@@ -13,7 +13,17 @@
       forAll = f: nixpkgs.lib.genAttrs systems (system: f (pkgsFor system));
       # Host Python for uv. pywrangler picks the Worker's Python (3.14) from
       # the compatibility date and downloads the matching Pyodide build itself.
-      tools = pkgs: [ pkgs.uv pkgs.nodejs_22 pkgs.python314 ];
+      # Linux gets no nixpkgs Python: its loader cannot find the system
+      # libstdc++ that PyPI wheels (pyjson5) link, and its setup hook exports
+      # _PYTHON_SYSCONFIGDATA_NAME, which breaks the Pyodide interpreter.
+      # uv's own pinned CPython build has neither problem.
+      tools = pkgs: [ pkgs.uv pkgs.nodejs_22 ]
+        ++ pkgs.lib.optional pkgs.stdenv.hostPlatform.isDarwin pkgs.python314;
+      uvPython = pkgs: if pkgs.stdenv.hostPlatform.isDarwin then ''
+        export UV_PYTHON=${pkgs.python314}/bin/python3.14
+      '' else ''
+        export UV_PYTHON=3.14 UV_PYTHON_PREFERENCE=only-managed
+      '';
     in
     {
       apps = forAll (pkgs:
@@ -35,19 +45,20 @@
                 trap 'rm -rf "$tmp"' EXIT
                 cp -R "$src/." "$tmp/"
                 chmod -R u+rwX "$tmp"
-                # rename(2) refuses a non-empty target, so a concurrent winner is kept.
-                python3 -c 'import os, sys; os.rename(sys.argv[1], sys.argv[2])' "$tmp" "$dest" 2>/dev/null || true
+                # mv -T refuses a non-empty target, so a concurrent winner is kept.
+                mv -T "$tmp" "$dest" 2>/dev/null || true
                 rm -rf "$tmp"
                 trap - EXIT
               fi
-              # Use the pinned interpreter, not one uv would otherwise download.
-              export UV_PYTHON=${pkgs.python314}/bin/python3.14
+              ${uvPython pkgs}
               exec "$dest/scripts/bootstrap" "$@"
             '';
           };
         in
         { default = { type = "app"; program = "${launch}/bin/tuck"; }; });
 
-      devShells = forAll (pkgs: { default = pkgs.mkShell { packages = tools pkgs; }; });
+      devShells = forAll (pkgs: {
+        default = pkgs.mkShell { packages = tools pkgs; shellHook = uvPython pkgs; };
+      });
     };
 }
