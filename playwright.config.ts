@@ -52,7 +52,12 @@ export default defineConfig({
         permissions: ["clipboard-read", "clipboard-write"],
       },
     },
-    ...(hasWebkit ? [{ name: "webkit-desktop", use: { ...devices["Desktop Safari"] } }] : []),
+    ...(hasWebkit
+      ? [
+          { name: "webkit-desktop", use: { ...devices["Desktop Safari"] } },
+          { name: "webkit-mobile", use: { ...devices["iPhone 15"] } },
+        ]
+      : []),
   ],
   webServer: [
     {
