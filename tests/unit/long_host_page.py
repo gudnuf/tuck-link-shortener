@@ -10,7 +10,7 @@ from harness import FakeDB, Request
 
 import entry
 
-ORIGIN = "https://tuck-preview.damiangoodenough1.workers.dev"
+ORIGIN = "https://tuck-preview.example-account42.workers.dev"
 
 
 def page() -> str:

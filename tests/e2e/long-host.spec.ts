@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
-const HOST = "tuck-preview.damiangoodenough1.workers.dev";
+const HOST = "tuck-preview.example-account42.workers.dev";
 const html = execFileSync("uv", ["run", "python", "-B", "tests/unit/long_host_page.py"], { encoding: "utf8" });
 
 const box = async (target: Locator) => (await target.boundingBox())!;
