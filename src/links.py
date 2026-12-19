@@ -146,10 +146,8 @@ INSERT = (
 REDIRECT = """UPDATE links SET clicks = clicks + 1
 WHERE code = ? AND status = 'active' RETURNING url"""
 LOOKUP = "SELECT url FROM links WHERE code = ? AND status = 'active'"
-LIST = (
-    "SELECT id, code, url, clicks FROM links WHERE status = 'active' "
-    "ORDER BY created_at DESC, id DESC"
-)
+LIST = """SELECT id, code, url, clicks FROM links WHERE status = 'active'
+ORDER BY created_at DESC, id DESC"""
 
 
 async def _first(db: Any, sql: str, *args: object) -> dict[str, Any] | None:

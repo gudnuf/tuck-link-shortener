@@ -14,10 +14,8 @@ from workers import Response, WorkerEntrypoint
 
 import checkout
 import links
-import orders
 import views
 from links import CODE_RE, RESERVED, Rejected
-from wallet_client import WalletClient
 
 ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD")}
 
@@ -56,20 +54,15 @@ def cross_site(request: Any, origin: str) -> bool:
 
 
 async def create(request: Any, db: Any, origin: str, cookie: str | None,
-                 is_htmx: bool, wallet: orders.Wallet | None) -> Response:
+                 is_htmx: bool, wallet: Any) -> Response:
     fields = parse_qs(await request.text(), keep_blank_values=True)
     raw_url = fields.get("url", [""])[0]
     raw_alias = fields.get("alias", [""])[0]
     try:
         url = links.normalize_url(raw_url, own_origin=origin)
         alias = links.parse_alias(raw_alias)
-        if alias and wallet:
-            # Paid mode: an alias is only ever held here, never created free.
-            _, capability = await orders.reserve(
-                db, alias, url, checkout.requester(request), checkout.now())
-            if is_htmx:
-                return html("", 200, {"hx-redirect": checkout.PREFIX + capability})
-            return redirect(checkout.PREFIX + capability, 303)
+        if alias and wallet:  # paid mode: an alias is held for checkout, never free
+            return await checkout.start(request, db, alias, url, is_htmx)
         code = await links.create(db, url, alias)
     except Rejected as error:
         refusal = error
@@ -91,8 +84,7 @@ async def create(request: Any, db: Any, origin: str, cookie: str | None,
     return html(views.home(origin, rows, cookie, form_html=form), refusal.status)
 
 
-async def route(request: Any, db: Any,
-                wallet: orders.Wallet | None = None) -> Response:
+async def route(request: Any, db: Any, wallet: Any = None) -> Response:
     method = request.method.upper()
     parts = urlsplit(request.url)
     origin = f"{parts.scheme}://{parts.netloc}"
@@ -115,15 +107,9 @@ async def route(request: Any, db: Any,
         if cross_site(request, origin):
             return plain("Cross-site request refused\n", 403)
         return await create(request, db, origin, cookie, is_htmx, wallet)
-    capability = parts.path.removeprefix(checkout.PREFIX)
-    if wallet and parts.path.startswith(checkout.PREFIX) and "/" not in capability:
-        if method not in ("GET", "POST"):
-            return plain("Method not allowed\n", 405, {"allow": "GET, POST"})
-        if method == "POST" and cross_site(request, origin):
-            return plain("Cross-site request refused\n", 403)
-        body, status = await checkout.handle(request, db, wallet, origin, capability,
-                                             cookie)  # fmt: skip
-        return html(body, status)
+    if wallet and parts.path.startswith(checkout.PREFIX):
+        return await checkout.route(request, db, wallet, origin, cookie,
+                                    cross_site(request, origin))  # fmt: skip
     if code:
         # Only a GET counts; HEAD looks the code up without changing it.
         url = await links.destination(db, code, count=method == "GET")
@@ -132,19 +118,12 @@ async def route(request: Any, db: Any,
     return html(views.page(views.NOT_FOUND, cookie), 404, head=method == "HEAD")
 
 
-def paid_wallet(env: Any) -> WalletClient | None:
-    """The wallet client when PAID_MODE is "on"; None keeps Phase 1 behavior."""
-    if getattr(env, "PAID_MODE", "off") != "on":
-        return None
-    url, secret = getattr(env, "WALLET_URL", ""), getattr(env, "WALLET_SECRET", "")
-    return WalletClient(url, secret)
-
-
 class Default(WorkerEntrypoint):
     async def fetch(self, request: Any) -> Response:
         try:
-            return await route(request, self.env.DB, paid_wallet(self.env))
+            return await route(request, self.env.DB, checkout.wallet(self.env))
         except Exception:
             # A D1 error answers 503: no traceback, and no 302 for a failed count.
+            # Checkout headers (no-store and more): it may answer a checkout URL.
             return plain("Tuck could not reach its database. Try again.\n", 503,
-                         {"cache-control": "no-store"})
+                         checkout.HEADERS)

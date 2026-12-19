@@ -14,9 +14,8 @@ from typing import Any
 from js import AbortSignal
 from workers import fetch
 
+from orders import WALLET_TIMEOUT_S
 from wallet_contract.wallet_validate import validate
-
-TIMEOUT_MS = 15_000
 
 
 class WalletClient:
@@ -33,7 +32,7 @@ class WalletClient:
     async def _call(self, method: str, path: str,
                     body: str | None = None) -> dict[str, Any] | None:
         headers = {"authorization": f"Bearer {self.secret}"}
-        signal = AbortSignal.timeout(TIMEOUT_MS)
+        signal = AbortSignal.timeout(WALLET_TIMEOUT_S * 1000)
         options: dict[str, Any] = {"method": method, "headers": headers,
                                    "signal": signal}
         if body is not None:
