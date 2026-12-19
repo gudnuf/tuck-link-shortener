@@ -131,6 +131,16 @@ describe("htmx create", () => {
     assert.equal(formErrorText(res.body), "Add https:// to the start of the link.");
   });
 
+  test("409 retargets the form with outerHTML", async () => {
+    await c.create("https://example.com/first-owner", "htmx-taken");
+    const res = await c.post({ url: "https://example.com/second", alias: "htmx-taken" }, { "hx-request": "true" });
+    assert.equal(res.status, 409);
+    assert.equal(res.headers.get("hx-retarget"), "#create-form");
+    assert.equal(res.headers.get("hx-reswap"), "outerHTML");
+    assert.match(res.body, /id="create-form"/);
+    assert.equal(formErrorText(res.body), "That alias is taken. Try another.");
+  });
+
   test("the fragment autofocuses only the new row's Copy", async () => {
     const res = await c.post({ url: "https://example.com/focus-fragment" }, { "hx-request": "true" });
     assert.equal(res.status, 201);
@@ -225,6 +235,14 @@ describe("self-loop on Tuck's own hostname", () => {
       const res = await postAs(host, { url });
       assert.equal(res.status, 422, url);
       assert.ok(res.body.includes("That link points back to Tuck"), url);
+    }
+  });
+
+  test("the own hostname with a trailing dot in Host is still refused", async () => {
+    for (const url of ["http://tuck.test/x", "https://tuck.test./x"]) {
+      const res = await postAs(`tuck.test.:${tuck.port}`, { url });
+      assert.equal(res.status, 422, url);
+      assert.equal(formErrorText(res.body), "That link points back to Tuck. Use a link to another site.", url);
     }
   });
 

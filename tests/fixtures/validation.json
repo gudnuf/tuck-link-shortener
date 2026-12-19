@@ -146,6 +146,36 @@
       "note": "non-numeric port, never 500"
     },
     {
+      "input": "https://example.com:0/path",
+      "status": 422,
+      "message": "Use a link like https://example.com/page.",
+      "note": "port 0: only 1-65535 reach a server"
+    },
+    {
+      "input": "https:example.com/path",
+      "status": 422,
+      "message": "Add // after https: in the link.",
+      "note": "scheme without //"
+    },
+    {
+      "input": "http:/example.com/path",
+      "status": 422,
+      "message": "Add // after http: in the link.",
+      "note": "scheme with one slash"
+    },
+    {
+      "input": "http://[not-an-ip]/x",
+      "status": 422,
+      "message": "Use a link like https://example.com/page.",
+      "note": "bracketed host that is not IPv6"
+    },
+    {
+      "input": "http://[]/x",
+      "status": 422,
+      "message": "Use a link like https://example.com/page.",
+      "note": "empty brackets"
+    },
+    {
       "input": "http://.com",
       "status": 422,
       "message": "Use a full domain name, like example.com.",
