@@ -61,3 +61,51 @@ test("create, copy, open, return: the count follows without a reload", async ({ 
   }
   expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(42);
 });
+
+// Runs after the flow above, so the list holds exactly one row.
+test("keyboard: every stop from the top to the footer shows a focus indicator", async ({ page }) => {
+  // Zero-length transitions, so the focused and blurred looks compare at once.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`${tuck.origin}/`);
+  await expect(page.locator("#links tbody").getByRole("row")).toHaveCount(1);
+  const stops: string[] = [];
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press("Tab");
+    // An indicator may be drawn on the element or on a parent (the composer
+    // rings the URL field), so the element and two ancestors are compared
+    // focused and blurred.
+    const stop = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement;
+      if (el === document.body) return null;
+      const chain = [el, el.parentElement, el.parentElement?.parentElement].filter(Boolean) as HTMLElement[];
+      const look = () =>
+        chain
+          .map((n) => {
+            const s = getComputedStyle(n);
+            return `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor} ${s.boxShadow}`;
+          })
+          .join("|");
+      const focused = look();
+      el.blur();
+      const blurred = look();
+      el.focus({ focusVisible: true } as FocusOptions);
+      return { name: el.id || [el.tagName.toLowerCase(), ...el.classList].join("."), shows: focused !== blurred };
+    });
+    if (!stop) break;
+    expect(stop.shows, `${stop.name} shows a focus indicator`).toBe(true);
+    stops.push(stop.name);
+    if (stop.name.includes("source-link")) break;
+  }
+  expect(stops).toEqual([
+    "a.brand",
+    "button.button.about-toggle",
+    "theme-toggle",
+    "url",
+    "button.button.button-primary",
+    "summary.alias-toggle",
+    "refresh",
+    "button.button.copy",
+    "a.button.open",
+    "a.source-link",
+  ]);
+});

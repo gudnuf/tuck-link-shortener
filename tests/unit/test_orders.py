@@ -12,6 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[1] / "src")]
 
+import harness  # noqa: E402, F401  (stands in for the Worker-only js module)
 from fake_d1 import FakeD1  # noqa: E402
 
 import links  # noqa: E402

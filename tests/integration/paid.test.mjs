@@ -40,10 +40,20 @@ function requester() {
   const n = ++requesters;
   return { cookie: `tuck_requester=${String(n).padStart(22, "r")}`, "cf-connecting-ip": `198.51.100.${n}` };
 }
-const CHECKOUT_HEADERS = { "referrer-policy": "no-referrer", "cache-control": "no-store", "x-robots-tag": "noindex" };
+// The site's security headers, with checkout's stricter Referrer-Policy:
+// same-origin sends no Referer to any other origin and keeps a real Origin on
+// the page's own no-JS POST (no-referrer would send Origin: null).
+const CHECKOUT_HEADERS = {
+  "referrer-policy": "same-origin", "cache-control": "no-store", "x-robots-tag": "noindex",
+  "x-content-type-options": "nosniff",
+};
 
 function assertCheckoutHeaders(res) {
   for (const [name, value] of Object.entries(CHECKOUT_HEADERS)) assert.equal(res.headers.get(name), value, name);
+  const csp = res.headers.get("content-security-policy") ?? "";
+  for (const directive of ["default-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'"]) {
+    assert.ok(csp.split(/;\s*/).includes(directive), `${directive} in "${csp}"`);
+  }
 }
 
 async function reserve(alias, headers = {}) {
@@ -147,9 +157,22 @@ describe("reservation", () => {
     assert.equal(elsewhere.status, 303);
   });
 
-  test("checkout responses are no-referrer, no-store, noindex and first-party only", async () => {
+  test("a Pay POST with Origin: null is refused whatever Sec-Fetch-Site says", async () => {
+    const path = await reserve("null-origin");
+    const post = (headers) => c.request(path, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", origin: "null", ...headers },
+      body: new URLSearchParams({ token: "not a token" }).toString(),
+    });
+    assert.equal((await post({ "sec-fetch-site": "cross-site" })).status, 403);
+    assert.equal((await post({ "sec-fetch-site": "same-site" })).status, 403);
+    assert.equal((await post({})).status, 403);
+    assert.equal((await post({ "sec-fetch-site": "same-origin" })).status, 403);
+  });
+
+  test("checkout responses are same-origin referrer, no-store, noindex and first-party only", async () => {
     const created = await c.post({ url: DEST, alias: "hdr-alias" }, requester());
-    assert.equal(created.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(created.headers.get("referrer-policy"), "same-origin");
     const path = created.headers.get("location");
     const page = await c.request(path);
     const refused = await pay(path, "not a token");
@@ -168,7 +191,7 @@ describe("reservation", () => {
     }
     for (const res of [page, refused, paid, unpaidChange, change]) {
       // Anything the page loads or posts to; plain <a> links (the footer's
-      // GitHub link) load nothing and send no Referer under no-referrer.
+      // GitHub link) load nothing and send no Referer to another origin.
       const urls = [...res.body.matchAll(/<(?!a\b)\w+\b[^>]*?\b(?:src|href|action)="([^"]*)"/g)]
         .map((m) => m[1]);
       assert.ok(urls.length > 0);
@@ -372,6 +395,8 @@ describe("D1 batch atomicity", () => {
       // A page, not plain text, so an htmx submit has something to swap in.
       assert.equal(stateOf(failed), "unavailable");
       assertCheckoutHeaders(failed);
+      // app.ts swaps a 503 only when it names its target.
+      assert.equal(failed.headers.get("hx-retarget"), "#checkout");
       // The settlement committed on its own; the batch's order update did not.
       assert.deepEqual(d1("SELECT state FROM orders WHERE alias = 'batch-fail'"), [{ state: "paid" }]);
       assert.deepEqual(d1("SELECT status FROM links WHERE code = 'batch-fail'"), [{ status: "reserved" }]);

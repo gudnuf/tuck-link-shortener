@@ -7,6 +7,8 @@ database query.
 
 from __future__ import annotations
 
+import sys
+import traceback
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -27,7 +29,8 @@ RETARGET = {"hx-retarget": "#create-form", "hx-reswap": "outerHTML"}
 
 def html(body: str, status: int = 200, extra: dict[str, str] | None = None,
          *, head: bool = False) -> Response:
-    headers = {"content-type": "text/html; charset=utf-8", **NO_STORE, **(extra or {})}
+    headers = {"content-type": "text/html; charset=utf-8", **NO_STORE, **views.SECURITY,
+               **(extra or {})}
     return Response("" if head else body, status=status, headers=headers)
 
 
@@ -36,7 +39,8 @@ def redirect(url: str, status: int) -> Response:
 
 
 def plain(body: str, status: int, extra: dict[str, str] | None = None) -> Response:
-    headers = {"content-type": "text/plain; charset=utf-8", **(extra or {})}
+    headers = {"content-type": "text/plain; charset=utf-8",
+               "x-content-type-options": "nosniff", **(extra or {})}
     return Response(body, status=status, headers=headers)
 
 
@@ -53,8 +57,27 @@ def cross_site(request: Any, origin: str) -> bool:
     )
 
 
-async def create(request: Any, db: Any, origin: str, cookie: str | None,
-                 is_htmx: bool, wallet: Any) -> Response:
+def log_failure(what: str) -> None:
+    """Log a caught failure: a template bug must not pass as a D1 outage.
+
+    Only the step or method and path are named, never the request body,
+    query or headers.
+    """
+    print(f"tuck: {what} failed", file=sys.stderr)
+    traceback.print_exc()
+
+
+async def rows_or_none(db: Any) -> list[dict[str, Any]] | None:
+    """The list, or None when D1 fails: pages then show it as unavailable."""
+    try:
+        return await links.all_links(db)
+    except Exception:
+        log_failure("list read")
+        return None
+
+
+async def post_link(request: Any, db: Any, origin: str, cookie: str | None,
+                    is_htmx: bool, wallet: Any) -> Response:
     fields = parse_qs(await request.text(), keep_blank_values=True)
     raw_url = fields.get("url", [""])[0]
     raw_alias = fields.get("alias", [""])[0]
@@ -64,16 +87,18 @@ async def create(request: Any, db: Any, origin: str, cookie: str | None,
         if alias and wallet:  # paid mode: an alias is held for checkout, never free
             return await checkout.start(request, db, wallet, alias, url,
                                         fields.get("requester", [""])[0], is_htmx)
-        code = await links.create(db, url, alias)
+        link = await links.create(db, url, alias)
     except Rejected as error:
         refusal = error
     except Exception:
         # A D1 failure: re-render the form so the input survives a retry.
-        refusal = Rejected(links.SAVE_FAILED, 503)
+        log_failure("save")
+        refusal = Rejected(links.SAVE_FAILED, 503, field=None)
     else:
         if not is_htmx:
-            return redirect(f"/?created={code}", 303)
-        fragment = views.created_fragment(origin, await links.all_links(db), code,
+            return redirect(f"/?created={link['code']}", 303)
+        # The row is committed: a failed list read must not report a failure.
+        fragment = views.created_fragment(origin, await rows_or_none(db), link,
                                           checkout.price(wallet))
         return html(fragment, 201)
 
@@ -82,8 +107,8 @@ async def create(request: Any, db: Any, origin: str, cookie: str | None,
     if is_htmx:
         # The form failed, not the list: swap it in place, without a transition.
         return html(form, refusal.status, RETARGET)
-    # After a D1 failure the list may be unreadable too, so show the form alone.
-    rows = None if refusal.status == 503 else await links.all_links(db)
+    # After a D1 failure the list is not read again.
+    rows = None if refusal.status == 503 else await rows_or_none(db)
     return html(views.home(origin, rows, cookie, form_html=form), refusal.status)
 
 
@@ -100,9 +125,9 @@ async def route(request: Any, db: Any, wallet: Any = None) -> Response:
         return plain("Method not allowed\n", 405, {"allow": ", ".join(ALLOW[key])})
     if key == "/":
         created = parse_qs(parts.query).get("created", [None])[0]
-        page = views.home(origin, await links.all_links(db), cookie, created,
-                          price=checkout.price(wallet))
-        return html(page, head=method == "HEAD")
+        rows = await rows_or_none(db)
+        page = views.home(origin, rows, cookie, created, price=checkout.price(wallet))
+        return html(page, 200 if rows is not None else 503, head=method == "HEAD")
     if key == "/links" and method == "GET":
         if not is_htmx:
             return redirect("/", 303)
@@ -110,7 +135,7 @@ async def route(request: Any, db: Any, wallet: Any = None) -> Response:
     if key == "/links":
         if cross_site(request, origin):
             return plain("Cross-site request refused\n", 403)
-        return await create(request, db, origin, cookie, is_htmx, wallet)
+        return await post_link(request, db, origin, cookie, is_htmx, wallet)
     if wallet and parts.path.startswith(checkout.PREFIX):
         return await checkout.route(request, db, wallet, cross_site)
     if code:
@@ -126,7 +151,9 @@ class Default(WorkerEntrypoint):
         try:
             return await route(request, self.env.DB, checkout.wallet(self.env))
         except Exception:
-            # A D1 error answers 503: no traceback, and no 302 for a failed count.
-            # Checkout headers (no-store and more): it may answer a checkout URL.
+            log_failure(f"{request.method.upper()} {urlsplit(request.url).path}")
+            # A D1 error answers 503: the traceback goes to the log, never to the
+            # visitor, and a failed count is never a 302. Checkout headers
+            # (no-store and more): it may answer a checkout URL.
             return plain("Tuck could not reach its database. Try again.\n", 503,
                          checkout.HEADERS)

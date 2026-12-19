@@ -29,9 +29,14 @@ PREFIX = "/checkout/"
 CAPABILITY = re.compile(r"[A-Za-z0-9_-]{43}")  # secrets.token_urlsafe(32)
 NPUB = re.compile(r"npub:[0-9a-f]{64}")
 # The capability is a bearer value in the path (never a query string): keep it
-# out of shared caches, Referer headers and search indexes.
-HEADERS = {"cache-control": "no-store", "referrer-policy": "no-referrer",
-           "x-robots-tag": "noindex"}  # fmt: skip
+# out of shared caches, other origins' Referer headers and search indexes. The
+# site's CSP and nosniff apply too. same-origin, not no-referrer: no-referrer
+# makes Chromium send `Origin: null` on the no-JS Pay POST, which cross_site()
+# refuses.
+HEADERS = {**views.SECURITY, "cache-control": "no-store",
+           "referrer-policy": "same-origin", "x-robots-tag": "noindex"}  # fmt: skip
+# app.ts swaps a 503 only when it names its target (any other 503 is plain text).
+RETARGET = {"hx-retarget": "#checkout"}
 HTML = {"content-type": "text/html; charset=utf-8", **HEADERS}
 REQUESTER = re.compile(r"(?:^|;)\s*tuck_requester=([A-Za-z0-9_-]{22})\s*(?:;|$)")
 
@@ -56,11 +61,13 @@ ORDER = """<div class="order">
 BADGE = ' <span class="badge{live}">{badge}</span>'
 DEST = '<p class="link-dest"><span class="link-url" title="{url}">{url}</span></p>\n'
 SHORT_URL = Markup(" data-short-url")
-# no-referrer is already the page's policy; rel repeats it on the one link
-# that opens another tab.
+# Open goes to the short URL, which redirects to another origin; noreferrer
+# keeps the checkout path out of even Tuck's own Referer on that hop.
 ACTIONS = """<div class="link-actions">
-<button class="button copy" type="button" data-copy="{short}" autofocus>Copy</button>
-<a class="button open" href="{short}" target="_blank" rel="noopener noreferrer">Open</a>
+<button class="button copy" type="button" data-copy="{short}" \
+aria-label="Copy {short}" autofocus>Copy</button>
+<a class="button open" href="{short}" target="_blank" rel="noopener noreferrer" \
+aria-label="Open {short}">Open</a>
 </div>
 """
 # The mint can take the wallet's whole 15 s, past htmx's 10 s default.
@@ -295,6 +302,7 @@ async def route(request: Any, db: Any, wallet: orders.Wallet,
     if method == "POST" and cross_site(request, origin):
         return Response("Cross-site request refused\n", status=403, headers=plain)
     capability = parts.path.removeprefix(PREFIX)
+    extra: dict[str, str] = {}
     try:
         if capability.endswith("/change"):
             if method == "POST":
@@ -306,8 +314,8 @@ async def route(request: Any, db: Any, wallet: orders.Wallet,
             body, status = await _answer(request, db, wallet, origin, capability,
                                          cookie)  # fmt: skip
     except Exception:
-        body, status = unavailable(parts.path, cookie), 503
-    return Response(body or None, status=status, headers=HTML)
+        body, status, extra = unavailable(parts.path, cookie), 503, RETARGET
+    return Response(body or None, status=status, headers={**HTML, **extra})
 
 
 async def _answer(request: Any, db: Any, wallet: orders.Wallet, origin: str,

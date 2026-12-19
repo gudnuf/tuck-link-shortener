@@ -11,8 +11,11 @@ import secrets
 from typing import Any
 from urllib.parse import urlsplit
 
-# Random codes and aliases share one namespace and one format.
-CODE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$")
+from js import URL
+
+# Random codes and aliases share one namespace and one format. \Z, not $:
+# $ also matches before a trailing newline.
+CODE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])\Z")
 
 # Path segments that can never be a code or alias (includes Phase 2 names).
 RESERVED: frozenset[str] = frozenset(
@@ -42,14 +45,15 @@ HOST = re.compile(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*")
 class Rejected(ValueError):
     """A refusal shown in the form: `str(self)` is the message."""
 
-    def __init__(self, message: str, status: int = 422, *, field: str = "url"):
+    def __init__(self, message: str, status: int = 422, *, field: str | None = "url"):
         super().__init__(message)
         self.status = status
         self.field = field
 
 
 def _is_loopback(host: str) -> bool:
-    if host == "localhost":
+    """`host` is in browser form: lowercase, no trailing dot or brackets."""
+    if host == "localhost" or host.endswith(".localhost"):
         return True
     try:
         ip = ipaddress.ip_address(host)
@@ -61,11 +65,21 @@ def _is_loopback(host: str) -> bool:
     return ip.is_loopback or ip.is_unspecified
 
 
+def _parse(url: str) -> Any:
+    try:
+        return URL.new(url)
+    except Exception:  # a JsException: the WHATWG parser refused it
+        return None
+
+
 def normalize_url(raw: str, *, own_origin: str) -> str:
     """Return the destination to store and emit verbatim as `Location`.
 
     Follows the fixed order in PLAN.md §4 Validation and raises `Rejected`
-    with the user-facing message. Destinations are never fetched.
+    with the user-facing message. The host goes through the runtime's WHATWG
+    URL parser, so it is the host a browser would visit (UTS-46 IDNA, numeric
+    IPv4 forms, IPv6 literals); the path, query and fragment are kept as typed.
+    Destinations are never fetched.
     """
     s = raw.strip()
     if not s:
@@ -74,40 +88,44 @@ def normalize_url(raw: str, *, own_origin: str) -> str:
         raise Rejected("Remove spaces and control characters from the link.")
     try:
         parts = urlsplit(s)
-        port = parts.port
+        # Reading .port raises on a malformed port; port 0 reaches no server.
+        if parts.port == 0:
+            raise ValueError("port 0")
     except ValueError:
         raise Rejected("Use a link like https://example.com/page.") from None
     if not parts.scheme or (HOSTLIKE.match(s) and "://" not in s):
         raise Rejected("Add https:// to the start of the link.")
     if parts.scheme not in PORTS:
         raise Rejected("Use an http or https link.")
+    if not s[len(parts.scheme) + 1 :].startswith("//"):
+        raise Rejected(f"Add // after {parts.scheme}: in the link.")
     if "@" in parts.netloc:
         raise Rejected("Remove the username and password from the link.")
 
+    # Parse the authority alone. A path other than "/" means the browser ends
+    # the host earlier than urlsplit does (a backslash, for one).
+    dest = _parse(f"{parts.scheme}://{parts.netloc}/")
     # A trailing dot is the fully-qualified spelling of the same host.
-    host = (parts.hostname or "").removesuffix(".")
-    is_ip6 = parts.netloc.startswith("[")
-    try:
-        ascii_host = host if is_ip6 else host.encode("idna").decode("ascii")
-    except UnicodeError:
-        ascii_host = ""
-    if not is_ip6 and not (
-        HOST.fullmatch(ascii_host) and ("." in ascii_host or ascii_host == "localhost")
-    ):
+    host = dest.hostname.removesuffix(".") if dest and dest.pathname == "/" else ""
+    if not (host.startswith("[") or (
+        HOST.fullmatch(host) and ("." in host or host == "localhost")
+    )):
         raise Rejected("Use a full domain name, like example.com.")
 
-    own = urlsplit(own_origin)
-    same_port = (PORTS[parts.scheme] if port is None else port) == (
-        PORTS.get(own.scheme, 80) if own.port is None else own.port
-    )
-    if same_port and (_is_loopback(ascii_host) or ascii_host == own.hostname):
+    # Tuck's own hostname loops on any scheme or port. A loopback host loops
+    # only on Tuck's port, so a local fixture on another port stays allowed.
+    own = URL.new(own_origin)
+    own_host = own.hostname.removesuffix(".")
+    port = int(dest.port or PORTS[parts.scheme])
+    own_port = int(own.port or PORTS.get(own.protocol.removesuffix(":"), 80))
+    if (host == own_host and not _is_loopback(own_host.strip("[]"))) or (
+        _is_loopback(host.strip("[]")) and port == own_port
+    ):
         raise Rejected("That link points back to Tuck. Use a link to another site.")
 
-    # Rebuild only the host: urlunsplit would drop a bare trailing `?` or `#`,
-    # and the rest must keep its `%XX` and lone `%` exactly as typed.
-    netloc = f"[{ascii_host}]" if is_ip6 else ascii_host
-    if port is not None:
-        netloc += parts.netloc[parts.netloc.rindex(":") :]
+    # Rebuild only the host: the rest keeps its `%XX`, lone `%`, dot segments
+    # and bare trailing `?` or `#` exactly as typed.
+    netloc = f"{host}:{dest.port}" if dest.port else host
     rest = s[len(parts.scheme) + 3 + len(parts.netloc) :]
     rest = "".join(
         c if c.isascii() else "".join(f"%{b:02X}" for b in c.encode()) for c in rest
@@ -115,6 +133,9 @@ def normalize_url(raw: str, *, own_origin: str) -> str:
     url = f"{parts.scheme}://{netloc}{rest}"
     if len(url) > MAX_URL:
         raise Rejected(f"Use a link of {MAX_URL:,} characters or fewer.")
+    # Location is a byte string: it must be ASCII, and a browser must accept it.
+    if not url.isascii() or _parse(url) is None:
+        raise Rejected("Use a link like https://example.com/page.")
     return url
 
 
@@ -154,17 +175,18 @@ async def _first(db: Any, sql: str, *args: object) -> dict[str, Any] | None:
     return await db.prepare(sql).bind(*args).first()
 
 
-async def create(db: Any, url: str, alias: str | None) -> str:
-    """Insert a link and return its code, or raise `Rejected` (409 or 503)."""
+async def create(db: Any, url: str, alias: str | None) -> dict[str, Any]:
+    """Insert a link and return its new row, or raise `Rejected` (409 or 503)."""
     if alias is not None:
-        if await _first(db, INSERT, alias, url, 1) is None:
+        if (saved := await _first(db, INSERT, alias, url, 1)) is None:
             raise Rejected("That alias is taken. Try another.", 409, field="alias")
-        return alias
+        return {"id": saved["id"], "code": alias, "url": url, "clicks": 0}
     for _ in range(ATTEMPTS):
         code = new_code()
-        if code not in RESERVED and await _first(db, INSERT, code, url, 0):
-            return code
-    raise Rejected(SAVE_FAILED, 503)
+        if code not in RESERVED and (saved := await _first(db, INSERT, code, url, 0)):
+            return {"id": saved["id"], "code": code, "url": url, "clicks": 0}
+    # Nothing the user typed is wrong, so no field is marked invalid.
+    raise Rejected(SAVE_FAILED, 503, field=None)
 
 
 async def destination(db: Any, code: str, *, count: bool) -> str | None:

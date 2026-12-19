@@ -115,8 +115,8 @@ CREATE TABLE links (
 4. Require the `http` or `https` scheme. A missing scheme gets "Add https:// to the start".
 5. Require a hostname whose labels are all non-empty and which contains a dot or is `localhost`.
 6. Reject userinfo (`user:pass@`).
-7. IDNA-encode the host. Percent-encode non-ASCII characters elsewhere, keeping existing `%XX` sequences. If encoding fails, reject.
-8. Reject a destination that loops back to Tuck: the request origin, or any loopback host (`localhost`, `127.0.0.0/8`, `[::1]`, `0.0.0.0`, trailing-dot and case variants) on the app's port. Other local ports (the `:8788` fixture) stay allowed.
+7. Canonicalize the host with the runtime's WHATWG URL parser, so it is the host a browser visits: UTS-46 IDNA (`faß` becomes `xn--fa-hia`), numeric IPv4 forms (`127.1`, `0x7f.0.0.1`), IPv6 literals, default port dropped. Reject what that parser refuses (`999.999.999.999`, an IPv6 scope id). Percent-encode non-ASCII characters elsewhere, keeping existing `%XX` sequences; the path, query and fragment are otherwise kept exactly as typed. The result must be ASCII and parse again.
+8. Reject a destination that loops back to Tuck: Tuck's own hostname on any scheme or port, or any loopback host (`localhost`, `*.localhost`, `127.0.0.0/8` in any numeric spelling, `[::1]`, `0.0.0.0`, trailing-dot and case variants) on the app's port. Other local ports (the `:8788` fixture) stay allowed.
 9. Require a length of 2048 characters or less after normalization.
 10. Store exactly the normalized string and emit it verbatim in `Location`. Never fetch destinations.
 
@@ -131,10 +131,13 @@ CREATE TABLE links (
 | `ftp://example.com`, `javascript:alert(1)` | 422 "Use an http or https link" |
 | `https://a.com/a\tb`, `https://a.com/a b` | 422 (inner whitespace or control character) |
 | `http://[x`, `https://[broken.example/path` | 422, never 500 |
-| `https://example.com:99999/path`, `https://example.com:abc/path` | 422, never 500 |
+| `https://example.com:99999/path`, `https://example.com:abc/path`, `https://example.com:0/path` | 422, never 500 |
+| `https:example.com/path` | 422 "Add // after https: in the link" |
 | `http://.com`, `http://./` | 422 (empty host label) |
 | `https://u:p@a.com/`, `https://bank.com@evil.example/` | 422 (credentials not allowed) |
-| `<own origin>/loop`, `http://127.0.0.1:8787/x`, `http://[::1]:8787/x`, `http://LOCALHOST.:8787/x` | 422 "That link points back to Tuck" |
+| `<own origin>/loop`, `http://127.0.0.1:8787/x`, `http://127.1:8787/x`, `http://tuck.localhost:8787/x`, `http://[::1]:8787/x`, `http://LOCALHOST.:8787/x`, own hostname on another scheme or port | 422 "That link points back to Tuck" |
+| `https://faß.example/doc` | Created as `https://xn--fa-hia.example/doc` (browser IDNA, not IDNA 2003) |
+| `https://999.999.999.999/`, `https://[fe80::1%25eth0]/` | 422 (browsers refuse the host) |
 | `https://a.com/?`, `https://a.com/100%`, `https://Bücher.example/` | Created; `Location` round-trips exactly (no dropped `?`, no double encoding), host lowercased and IDNA-encoded |
 | 2,049-character URL, empty input | 422 with a specific message |
 
@@ -151,7 +154,8 @@ Every 422 inserts no row and preserves the input. The format rule (`CODE_RE`) an
 - **Click definition.** Every GET redirect counts, including repeat visits and browser prefetch (skipping prefetch would undercount when the prefetched redirect is later used). HEAD, static files and unknown codes do not. Chat unfurlers that send a GET will count, and the README says so. The column is labeled "Clicks".
 - **Success hand-off.** Rows show and copy the **absolute** short URL, built from the request origin. With htmx: focus moves to the new row's Copy button, the row scrolls into view, and `#announce` says "Short link created" once. Without JS: the 303 to `/?created=<code>` renders that row marked "Just created". While a create is in flight, the form shows a pending control: the button reads "Shortening…", is disabled and the form is `aria-busy`; it is restored on success or failure. No row or code is shown until the server confirms it.
 - **Clipboard fallback.** If copying fails, the full URL is shown as selected text. This is a first-class path because phones on a LAN address are in a non-secure context.
-- **Refresh.** On `visibilitychange` and `pageshow`, the page re-fetches `GET /links` and swaps `#links` without a view transition. It is skipped while focus is inside the list or a create is in flight (`hx-sync` on one queue), so it never steals focus or races a create. The form uses `hx-sync="this:drop"` and disables its button during a submit, so a rapid double submit creates exactly one row. Without JS, a double submit can create two rows; this is a documented limitation.
+- **Refresh.** The Refresh button, a 15 s poll while the tab is visible, `visibilitychange` and `pageshow` fetch `GET /links` and update `#links` in place: counts change without motion, rows the page lacks are inserted in server order, and nothing else moves, so focus, scroll and selection stay put even with focus inside the list. Only pages that have `#links` poll. An update is skipped while a create is pending, and its response is discarded if a newer update or a create started meanwhile (a generation counter), so an older response never moves a count back. Only a Refresh press that fetched is announced. The form uses `hx-sync="this:drop"` and disables its button during a submit, so a rapid double submit creates exactly one row. Without JS, a double submit can create two rows; this is a documented limitation.
+- **Failures after a commit.** The insert is the commit point. If reading the list fails after it, the htmx response is still 201: the new row alone, focused, with `#links` in the `unavailable` state; Refresh restores the full list. Without JS, the 303 lands on `/?created=<code>`; if that page cannot read the list, it still shows "Saved: <short URL>" with Copy and Open, for a value that matches `CODE_RE` only. Any page that cannot read the list keeps the form and its input and renders `#links` as `unavailable`. A failed save marks no field invalid, and every caught failure logs its traceback with the method and path only. A response the form does not expect (a 403, a 503 without `HX-Retarget`, another 5xx) restores the control and shows "Tuck could not save that link. Try again."
 
 ## 5. Launch and reproducibility
 

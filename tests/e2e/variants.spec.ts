@@ -4,24 +4,37 @@ import { create, expect, field, formError, rowFor, shorten, test, uniqueUrl } fr
 test.describe("JS disabled", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("POST redirects to /?created= with the row marked", async ({ page }, info) => {
+  test("POST redirects to /?created= with the row marked and Open focused; Refresh lands on /", async ({ page }, info) => {
     const destination = uniqueUrl(info);
-    await page.goto("/");
+    const home = await page.goto("/");
+    // The form posts under the page's own headers: a Referrer-Policy of
+    // no-referrer would send Origin: null here, which Tuck refuses with 403.
+    expect(home!.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    expect(home!.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+    const posted = page.waitForResponse((r) => r.url().endsWith("/links") && r.request().method() === "POST");
     await field(page).fill(destination);
     await shorten(page).click();
+    expect((await posted).status()).toBe(303);
     await expect(page).toHaveURL(/\/\?created=[a-km-np-z2-9]{6}$/);
     const row = rowFor(page, destination);
     await expect(row).toHaveAttribute("data-state", "just-created");
     await expect(row).toContainText("Just created");
     await expect(row.locator("[data-count]")).toHaveText("0");
+    // Copy needs JS, so it is hidden and Open takes the hand-off focus.
+    await expect(row.locator("[data-copy]")).toBeHidden();
+    await expect(row.getByRole("link", { name: "Open" })).toBeFocused();
+    await page.locator("#refresh").click();
+    await expect(page).toHaveURL(/:\d+\/$/);
+    await expect(row).not.toHaveAttribute("data-state", /.*/);
   });
 
-  test("an error re-renders the form; loading /links then lands on /", async ({ page }) => {
+  test("an error re-renders the form and focuses the field; loading /links then lands on /", async ({ page }) => {
     await page.goto("/");
     await field(page).fill("ftp://example.com");
     await shorten(page).click();
     await expect(page).toHaveURL(/\/links$/);
     await expect(formError(page)).toContainText("Use an http or https link");
+    await expect(field(page)).toBeFocused();
     await expect(field(page)).toHaveValue("ftp://example.com");
     await page.goto(page.url());
     await expect(page).toHaveURL(/\/$/);
