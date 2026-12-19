@@ -64,9 +64,9 @@ Denominations are powers of two from 1 to 2^31. At 100 ppk, a swap of 1 to 10 in
 
 ## Open risks
 
-- **The hold depends on P1 storing change proofs per order.** If an order record is lost, its restored change is indistinguishable from merchant funds.
+- **The hold depends on the order ledger.** The wallet service stores each order's change Ys and reapplies `hold_owed_change` after a restore. If the ledger is lost, restored change is indistinguishable from merchant funds.
 - **The online-send fallback is untested.** It runs only if the fee moves between the pre-check and the receive.
 - **The payer pays 1 sat to redeem change.** With `include_fee` off, change of 1 sat is worth 0 to the payer. Whether the merchant should prepay that fee is open (PLAN.md §13 Q6).
-- **The pre-swap `Underpaid` check is not covered by a test.** _(pending: P1 unit test)_
+- **The pre-swap `Underpaid` check** is covered by `underpaid_and_invalid_leave_the_token_unspent` in `cargo test -p wallet --test service_live` on `5c6fa9b`.
 - **The x86_64-darwin dev shell evaluates (Rust 1.95; locked MSRV 1.89) but has not been built.** _(pending: build on an Intel Mac)_
 - **Testnut is a shared test mint.** Its keysets and fees can change, and the live test depends on its uptime.
