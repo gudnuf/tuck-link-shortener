@@ -16,6 +16,10 @@
     #links[data-state]           empty | list | unavailable  (unavailable: D1
                                  failed reading the list; a create that was
                                  saved still shows its own row)
+    tr.link[data-long-code]      on a row whose code is longer than 28
+                                 characters: on a phone its count moves down
+                                 beside the destination, so the code is never
+                                 cut to make room for it.
     tr.link[data-state]          just-created      (absent on other rows;
                                  client/app.ts removes it at the next list
                                  update or when the form shows an error, which
@@ -142,6 +146,7 @@
 <template data-contract="theme"><div class="theme-light theme-dark"></div></template>
 <!-- Capability flags also go on <html>, set by client/app.ts. -->
 <template data-contract="capabilities"><div data-can-share data-can-qr></div></template>
+<template data-contract="long-code"><table><tr class="link" data-long-code></tr></table></template>
 
 <!-- ============================================================ empty -->
 <section class="contract-state" data-contract="empty">

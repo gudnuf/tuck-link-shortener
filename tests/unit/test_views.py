@@ -44,6 +44,10 @@ class LongHost(unittest.TestCase):
             '<span class="visually-hidden">Clicks </span><span data-count>3</span></td>',
             self.body)
 
+    def test_only_a_row_with_a_code_over_28_characters_is_marked_long(self):
+        self.assertIn('<tr id="link-2" class="link" role="row" data-long-code ', self.body)
+        self.assertIn('<tr id="link-1" class="link" role="row" style=', self.body)
+
     def test_the_home_page_carries_one_closed_qr_dialog(self):
         self.assertEqual(self.body.count('<dialog id="qr" class="qr" '
                                          'aria-labelledby="qr-title"'), 1)
