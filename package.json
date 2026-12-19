@@ -14,7 +14,10 @@
     "test:integration": "node --test 'tests/integration/*.test.mjs'",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",
-    "check:contract": "node tests/contract-check.mjs"
+    "check:contract": "node tests/contract-check.mjs",
+    "contract:gen": "contract/contract.sh gen",
+    "contract:check": "contract/contract.sh check",
+    "contract:test": "contract/contract.sh test"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

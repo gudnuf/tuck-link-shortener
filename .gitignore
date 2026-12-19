@@ -29,3 +29,8 @@ wallet/state/
 *.sqlite-shm
 *.sqlite-wal
 *.mnemonic
+
+# contract tooling: pinned cargo-typify install and Rust build output
+.tools/
+contract/rust/target/
+__pycache__/
