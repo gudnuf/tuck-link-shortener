@@ -2,7 +2,7 @@
 
 Tuck turns a long URL into a short link, redirects visitors, counts each redirect and lists every link on one page. It is a calm, single-surface utility: one field, one action, one honest list. The memorable moment is the long URL being tucked into a short link. Phase 1 is the complete standalone challenge: a Python Cloudflare Worker with local D1 and server-rendered HTML enhanced by htmx. Phase 2 is a separate, later extension. It adds paid custom aliases (Cashu test sats via CDK) and a Nostr bot.
 
-**Status:** Gate 1 · plan under review. No application code exists yet.
+**Status:** Phase 1 is built and merged into `main` (`16869e0`); release polish is on `phase-1/polish`. Phase 2 (§9) is not part of the submission; it is in review on the `dev` track (PR #4). Current results are in the [README](README.md#test-it); the checklists below are the acceptance criteria as approved at Gate 1.
 **Clock:** times are America/Los_Angeles. Planning started at 13:50 PST in an earlier Codex session. This build session started at 14:30:49 PST. Review waits are recorded separately from active work. Phase 2 never counts toward the one-hour Phase 1 target.
 
 ---
@@ -285,6 +285,8 @@ Human review waits and reviewer queue time are logged separately. Any overrun is
 
 ## 9. Phase 2: Nostr and Cashu (only after the human's "Start Phase 2" cue)
 
+**Status:** not in the Phase 1 submission and not on `main`. The work is in PR #4 into `dev`, open, with blockers from its review still to fix. The spec below is as approved; nothing in it is verified on `main`.
+
 **Goal.** In an optional paid mode, a **new** custom alias costs 10 test sats, paid with Testnut tokens in the `sat` unit, from the web or from the Nostr bot. Direct POST cannot bypass payment. Random links stay free, existing aliases are preserved, and the default local mode needs no external system. Phase 2 uses branch `phase-2/nostr-cashu` and its own time budget.
 
 **Architecture**
@@ -389,11 +391,11 @@ Every reviewer saw the same synthetic candidate plan, with no source, no challen
 6. **A double submit without JS** can create two rows, by design.
 7. **Phase 2:** CDK settlement shape; Testnut fees and uptime; durability of wallet state when hosted; custodial change until claimed; key management for stored change encryption; reservation squatting (limited by TTL, per-requester cap and rate limit); no fallback if NIP-17 fails beyond the authenticated web claim.
 
-## 13. Questions for the human at Gate 1
+## 13. Gate 1 questions: answers
 
-1. ~~**Client language.**~~ **Resolved at Gate 1:** real TypeScript, built by pinned esbuild in the bootstrap (output git-ignored).
-2. **Non-ASCII URLs.** Encode them (IDNA host, percent-encoded path) as planned, or reject them with a clear message (smaller and stricter)?
-3. **Aliases.** Is a 3-character minimum, lowercase only with case-insensitive lookup, right for links read aloud?
-4. **Visual direction.** "Folded paper", with a single tangerine/vermilion accent on warm paper. Approve, or name the direction you prefer.
-5. **Click definition.** Every GET redirect, including repeats, chat unfurlers and prefetch, but not HEAD, labeled "Clicks". Agree?
-6. **Phase 2 price.** Is 10 sats the merchant's **net** amount (payer covers mint fees, as planned) or the **gross** amount the payer sends?
+1. **Client language.** Real TypeScript, built by pinned esbuild in the bootstrap (output git-ignored). Human decision at Gate 1.
+2. **Non-ASCII URLs.** Encoded, not rejected. Hosts go through the runtime's WHATWG URL parser and show as punycode (README, Known limits).
+3. **Aliases.** 3 to 32 characters, lowercase letters, digits and inner hyphens (`CODE_RE` in `src/links.py`), with case-insensitive lookup.
+4. **Visual direction.** "Folded paper" was replaced by "Shorthand" (§3) after the human found it boxy and stacked.
+5. **Click definition.** Every GET redirect counts, including repeats, chat unfurlers and prefetch; HEAD does not. Human approved.
+6. **Phase 2 price.** Open: whether 10 sats is net or gross of the mint fee.
