@@ -215,3 +215,11 @@ Format: time · decision · why · who decided · alternatives rejected.
 - 14:17 · In a narrow window with a mouse the ticket's QR code shrinks (to about 87px at 360px) so the Save image split button fits; it still opens full size on a click · the split button needs about 185px; a touch phone keeps the 8rem code · lead
 - 14:17 · The ticket heading and QR caption break after the host's slash (`<wbr>`); the ticket facts are a three-column grid so the server's UTC time wraps in its column instead of pushing Clicks down · keep the code whole and the facts in one row, with and without JS · lead
 - 14:17 · Remove About; the footer is the theme toggle, then the GitHub mark, at the column's right edge · human request · human
+- 13:56 · Remove About entirely; the footer holds the theme toggle and the GitHub mark, aligned right · less chrome; the GitHub mark already links the source and notes · human
+- 13:56 · PR #4: GitGuardian hits are false positives (all four values decode to a test mint URL with no proof); accept a 10 s wallet limit and 40 s Worker grace; move the wallet into a Durable Object in this PR so a deployed Worker can use paid mode; tuck-dev may deploy with the Phase 2 migrations · human
+- 13:58 · The lead may merge PR #8 into main once satisfied and deploy main to the preview; leave the human's and Codex's parts (working time, demo video, AI session evidence, final polish) pending · the human checked Phase 1 and will run Codex for the final pass · human
+- 14:12 · Park Phase 2: PR #4 stays open at 6810b31, no Durable Object work, nothing lands on dev for now · focus on shipping Phase 1 · human
+- 14:24 · Merge p1/ui-followups (ec01f3a) after its CI and screenshots · fixes the 150% phone overflow at its cause and restores the page-width check · lead
+- 14:24 · Accept a smaller QR beside Save image in a 360px window with a mouse, and Refresh on its own line at 150% text · both are edge cases that keep every control whole and tappable · lead
+- 14:24 · Draw the theme toggle in the GitHub mark's muted grey · the two footer icons should read as one set · lead
+- 14:26 · Merge the page-error stack recording (8a4ebd6) instead of a fix · the error did not recur in 110 WebKit runs or any CI log, and the leading suspect is Playwright's own click check; the stack will name the source if it returns · lead
