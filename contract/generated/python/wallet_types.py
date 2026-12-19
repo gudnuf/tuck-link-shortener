@@ -102,6 +102,15 @@ class ChangeClaim(TypedDict):
     expires_at: UnixSeconds | None
 
 
+class WalletBalance(TypedDict):
+    """
+    GET /v1/balance: what the merchant holds, from the wallet's own proof store and order ledger.
+    """
+
+    merchant_sat: Sat
+    owed_sat: Sat
+
+
 class ErrorResponse(TypedDict):
     """
     Body of every non-2xx response.

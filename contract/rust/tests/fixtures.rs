@@ -10,7 +10,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use wallet_contract::{
-    ChangeClaim, ContractError, ErrorResponse, OrderFailed, OrderResult, SettleRequest, parse,
+    ChangeClaim, ContractError, ErrorResponse, OrderFailed, OrderResult, SettleRequest,
+    WalletBalance, parse,
 };
 
 fn fixtures(kind: &str) -> Vec<(String, String, String)> {
@@ -49,6 +50,7 @@ fn parse_as(definition: &str, json: &str) -> Result<Value, ContractError> {
         "OrderResult" => round_trip::<OrderResult>(definition, json),
         "ChangeClaim" => round_trip::<ChangeClaim>(definition, json),
         "ErrorResponse" => round_trip::<ErrorResponse>(definition, json),
+        "WalletBalance" => round_trip::<WalletBalance>(definition, json),
         other => panic!("no Rust type mapped for fixture definition {other}"),
     }
 }

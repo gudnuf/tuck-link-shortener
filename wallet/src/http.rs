@@ -11,7 +11,9 @@ use axum::routing::{get, post};
 use axum::Router;
 use serde::Serialize;
 use subtle::ConstantTimeEq;
-use wallet_contract::{ContractError, ErrorCode, ErrorResponse, Message, OrderId, SettleRequest};
+use wallet_contract::{
+    ContractError, ErrorCode, ErrorResponse, Message, OrderId, Sat, SettleRequest, WalletBalance,
+};
 
 use crate::redact::Redacted;
 use crate::service::{Service, ServiceError, SettleInput};
@@ -25,6 +27,7 @@ pub fn router(service: Arc<Service>, secret: Redacted) -> Router {
         .route("/v1/settle", post(settle))
         .route("/v1/orders/{id}", get(order))
         .route("/v1/orders/{id}/change", get(change))
+        .route("/v1/balance", get(balance))
         .fallback(|| async {
             error(
                 StatusCode::NOT_FOUND,
@@ -182,6 +185,21 @@ async fn change(State(service): State<Arc<Service>>, Path(id): Path<String>) -> 
     };
     match service.change(&id).await {
         Ok(claim) => json(StatusCode::OK, "ChangeClaim", &claim),
+        Err(e) => service_error(e),
+    }
+}
+
+/// Lets tests and operators read the merchant's funds from the wallet itself.
+async fn balance(State(service): State<Arc<Service>>) -> Response {
+    match service.balance().await {
+        Ok(b) => json(
+            StatusCode::OK,
+            "WalletBalance",
+            &WalletBalance {
+                merchant_sat: Sat(b.merchant_sat as i64),
+                owed_sat: Sat(b.owed_sat as i64),
+            },
+        ),
         Err(e) => service_error(e),
     }
 }

@@ -6,6 +6,8 @@
 //! - `TUCK_WALLET_TEST_MNEMONIC`: BIP39 seed words (test-only identity).
 //! - `TUCK_WALLET_STATE`: state directory (default `wallet/state`).
 //! - `TUCK_WALLET_ADDR`: listen address (default `127.0.0.1:8790`).
+//! - `TUCK_WALLET_TEST_CRASH_AT`: `after-persist` or `after-mint-accept`; only
+//!   in a `test-hooks` build. The process exits at that point of a settle.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -43,7 +45,20 @@ async fn run() -> Result<(), String> {
     }
     let state = std::env::var("TUCK_WALLET_STATE").unwrap_or_else(|_| "wallet/state".into());
 
-    let service = Service::open(Config::testnut(PathBuf::from(state)), seed)
+    #[allow(unused_mut)]
+    let mut cfg = Config::testnut(PathBuf::from(state));
+    #[cfg(feature = "test-hooks")]
+    {
+        use wallet::service::CrashPoint;
+        cfg.crash_at = match std::env::var("TUCK_WALLET_TEST_CRASH_AT").as_deref() {
+            Ok("after-persist") => Some(CrashPoint::AfterPersist),
+            Ok("after-mint-accept") => Some(CrashPoint::AfterMintAccept),
+            Ok(other) => return Err(format!("unknown TUCK_WALLET_TEST_CRASH_AT {other:?}")),
+            Err(_) => None,
+        };
+        cfg.crash_exits = true;
+    }
+    let service = Service::open(cfg, seed)
         .await
         .map_err(|e| format!("open wallet: {e:?}"))?;
     let balance = service

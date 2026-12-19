@@ -25,6 +25,7 @@ async fn every_route_requires_the_bearer_secret() {
         ("POST", "/v1/settle".to_string()),
         ("GET", format!("/v1/orders/{order}")),
         ("GET", format!("/v1/orders/{order}/change")),
+        ("GET", "/v1/balance".to_string()),
         ("GET", "/no/such/route".to_string()),
     ];
     let wrong = [
@@ -57,6 +58,10 @@ async fn every_route_requires_the_bearer_secret() {
         (status, body["code"].as_str()),
         (StatusCode::NOT_FOUND, Some("unknown_order"))
     );
+    // A fresh wallet holds nothing and owes nothing.
+    let (status, body) = get(&app, "/v1/balance").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, serde_json::json!({"merchant_sat": 0, "owed_sat": 0}));
 }
 
 #[tokio::test]
