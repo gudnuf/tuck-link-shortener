@@ -30,9 +30,8 @@ CAPABILITY = re.compile(r"[A-Za-z0-9_-]{43}")  # secrets.token_urlsafe(32)
 NPUB = re.compile(r"npub:[0-9a-f]{64}")
 # The capability is a bearer value in the path (never a query string): keep it
 # out of shared caches, other origins' Referer headers and search indexes. The
-# site's CSP and nosniff apply too. same-origin, not no-referrer: no-referrer
-# makes Chromium send `Origin: null` on the no-JS Pay POST, which cross_site()
-# refuses.
+# site's CSP and nosniff apply too. same-origin, not no-referrer, for the
+# reason given at views.SECURITY.
 HEADERS = {**views.SECURITY, "cache-control": "no-store",
            "referrer-policy": "same-origin", "x-robots-tag": "noindex"}  # fmt: skip
 # app.ts swaps a 503 only when it names its target (any other 503 is plain text).
@@ -224,7 +223,6 @@ async def start(request: Any, db: Any, wallet: WalletClient, alias: str, url: st
                     headers={**target, **HEADERS, **set_cookie})  # fmt: skip
 
 
-
 def utc(when: int, fmt: str = "%H:%M") -> Markup:
     at = time.gmtime(when)
     iso = time.strftime("%Y-%m-%dT%H:%MZ", at)
@@ -302,59 +300,55 @@ async def route(request: Any, db: Any, wallet: orders.Wallet,
     if method == "POST" and cross_site(request, origin):
         return Response("Cross-site request refused\n", status=403, headers=plain)
     capability = parts.path.removeprefix(PREFIX)
+    change = capability.endswith("/change")
+    if change and method == "POST":
+        return Response("Method not allowed\n", status=405,
+                        headers={"allow": "GET", **plain})  # fmt: skip
+    capability = capability.removesuffix("/change")
     extra: dict[str, str] = {}
     try:
-        if capability.endswith("/change"):
-            if method == "POST":
-                return Response("Method not allowed\n", status=405,
-                                headers={"allow": "GET", **plain})  # fmt: skip
-            capability = capability.removesuffix("/change")
-            body, status = await _change(db, wallet, origin, capability, cookie)
+        order = None
+        if CAPABILITY.fullmatch(capability):
+            await orders.sweep(db, now())
+            order = await orders.by_capability(db, capability)
+        if order is None:
+            body, status = views.page(views.NOT_FOUND, cookie), 404
+        elif change:
+            body, status = await _change(wallet, origin, capability, order, cookie)
         else:
             body, status = await _answer(request, db, wallet, origin, capability,
-                                         cookie)  # fmt: skip
+                                         order, cookie)  # fmt: skip
     except Exception:
         body, status, extra = unavailable(parts.path, cookie), 503, RETARGET
     return Response(body or None, status=status, headers={**HTML, **extra})
 
 
 async def _answer(request: Any, db: Any, wallet: orders.Wallet, origin: str,
-                  capability: str, cookie: str | None) -> tuple[Markup | str, int]:
-    order = None
-    if CAPABILITY.fullmatch(capability):
-        await orders.sweep(db, now())
-        order = await orders.by_capability(db, capability)
-    if order is None:
-        return views.page(views.NOT_FOUND, cookie), 404
+                  capability: str, order: dict[str, Any],
+                  cookie: str | None) -> tuple[Markup | str, int]:
     # The alias row holds the destination while the order lives; an expired
     # order's alias may already be someone else's.
     held = await db.prepare(DESTINATION).bind(order["alias"]).first()
     url = held["url"] if held else ""
-    if request.method.upper() != "POST":
+    if request.method.upper() == "POST":
+        token = parse_qs(await request.text()).get("token", [""])[0].strip()
+        try:
+            state = await orders.pay(db, wallet, order, token, now())
+        except Rejected as refusal:
+            return page(origin, capability, order, order["state"], url, cookie,
+                        refusal), 422  # fmt: skip
+    else:
         state = await orders.reconcile(db, wallet, order, now())
         if state in PENDING and request.headers.get("hx-request") == "true":
             return "", 204  # the poll found nothing new, so htmx swaps nothing
-        return page(origin, capability, await orders.by_id(db, order["id"]), state,
-                    url, cookie), 200  # fmt: skip
-    token = parse_qs(await request.text()).get("token", [""])[0].strip()
-    try:
-        state = await orders.pay(db, wallet, order, token, now())
-    except Rejected as refusal:
-        return page(origin, capability, order, order["state"], url, cookie,
-                    refusal), 422  # fmt: skip
     return page(origin, capability, await orders.by_id(db, order["id"]), state,
                 url, cookie), 200  # fmt: skip
 
 
-async def _change(db: Any, wallet: Any, origin: str, capability: str,
+async def _change(wallet: Any, origin: str, capability: str, order: dict[str, Any],
                   cookie: str | None) -> tuple[Markup, int]:
     """The change claim, the only place the change token is shown. The wallet
     returns the same token until it is spent."""
-    order = None
-    if CAPABILITY.fullmatch(capability):
-        order = await orders.by_capability(db, capability)
-    if order is None:
-        return views.page(views.NOT_FOUND, cookie), 404
     path = PREFIX + capability
     back = (path, "Back to checkout", "")
 
