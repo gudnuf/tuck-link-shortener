@@ -50,9 +50,9 @@ Denominations are powers of two from 1 to 2^31. At 100 ppk, a swap of 1 to 10 in
 
 ## Open risks
 
-- **Unclaimed change shows up as merchant funds after a restore.** P1 has to record change obligations by `order_id` and subtract them, and it must never spend restored change until NUT-07 reports it spent or the TTL ends.
+- **Unclaimed change shows up as merchant funds after a restore.** Addressed in P1: the order ledger records each obligation, and `restore_from_seed` removes owed change from the proof store (`seed_restore_excludes_owed_change_from_merchant_funds`). The ledger must survive the loss of the proof store for this to hold.
 - **The online-send fallback is untested.** It runs only if the fee moves between the pre-check and the receive.
 - **The payer pays 1 sat to redeem change.** With `include_fee` off, change of 1 sat is worth 0 to the payer. Whether the merchant should prepay that fee is open (PLAN.md §13 Q6).
-- **The pre-swap `Underpaid` check is not covered by a test.** _(pending: P1 unit test)_
+- **The pre-swap `Underpaid` check** is covered by `underpaid_and_invalid_leave_the_token_unspent` in `cargo test -p wallet --test service_live` on `5c6fa9b`.
 - **The x86_64-darwin dev shell evaluates (Rust 1.95; locked MSRV 1.89) but has not been built.** _(pending: build on an Intel Mac)_
 - **Testnut is a shared test mint.** Its keysets and fees can change, and the live test depends on its uptime.
