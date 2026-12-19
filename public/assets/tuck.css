@@ -652,8 +652,7 @@ a {
 }
 
 /* A failed refresh is shown as well as announced: the live region itself
-   becomes a toast, which fades after a few seconds or when the next
-   announcement replaces it. */
+   becomes a toast until a timer or the next announcement removes it. */
 #announce[data-state="error"]:not(:empty) {
   position: fixed !important;
   inset: auto var(--pad) var(--pad);
@@ -673,7 +672,14 @@ a {
   font-weight: 600;
   text-align: center;
   text-wrap: balance;
-  animation: toast 6s forwards;
+}
+
+/* client/app.ts removes the toast after 6 s; with motion allowed it fades
+   out over the last 0.6 s first. */
+@media (prefers-reduced-motion: no-preference) {
+  #announce[data-state="error"]:not(:empty) {
+    animation: toast 6s forwards;
+  }
 }
 
 @keyframes toast {

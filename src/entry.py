@@ -23,13 +23,14 @@ ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD"
 NO_STORE = {"cache-control": "no-store", "vary": "HX-Request"}
 RETARGET = {"hx-retarget": "#create-form", "hx-reswap": "outerHTML"}
 # Scripts come only from Tuck. The one inline <style> (hiding Copy without JS)
-# is allowed by its hash; style attributes carry only per-row
-# view-transition-name values. no-referrer would also make browsers send
-# `Origin: null` on same-origin POSTs, which cross_site() refuses.
+# is allowed by its hash. Style attributes carry only per-row
+# view-transition-name values, and the one data: image is the mark's CSS mask.
+# no-referrer would make browsers send `Origin: null` on same-origin POSTs,
+# which cross_site() refuses.
 SECURITY = {
     "x-content-type-options": "nosniff",
     "referrer-policy": "strict-origin-when-cross-origin",
-    "content-security-policy": "default-src 'self'; "
+    "content-security-policy": "default-src 'self'; img-src 'self' data:; "
     f"style-src 'self' '{views.NOSCRIPT_HASH}'; style-src-attr 'unsafe-inline'; "
     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 }
