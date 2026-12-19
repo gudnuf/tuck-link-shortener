@@ -222,3 +222,10 @@ Format: time · decision · why · who decided · alternatives rejected.
 - 14:24 · Accept a smaller QR beside Save image in a 360px window with a mouse, and Refresh on its own line at 150% text · both are edge cases that keep every control whole and tappable · lead
 - 14:24 · Draw the theme toggle in the GitHub mark's muted grey · the two footer icons should read as one set · lead
 - 14:26 · Merge the page-error stack recording (8a4ebd6) instead of a fix · the error did not recur in 110 WebKit runs or any CI log, and the leading suspect is Playwright's own click check; the stack will name the source if it returns · lead
+- 14:48 · Final fixes (p1/final-fixes): an error response replaces the form only when it is Tuck's #create-form fragment; a proxy's HTML 503 takes the same "could not save" path as any other unexpected response · one rule for every response the form does not expect (PLAN §4) · lead
+- 14:48 · The form's fields are read-only while a create runs, and restored with the control · a 422 or 409 swap would overwrite an edit made meanwhile; readOnly, unlike disabled, keeps the fields in the request · lead
+- 14:48 · /links/ is /links for every method · /<code>/ and /links/<code>/ already tolerate one trailing slash · lead
+- 14:48 · The theme toggle drops its hover fill and turns to ink on hover and keyboard focus, like the GitHub mark · the two footer icons read as one set · lead
+- 14:48 · No new mutation for the alias ASCII check; a unit row and an integration test cover it · keeps the mutation count the docs cite unchanged this close to release · lead
+- 14:48 · PLAN §9 and the plan review log become a pointer to PR #4; later sections renumbered · Phase 2 text stays off the submission branch · lead
+- 14:48 · The 2,000-character overflow test in interaction.spec.ts fails locally on chromium-desktop with parallel workers (scrollWidth 13,849 while ?created= is still in the URL), also with app.js built from e196a12, before the read-only change; it passes with one worker and in CI. Recorded, not fixed here · outside this change; a candidate flake for the human to weigh · lead
