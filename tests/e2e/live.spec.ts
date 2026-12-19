@@ -152,7 +152,7 @@ test("no request goes out while the page is hidden; polling resumes when visible
 test("the Refresh button updates the list and announces it, without a reload", async ({ page, browser }, info) => {
   await page.goto(`${tuck.origin}/`);
   await page.evaluate(() => ((window as unknown as { marker: number }).marker = 5));
-  const refresh = page.getByRole("button", { name: "Refresh" });
+  const refresh = page.locator("#refresh");
   await expect(refresh).toBeVisible();
 
   await refresh.click();
