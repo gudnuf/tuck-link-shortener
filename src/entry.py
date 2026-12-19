@@ -52,8 +52,8 @@ def cross_site(request: Any, origin: str) -> bool:
     )
 
 
-async def create(request: Any, db: Any, origin: str, cookie: str | None,
-                 is_htmx: bool) -> Response:
+async def post_link(request: Any, db: Any, origin: str, cookie: str | None,
+                    is_htmx: bool) -> Response:
     fields = parse_qs(await request.text(), keep_blank_values=True)
     raw_url = fields.get("url", [""])[0]
     raw_alias = fields.get("alias", [""])[0]
@@ -102,7 +102,7 @@ async def route(request: Any, db: Any) -> Response:
     if key == "/links":
         if cross_site(request, origin):
             return plain("Cross-site request refused\n", 403)
-        return await create(request, db, origin, cookie, is_htmx)
+        return await post_link(request, db, origin, cookie, is_htmx)
     if code:
         # Only a GET counts; HEAD looks the code up without changing it.
         url = await links.destination(db, code, count=method == "GET")

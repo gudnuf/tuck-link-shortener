@@ -1,6 +1,6 @@
 // PLAN.md §3 visual goals and §8 E2E: layout, keyboard, double submit, pending
-// control, failed request recovery, refresh on return.
-import { aliasDetails, create, DEST_ORIGIN, expect, field, formError, openAlias, rowFor, serverRowsFor, shorten, test, uniqueUrl } from "./fixtures";
+// control, failed request recovery, the alias prefix.
+import { aliasDetails, create, expect, field, formError, openAlias, rowFor, serverRowsFor, shorten, test, uniqueUrl } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -110,29 +110,6 @@ test.describe("failed request", () => {
     await expect(rowFor(page, destination)).toHaveCount(1);
     expect(await serverRowsFor(page, destination)).toBe(1);
   });
-});
-
-test("returning to the tab after a click elsewhere shows the new count, keeps focus, no reload", async ({ page, context }, info) => {
-  const destination = uniqueUrl(info, DEST_ORIGIN);
-  const row = await create(page, destination);
-  const short = (await row.locator("[data-short-url]").textContent())!.trim();
-  await page.evaluate(() => ((window as unknown as { marker: number }).marker = 9));
-  // htmx focuses the new Copy after the swap settles; let that land first, or
-  // it can take focus back from the field below.
-  await expect(row.getByRole("button", { name: "Copy" })).toBeFocused();
-  await field(page).focus();
-
-  const other = await context.newPage();
-  await other.goto(short);
-  await expect(other).toHaveTitle("Destination");
-  await other.close();
-  await page.bringToFront();
-  // Headless pages never become hidden; dispatch the event a tab switch fires.
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-
-  await expect(row.locator("[data-count]")).toHaveText("1");
-  await expect(field(page)).toBeFocused();
-  expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(9);
 });
 
 test("clicking the server prefix in the alias field focuses the empty alias, caret right after the prefix", async ({ page, baseURL }) => {

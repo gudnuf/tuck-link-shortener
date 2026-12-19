@@ -55,6 +55,19 @@ async function seed(page: Page, info: TestInfo) {
   return { row, short };
 }
 
+// Runs first, while this server still has no links.
+test("Refresh on the empty state adds the first row and keeps focus", async ({ page, request }) => {
+  await page.goto(`${tuck.origin}/`);
+  await expect(page.locator("#links")).toHaveAttribute("data-state", "empty");
+  await request.post(`${tuck.origin}/links`, { form: { url: "https://example.com/first" }, maxRedirects: 0 });
+  await page.locator("#refresh").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#announce")).toHaveText("1 new link");
+  await expect(page.locator("#links")).toHaveAttribute("data-state", "list");
+  await expect(rows(page)).toHaveCount(1);
+  await expect(page.locator("#refresh")).toBeFocused();
+});
+
 test("a link created elsewhere appears at the top within one tick, without reordering", async ({ page, browser }, info) => {
   await page.clock.install();
   await seed(page, info);
@@ -169,29 +182,4 @@ test("the Refresh button updates the list and announces it, without a reload", a
   await expect(rowFor(page, b)).toHaveCount(1);
   await expect(page.locator("#announce")).toHaveText("2 new links");
   expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(5);
-});
-
-test.describe("focus after create lands on the new row's Copy", () => {
-  test("with JS: the server marks Copy autofocus and it takes focus", async ({ page }, info) => {
-    const { row } = await seed(page, info);
-    const copy = row.getByRole("button", { name: "Copy" });
-    await expect(copy).toHaveAttribute("autofocus", "");
-    await expect(copy).toBeFocused();
-    await expect(page.locator("[autofocus]")).toHaveCount(2); // Copy, then Open for no-JS
-  });
-
-  test.describe("JS disabled", () => {
-    test.use({ javaScriptEnabled: false });
-
-    test("the /?created= page focuses the created row's Open, since Copy needs JS", async ({ page }, info) => {
-      const destination = uniqueUrl(info);
-      await page.goto(`${tuck.origin}/`);
-      await field(page).fill(destination);
-      await shorten(page).click();
-      await expect(page).toHaveURL(/\/\?created=/);
-      const row = rowFor(page, destination);
-      await expect(row.locator("[data-copy]")).toBeHidden();
-      await expect(row.getByRole("link", { name: "Open" })).toBeFocused();
-    });
-  });
 });

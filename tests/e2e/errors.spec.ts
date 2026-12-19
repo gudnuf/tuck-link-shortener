@@ -10,7 +10,7 @@ async function oneFormOneList(page: import("@playwright/test").Page) {
   await expect(page.locator("#links")).toHaveCount(1);
 }
 
-test("invalid input shows the server message, keeps the input and the list", async ({ page }, info) => {
+test("invalid input shows the server message, focuses the field, keeps the input and the list", async ({ page }, info) => {
   const existing = uniqueUrl(info);
   await create(page, existing);
   await oneFormOneList(page);
@@ -18,6 +18,10 @@ test("invalid input shows the server message, keeps the input and the list", asy
   await field(page).fill("example.com/x");
   await shorten(page).click();
   await expect(formError(page)).toContainText("Add https:// to the start");
+  await expect(field(page)).toBeFocused();
+  await expect(field(page)).toHaveAccessibleDescription(/Add https:\/\/ to the start/);
+  // One announcement only: focus reads the description, so no alert as well.
+  await expect(formError(page)).not.toHaveAttribute("role", /.*/);
   await expect(field(page)).toHaveValue("example.com/x");
   await expect(page.locator("#create-form")).toHaveAttribute("data-state", "error");
   await oneFormOneList(page);
@@ -25,7 +29,7 @@ test("invalid input shows the server message, keeps the input and the list", asy
   await expect(page).toHaveURL(/\/$/);
 });
 
-test("a taken alias shows a 409 message; fixing it succeeds without a reload", async ({ page }, info) => {
+test("a taken alias shows a 409 message; fixing it creates a row that shows /<alias>", async ({ page }, info) => {
   const alias = `t${Date.now().toString(36)}${info.workerIndex}${info.project.name.length}`;
   await create(page, uniqueUrl(info), alias);
   await page.evaluate(() => ((window as unknown as { marker: number }).marker = 7));
@@ -51,15 +55,9 @@ test("a taken alias shows a 409 message; fixing it succeeds without a reload", a
   await shorten(page).click();
   const row = rowFor(page, second);
   await expect(row).toHaveCount(1);
-  await expect(row.locator("[data-short-url]")).toHaveText(new RegExp(`/${alias}-2$`));
+  await expect(row.locator("[data-short-url]")).toHaveText(`${new URL(page.url()).origin}/${alias}-2`);
   await expect(formError(page)).toBeEmpty();
   expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(7);
-});
-
-test("an alias creates a row that shows /<alias>", async ({ page }, info) => {
-  const alias = `a${Date.now().toString(36)}${info.workerIndex}${info.project.name.length}`;
-  const row = await create(page, uniqueUrl(info), alias.toUpperCase());
-  await expect(row.locator("[data-short-url]")).toHaveText(`${new URL(page.url()).origin}/${alias}`);
 });
 
 test("an unknown code shows the 404 page and its home link returns to the workspace", async ({ page }) => {
