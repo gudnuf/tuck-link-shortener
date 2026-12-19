@@ -15,6 +15,8 @@ import links
 
 ORIGIN = "https://tuck.test"
 HX = {"hx-request": "true", "origin": ORIGIN}
+SHORT_TEXT = ('<code data-short-url><span class="short-scheme">https://</span>'
+              '<bdi>tuck.test/abc234</bdi></code>')
 
 
 def post(db, body, headers):
@@ -38,7 +40,7 @@ class CommittedCreate(unittest.TestCase):
         res = post(db, "url=https%3A%2F%2Fexample.com%2Fsaved&alias=", HX)
         self.assertEqual(res.status, 201)
         self.assertEqual(db.ran, ["insert", "list"])
-        self.assertIn('<code data-short-url>https://tuck.test/abc234</code>', res.body)
+        self.assertIn(SHORT_TEXT, res.body)
         self.assertIn("Short link created", res.body)
         self.assertEqual(links_state(res.body), "unavailable")
         self.assertIn("The full list could not load. Refresh to try again.", res.body)
@@ -61,7 +63,7 @@ class SlowListAfterCommit(unittest.TestCase):
         self.assertLess(elapsed, 1.0)
         self.assertEqual(res.status, 201)
         self.assertEqual(len(db.rows), 1)
-        self.assertIn('<code data-short-url>https://tuck.test/abc234</code>', res.body)
+        self.assertIn(SHORT_TEXT, res.body)
         self.assertEqual(links_state(res.body), "unavailable")
         self.assertIn("Short link created", res.body)
 
@@ -119,7 +121,7 @@ class NoScriptCreate(unittest.TestCase):
                    '<a class="short" href="https://tuck.test/abc234" target="_blank" '
                    'rel="noopener noreferrer" '
                    'aria-label="https://tuck.test/abc234 (opens in a new tab)" autofocus>'
-                   '<code data-short-url>https://tuck.test/abc234</code></a>')
+                   + SHORT_TEXT + '</a>')
 
     def test_a_saved_link_is_shown_when_the_page_cannot_read_the_list(self):
         db = FakeDB()

@@ -2,14 +2,14 @@
 // the list read failed, list updates that arrive out of order or race a
 // create, pages without a list, the clipboard fallback, and quiet motion.
 import type { Page, Route } from "@playwright/test";
-import { create, expect, field, formError, rowFor, shorten, test, uniqueUrl } from "./fixtures";
+import { create, expect, field, formError, rowFor, settled, shorten, test, uniqueUrl } from "./fixtures";
 
 const SAVE_ERROR = "Tuck could not save that link. Try again.";
 const frames = (page: Page) =>
   page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
 // The click count a /links fragment holds for one short URL.
 const countIn = (html: string, short: string) =>
-  html.match(new RegExp(`data-short-url>${short.replace(/[.?]/g, "\\$&")}</code>[\\s\\S]*?<span data-count>(\\d+)</span>`))?.[1];
+  html.match(new RegExp(`href="${short.replace(/[.?]/g, "\\$&")}"[\\s\\S]*?<span data-count>(\\d+)</span>`))?.[1];
 type Recorded = { recorded?: string[] };
 
 test.describe("unexpected responses", () => {
@@ -168,7 +168,7 @@ test.describe("list updates", () => {
     const count = rowFor(page, destination).locator("[data-count]");
     await expect(count).toHaveText("0");
     // Nothing may still be running from the page load.
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+    await settled(page);
     await page.request.get(`/${code}`, { maxRedirects: 0 });
     await page.locator("#refresh").click();
     await expect(count).toHaveText("1");
@@ -252,7 +252,7 @@ test.describe("motion with no reduced-motion preference", () => {
     await expect(row).toHaveAttribute("data-state", "just-created");
     // No pointer over any control, so no hover transition can start.
     await page.mouse.move(1, 1);
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+    await settled(page);
     await page.evaluate(() => {
       const w = window as Recorded;
       w.recorded = [];

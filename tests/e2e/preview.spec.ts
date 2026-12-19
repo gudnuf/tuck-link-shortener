@@ -2,7 +2,7 @@
 // the short link as the link, the 404 mark, and what an error does to the
 // highlight and the focus ring.
 import type { Locator, Page } from "@playwright/test";
-import { aliasField, create, expect, field, formError, rowFor, shorten, test, uniqueUrl } from "./fixtures";
+import { aliasField, create, expect, field, formError, rowFor, settled, shorten, test, uniqueUrl } from "./fixtures";
 
 // Measured in the document, so a scroll between two readings does not count.
 const linksTop = (page: Page) =>
@@ -28,7 +28,7 @@ test.describe("alias preview line", () => {
     await expect(alias).toHaveAttribute("placeholder", "random");
     await expect(page.getByText("Your link", { exact: true })).toBeVisible();
     // Reads as one address: the slug starts where the prefix ends, on its line.
-    const prefix = (await page.getByText(`${host}/`, { exact: true }).boundingBox())!;
+    const prefix = (await page.locator("#create-form").getByText(`${host}/`, { exact: true }).boundingBox())!;
     const slug = (await alias.boundingBox())!;
     expect(slug.x - (prefix.x + prefix.width)).toBeLessThanOrEqual(8);
     expect(Math.abs(slug.y + slug.height / 2 - (prefix.y + prefix.height / 2))).toBeLessThan(4);
@@ -60,11 +60,14 @@ test.describe("alias preview line", () => {
     await expect(page.locator("#alias")).toBeInViewport({ ratio: 1 });
   });
 
-  test("an alias or URL error never moves the list", async ({ page }, info) => {
+  // Linux system fonts set the bold message wider than macOS's, which once
+  // gave the longest one a fourth line at 360px and moved the list. Letter
+  // spacing on the message stands in for the wider font.
+  for (const spacing of ["normal", "0.12em"]) test(`an alias or URL error never moves the list (letter spacing ${spacing})`, async ({ page }, info) => {
     await page.goto("/");
     const taken = uniqueAlias(info);
     await create(page, uniqueUrl(info), taken);
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+    await settled(page);
     const before = await linksTop(page);
     const cases: [string, string, string | RegExp][] = [
       [uniqueUrl(info), taken, "That alias is taken. Try another."],
@@ -78,6 +81,7 @@ test.describe("alias preview line", () => {
       await shorten(page).click();
       await expect(formError(page)).toHaveText(message);
       await expect(formError(page)).toBeVisible();
+      await formError(page).evaluate((el, spacing) => (el.style.letterSpacing = spacing), spacing);
       expect(await linksTop(page), `list top after "${alias || url}"`).toBe(before);
     }
     // The message sits right under the line it is about.
@@ -139,7 +143,7 @@ test.describe("Refresh icon", () => {
     test(`with ${motion} motion a press ${motion === "reduce" ? "does not turn" : "turns"} the arrow once`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: motion });
       await page.goto("/");
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+      await settled(page);
       let release = () => {};
       const held = new Promise<void>((r) => (release = r));
       await page.route("**/links", async (route) => {

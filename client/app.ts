@@ -1,5 +1,9 @@
 // Client enhancement for Tuck. The server renders every state; this file tunes
-// htmx and adds the pending control, copy, the list update and the theme toggle.
+// htmx and adds the pending control, copy, share, the QR code, the list update
+// and the theme toggle.
+import { generate } from "lean-qr/nano";
+import { toSvg } from "lean-qr/extras/svg";
+
 interface ResponseRule { code: string; swap: boolean; error?: boolean }
 declare const htmx: {
   config: {
@@ -155,6 +159,30 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+// Share and the QR code are hidden until these flags say they can work.
+const shareData = (url: string) => ({ title: "Tuck link", url });
+const root = document.documentElement;
+if (typeof navigator.share === "function" && navigator.canShare?.(shareData(location.href)))
+  root.dataset.canShare = "";
+root.dataset.canQr = "";
+document.addEventListener("click", (e) => {
+  const target = e.target as Element;
+  const share = target.closest<HTMLElement>(".share")?.dataset.share;
+  // An AbortError is the user closing the share sheet, which needs no message.
+  if (share) navigator.share(shareData(share)).catch((err: Error) =>
+    err.name === "AbortError" || announce("Could not share. Copy the link instead.", true));
+  const url = target.closest<HTMLElement>(".qr-open")?.dataset.qr;
+  const dialog = document.querySelector<HTMLDialogElement>("#qr");
+  if (!url || !dialog) return;
+  // Black on white in both themes, with lean-qr's default 4-module quiet zone:
+  // phone cameras read an inverted or borderless code poorly.
+  toSvg(generate(url), dialog.querySelector<SVGElement>("#qr-code")!, { on: "black", off: "white" })
+    .setAttribute("aria-label", `QR code for ${url}`);
+  $("#qr-url", dialog)!.textContent = url;
+  // A modal dialog closes on Esc and returns focus to this button by itself.
+  dialog.showModal();
+});
+
 // One update for the Refresh button, the 15 s poll and returning to the tab.
 // Counts change in place without motion (PLAN.md §3) and missing rows are
 // inserted where the server lists them, so focus, scroll and selection stay
@@ -248,7 +276,7 @@ if ($("#links")) {
 
 // Theme. No class means "follow the system"; a click makes an explicit choice
 // that the cookie carries, so the server can set the class before first paint.
-const root = document.documentElement, toggle = $("#theme-toggle");
+const toggle = $("#theme-toggle");
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const isDark = () =>
   root.classList.contains("theme-dark") ||
