@@ -58,6 +58,8 @@ pub struct Config {
     pub worker: Url,
     pub db_path: String,
     pub mnemonic: String,
+    /// The Worker's `BOT_SECRET`. Without it, alias requests are declined.
+    pub bot_secret: Option<String>,
 }
 
 impl Config {
@@ -73,6 +75,9 @@ impl Config {
             db_path: std::env::var("TUCK_BOT_DB").unwrap_or_else(|_| "bot-state.sqlite".into()),
             // The wallet reads the same variable, so both derive from one root.
             mnemonic: var("TUCK_WALLET_TEST_MNEMONIC")?,
+            bot_secret: std::env::var("TUCK_BOT_SECRET")
+                .ok()
+                .filter(|s| !s.is_empty()),
         })
     }
 }
