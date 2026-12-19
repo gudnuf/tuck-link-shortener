@@ -131,7 +131,8 @@ CREATE TABLE links (
 | `ftp://example.com`, `javascript:alert(1)` | 422 "Use an http or https link" |
 | `https://a.com/a\tb`, `https://a.com/a b` | 422 (inner whitespace or control character) |
 | `http://[x`, `https://[broken.example/path` | 422, never 500 |
-| `https://example.com:99999/path`, `https://example.com:abc/path` | 422, never 500 |
+| `https://example.com:99999/path`, `https://example.com:abc/path`, `https://example.com:0/path` | 422, never 500 |
+| `https:example.com/path` | 422 "Add // after https: in the link" |
 | `http://.com`, `http://./` | 422 (empty host label) |
 | `https://u:p@a.com/`, `https://bank.com@evil.example/` | 422 (credentials not allowed) |
 | `<own origin>/loop`, `http://127.0.0.1:8787/x`, `http://127.1:8787/x`, `http://tuck.localhost:8787/x`, `http://[::1]:8787/x`, `http://LOCALHOST.:8787/x`, own hostname on another scheme or port | 422 "That link points back to Tuck" |

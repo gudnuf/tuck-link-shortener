@@ -489,6 +489,8 @@ describe("escaping and guardrails", () => {
     const before = (await c.rows()).length;
     const foreign = await c.post({ url: DEST }, { origin: "https://evil.example" });
     assert.equal(foreign.status, 403);
+    // origin "" leaves the header out, so only Sec-Fetch-Site can refuse this
+    // (removing that branch turns the test red).
     const fetchSite = await c.post({ url: DEST }, { origin: "", "sec-fetch-site": "cross-site" });
     assert.equal(fetchSite.status, 403);
     assert.equal((await c.rows()).length, before);
