@@ -51,6 +51,7 @@ test.describe("unexpected responses", () => {
       await expect(shorten(page)).toHaveText("Shorten");
       await expect(shorten(page)).toBeEnabled();
       await expect(field(page)).toHaveValue(destination);
+      await expect(field(page)).toBeEditable();
       await expect(kept).toHaveCount(1);
       await expect(page.locator("#links")).toHaveAttribute("data-state", "list");
     });

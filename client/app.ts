@@ -79,6 +79,9 @@ const setPending = (form: HTMLElement, busy: boolean) => {
   if (busy) idleLabel = button.textContent ?? "";
   button.textContent = (busy ? button.dataset.pendingLabel : idleLabel) ?? "";
   button.disabled = busy;
+  // A 422 or 409 swaps in the values sent, so an edit made meanwhile would be
+  // lost. readOnly, unlike disabled, still lets htmx send the field.
+  for (const input of form.querySelectorAll("input")) input.readOnly = busy;
   form.ariaBusy = busy ? "true" : null;
   if (busy) form.dataset.state = "pending"; else delete form.dataset.state;
 };
