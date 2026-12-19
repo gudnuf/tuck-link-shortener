@@ -1,6 +1,6 @@
 # Tuck
 
-Tuck is a link shortener. It turns a long URL into a short link, redirects with a 302, counts each redirect and lists every link newest first on one page. It runs as a Python Cloudflare Worker on local D1. The addition: an optional custom alias (`/demo-day`, not `/k7m2qx`) for links read aloud or copied from a slide.
+Tuck is a link shortener. It turns a long URL into a short link, redirects with a 302, counts each redirect and lists every link newest first on one page. A create lands on the link's page, `/links/<code>`, with its QR code, Copy, Share and Save image. It runs as a Python Cloudflare Worker on local D1. The addition: an optional custom alias (`/demo-day`, not `/k7m2qx`) for links read aloud or copied from a slide.
 
 AI agents wrote the code and docs; the human set direction, reviewed at gates and merges every PR into `main`. Details: [AI_NOTES.md](AI_NOTES.md).
 
@@ -23,17 +23,17 @@ Both run `scripts/bootstrap`: locked toolchain, build, D1 migration, then `http:
 uv sync --locked && npm ci                     # once per clone; with Nix, inside `nix develop`
 npm run test:integration                       # unit tests, then HTTP against real Wrangler + local D1
 npm run test:e2e:install && npm run test:e2e   # Playwright, with axe
-npm run test:mutations                         # plants 17 bugs; each must turn its named test red
+npm run test:mutations                         # plants 18 bugs; each must turn its named test red
 npm run typecheck && npm run lint && npm run check:contract
 ```
 
-| Check | Result on `435fc3d` |
+| Check | Result |
 |---|---|
-| Integration | 106 pass, 0 fail |
-| E2E, 4 projects | 279 passed, 1 skipped |
-| Mutations | 17 of 17 caught |
-| Typecheck, lint, contract | clean |
-| CI | CI at `435fc3d`, green |
+| Integration | _(pending: CI at the new head)_ |
+| E2E, 4 projects | _(pending: CI at the new head)_ |
+| Mutations | _(pending: CI at the new head)_ |
+| Typecheck, lint, contract | _(pending: CI at the new head)_ |
+| CI | _(pending: CI at the new head)_ |
 
 CI (`.github/workflows/ci.yml`) runs everything on every push: pinned actions, read-only permissions, no deploy.
 
@@ -57,7 +57,7 @@ Spec, routes and validation table: [PLAN.md](PLAN.md).
 - Open redirect by design: any http(s) destination; no allowlist, reputation check, rate limit or auth, including the review-only preview deploy.
 - No pagination; deployed, every visitor sees every destination.
 - Without JS, a fast double submit can create two rows.
-- Share and the QR code need JS; Share needs a browser share sheet (`navigator.share`).
+- The QR code and Save image need JavaScript. Drawing the QR code on the server would make them work without it; that was considered and left as a later optimization. Share also needs JavaScript and a browser share sheet; Copy image needs a browser that can copy PNG images.
 - IDN hosts show as punycode, to defeat look-alikes.
 - Windows: use WSL2; native `pywrangler dev` fails. WSL2 Ubuntu passed `./dev` and the integration tests in a one-off CI matrix (`5427f6d`).
 - `nix run` passes create, redirect, count and restart on x86_64 Ubuntu and macOS arm64 in the non-blocking `nix.yml` (`bfe6f81`); aarch64-linux, Intel Macs, NixOS and Linux desktops are untried. CI runs the npm scripts on Ubuntu.

@@ -5,7 +5,7 @@ Instructions for AI coding agents, written by agents and readable by their human
 
 ## Project
 
-**Tuck** turns a long URL into a short link, redirects visitors with a 302, counts each redirect, and lists every link newest first on one page. Python Cloudflare Worker + local D1, server-rendered HTML enhanced by htmx. `PLAN.md` is the approved spec; read it before changing behavior.
+**Tuck** turns a long URL into a short link, redirects visitors with a 302, counts each redirect, and lists every link newest first on one page; each link has a ticket page at `/links/<code>`. Python Cloudflare Worker + local D1, server-rendered HTML enhanced by htmx. `PLAN.md` is the approved spec; read it before changing behavior.
 
 ## Status
 
@@ -65,7 +65,7 @@ npm run test:mutations              # plants each bug in tests/mutations.json in
 - All HTML goes through `src/markup.py` (`h(...)` escapes every value); attributes are always double-quoted.
 - Every SQL value is bound. `clicks` changes only in `UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url`.
 - htmx vs TypeScript: `hx-` attributes where declarative behavior is simpler (requests, swaps, triggers, OOB updates); strictly typed TypeScript in `client/app.ts` where coordination reads more clearly in code (theme, focus, visibility, error handling). Don't hand-roll what an `hx-` attribute does or stretch attributes into logic.
-- No JSON routes. `src/` is about 785 lines (views.py is 323 of them, the types about 50) and `client/app.ts` about 230 logic lines; grow them only for behavior.
+- No JSON routes. `src/` is about 815 lines (views.py is 323 of them, the types about 55) and `client/app.ts` about 250 logic lines; grow them only for behavior.
 - `npm run typecheck` checks TypeScript and Python (pyright strict); new code must pass it. Rows are `links.LinkRow`; D1 and the request are typed by the Protocols in `links.py` and `entry.py`.
 - No dead code: `tsc` (`noUnusedLocals`/`noUnusedParameters`) and `ruff` must be clean.
 - Tests are written before code; expected values are literals, never produced by the code under test.
@@ -91,11 +91,11 @@ Applies to every doc, comment, commit and PR. Claude Code agents: load the local
 - No randomness at import time (Worker snapshots freeze it); call `secrets.choice` inside functions.
 - esbuild strips types unchecked; `npm run typecheck` checks them. Pyright reads `workers` from the installed workers-runtime-sdk and `js` from `typings/js.pyi`: add a name there only when src/ uses it.
 - Never name a module in `src/` after a stdlib module: `src/` is on the Worker's import path, so it shadows the stdlib (a file named `html.py` broke `from html import escape`). The helper is `src/markup.py` for that reason.
-- A row's short URL is the link that opens it, in a new tab (so opening counts a click). The stored destination is shown as escaped text and is never rendered as an `href`.
-- htmx logs responses marked `error: true` to the console; 422/409/503 are configured `swap: true, error: false` in `client/app.ts`. A 503 without `HX-Retarget: #create-form` is turned back into an error in `htmx:beforeSwap`, so it never replaces `#links`.
+- A row is one link to its ticket, `/links/<code>`; reading a ticket never counts. Only the ticket's Open icon links to the short URL, in a new tab, so opening counts a click. The stored destination is shown as escaped text and is never rendered as an `href`.
+- htmx logs responses marked `error: true` to the console; 422/409/503 are configured `swap: true, error: false` in `client/app.ts`. A 503 that is not `text/html` (the outer handler's plain text) is turned back into an error in `htmx:beforeSwap`, so it never replaces the form. A successful create answers htmx with `HX-Redirect` to the ticket.
 - Destination hosts are canonicalized with the runtime's WHATWG parser (`from js import URL` in `src/links.py`), not Python's `idna` codec (IDNA 2003 maps `faß` to `fass`). Under CPython, `tests/unit/harness.py` stubs `js` and `workers`.
-- The CSP allows no inline scripts and one inline `<style>` by hash (`views.NOSCRIPT_HASH`). A new inline style or script fails E2E with a console error. `htmx.config.includeIndicatorStyles`, `allowEval` and `allowScriptTags` are off.
-- Share and the QR code hide without JS through the `data-can-share` and `data-can-qr` flags that `client/app.ts` sets on `<html>`. Do not add them to `views.NOSCRIPT`: its hash is a literal in the CSP test.
+- The CSP allows no inline scripts, one inline `<style>` by hash (`views.NOSCRIPT_HASH`), no `style` attributes and no `data:` images. A new inline style or script fails E2E with a console error; so `htmx.config.attributesToSettle` is `["class"]`, because htmx would copy a `style` attribute onto a swapped input. `htmx.config.includeIndicatorStyles`, `allowEval` and `allowScriptTags` are off.
+- Share, the ticket's QR code and Copy image hide without support through the `data-can-share`, `data-can-qr` and `data-can-copy-image` flags that `client/app.ts` sets on `<html>`. Do not add them to `views.NOSCRIPT`: its hash is a literal in the CSP test.
 - `lean-qr` (QR encoder, bundled into `app.js`) and `jsqr` (decoder, tests only) are devDependencies; nothing loads from a CDN.
 - The links table carries explicit ARIA roles because `tuck.css` changes its `display`; keep them on new table markup.
 - Referrer-Policy is `strict-origin-when-cross-origin`: `no-referrer` makes Chromium send `Origin: null` on the no-JS form POST, which the cross-site check refuses.

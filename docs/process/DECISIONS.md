@@ -179,3 +179,7 @@ Format: time · decision · why · who decided · alternatives rejected.
 - 11:03 · Keep one global list; no per-browser scoping of links · The brief asks for one page of every link; the human weighed scoping to this browser's links and kept the global list · human
 - 11:16 · README and AI_NOTES drop the Tuck first-person persona for objective statements (39a7cfe); facts unchanged · The human preferred main's objective framing: cleaner · human
 - 11:23 · README: security headers leave Decisions; a plain-words global-list decision replaces the jargon in Known limits; AI_NOTES records the Kotlin Multiplatform client as wanted but out of scope (7b5204f). Pagination is a known limit pending the human's answer · The human's README review; they weren't involved in the headers choice · human
+- 11:26 · The ticket shows "Code", not "Alias" · The schema does not record whether a code was typed · redesign lane
+- 11:26 · A create no longer reads the list after the insert (SAVE_BUDGET, the unconfirmed hand-off and the RETARGET headers are gone) · The ticket reads one row by code, so a slow list cannot hide a saved link · redesign lane
+- 11:26 · The CSP drops style-src-attr and img-src data:; htmx settles only the class attribute · The QR is an SVG built in the DOM and nothing needs a style attribute; settling style tripped the CSP on a 422 swap · redesign lane
+- 11:26 · The form error keeps a reserved slot (two lines on a phone, one wide) · Without the hint, an error would otherwise move the list · redesign lane
