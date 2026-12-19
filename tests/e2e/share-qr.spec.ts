@@ -187,3 +187,30 @@ test.describe("JS disabled", () => {
     await expect(page.locator("#qr")).toBeHidden();
   });
 });
+
+test("the click count is an icon and a number that reads as Clicks", async ({ page }, info) => {
+  const { row } = await createdRow(page, info);
+  const cell = row.getByRole("cell", { name: "Clicks 0", exact: true });
+  await expect(cell).toHaveAttribute("title", "Clicks");
+  await expect(cell.locator("svg")).toBeVisible();
+  // The word is for screen readers and the tooltip only.
+  expect((await cell.getByText("Clicks").boundingBox())!.width).toBeLessThanOrEqual(1);
+  expect(await cell.evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
+  await expect(cell.locator("[data-count]")).toBeVisible();
+});
+
+test("a phone row is two lines: link and count, then destination and actions", async ({ page }, info) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const { row } = await createdRow(page, info);
+  const mid = async (target: Locator) => {
+    const box = (await target.boundingBox())!;
+    return box.y + box.height / 2;
+  };
+  const [link, count, dest, copy] = [row.locator("a.short"), row.locator("[data-count]"), row.locator(".link-url"), row.locator(".copy")];
+  expect(Math.abs((await mid(count)) - (await mid(link.locator("bdi"))))).toBeLessThanOrEqual(4);
+  expect(Math.abs((await mid(dest)) - (await mid(copy)))).toBeLessThanOrEqual(4);
+  expect((await row.boundingBox())!.height).toBeLessThanOrEqual(100);
+  // The count never covers the link.
+  const [l, c] = [(await link.boundingBox())!, (await count.boundingBox())!];
+  expect(c.x).toBeGreaterThanOrEqual(l.x + l.width);
+});

@@ -34,6 +34,16 @@ class LongHost(unittest.TestCase):
         ):
             self.assertIn(attr, self.body)
 
+    def test_the_count_is_an_icon_and_a_number_named_clicks(self):
+        self.assertIn(
+            '<td class="link-count" role="cell" title="Clicks">'
+            '<svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16">'
+            '<path d="M3 2.5l3.6 10 1.7-4.2 4.2-1.7z M9 9l4 4" fill="none" '
+            'stroke="currentColor" stroke-width="1.5" stroke-linecap="round" '
+            'stroke-linejoin="round"/></svg>'
+            '<span class="visually-hidden">Clicks </span><span data-count>3</span></td>',
+            self.body)
+
     def test_the_home_page_carries_one_closed_qr_dialog(self):
         self.assertEqual(self.body.count('<dialog id="qr" class="qr" '
                                          'aria-labelledby="qr-title"'), 1)

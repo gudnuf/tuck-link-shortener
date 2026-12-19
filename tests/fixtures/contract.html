@@ -32,7 +32,11 @@
   Other hooks:
     #create-form #url #alias #form-error #alias-hint #links #announce
     #link-<id>                   one row per link, <id> = links.id
-    [data-count]                 the click count cell's number
+    [data-count]                 the click count cell's number. The cell shows a
+                                 pointer icon and the number; "Clicks" is a
+                                 title tooltip and visually hidden text before
+                                 the number, so the cell reads "Clicks 12".
+                                 client/app.ts updates only the number.
     [data-short-url]             absolute short URL text; selected as the
                                  clipboard fallback when copying fails. The
                                  scheme (.short-scheme) is in the text but takes
@@ -263,7 +267,7 @@
         <tr id="link-3" class="link" style="view-transition-name: link-3">
           <td class="link-short"><a class="short" href="http://localhost:8787/demo-day" target="_blank" rel="noopener noreferrer" aria-label="http://localhost:8787/demo-day (opens in a new tab)"><code data-short-url><span class="short-scheme">http://</span><bdi>localhost:8787/demo-day</bdi></code></a></td>
           <td class="link-dest"><span class="link-url" title="https://example.com/talks/2026/demo-day?utm_source=slides#agenda">https://example.com/talks/2026/demo-day?utm_source=slides#agenda</span></td>
-          <td class="link-count"><span data-count>12</span></td>
+          <td class="link-count" title="Clicks"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 2.5l3.6 10 1.7-4.2 4.2-1.7z M9 9l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="visually-hidden">Clicks </span><span data-count>12</span></td>
           <td class="link-actions">
             <button class="button copy" type="button" data-copy="http://localhost:8787/demo-day" aria-label="Copy http://localhost:8787/demo-day" title="Copy"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <button class="button share" type="button" data-share="http://localhost:8787/demo-day" aria-label="Share http://localhost:8787/demo-day" title="Share"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 10V1.5 M5 4.5l3-3 3 3 M5 7.5H3.5v7h9v-7H11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -273,7 +277,7 @@
         <tr id="link-2" class="link" data-state="just-created" style="view-transition-name: link-2">
           <td class="link-short"><a class="short" href="http://localhost:8787/k3m9q2" target="_blank" rel="noopener noreferrer" aria-label="http://localhost:8787/k3m9q2 (opens in a new tab)"><code data-short-url><span class="short-scheme">http://</span><bdi>localhost:8787/k3m9q2</bdi></code></a> <span class="badge">Just created</span></td>
           <td class="link-dest"><span class="link-url" title="https://example.com/%E4%BD%A0%E5%A5%BD">https://example.com/%E4%BD%A0%E5%A5%BD</span></td>
-          <td class="link-count"><span data-count>0</span></td>
+          <td class="link-count" title="Clicks"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 2.5l3.6 10 1.7-4.2 4.2-1.7z M9 9l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="visually-hidden">Clicks </span><span data-count>0</span></td>
           <td class="link-actions">
             <button class="button copy" type="button" data-copy="http://localhost:8787/k3m9q2" aria-label="Copy http://localhost:8787/k3m9q2" title="Copy" data-state="copied" autofocus><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <button class="button share" type="button" data-share="http://localhost:8787/k3m9q2" aria-label="Share http://localhost:8787/k3m9q2" title="Share"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 10V1.5 M5 4.5l3-3 3 3 M5 7.5H3.5v7h9v-7H11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -283,7 +287,7 @@
         <tr id="link-1" class="link" style="view-transition-name: link-1">
           <td class="link-short"><a class="short" href="http://localhost:8787/x7p4rw" target="_blank" rel="noopener noreferrer" aria-label="http://localhost:8787/x7p4rw (opens in a new tab)"><code data-short-url><span class="short-scheme">http://</span><bdi>localhost:8787/x7p4rw</bdi></code></a></td>
           <td class="link-dest"><span class="link-url" title="http://localhost:8788/landing?x=1#y">http://localhost:8788/landing?x=1#y</span></td>
-          <td class="link-count"><span data-count>1</span></td>
+          <td class="link-count" title="Clicks"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 2.5l3.6 10 1.7-4.2 4.2-1.7z M9 9l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="visually-hidden">Clicks </span><span data-count>1</span></td>
           <td class="link-actions">
             <button class="button copy" type="button" data-copy="http://localhost:8787/x7p4rw" aria-label="Copy http://localhost:8787/x7p4rw" title="Copy"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <button class="button share" type="button" data-share="http://localhost:8787/x7p4rw" aria-label="Share http://localhost:8787/x7p4rw" title="Share"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 10V1.5 M5 4.5l3-3 3 3 M5 7.5H3.5v7h9v-7H11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -408,7 +412,7 @@
         <tr id="link-3" class="link" style="view-transition-name: link-3">
           <td class="link-short"><a class="short" href="http://localhost:8787/demo-day" target="_blank" rel="noopener noreferrer" aria-label="http://localhost:8787/demo-day (opens in a new tab)"><code data-short-url><span class="short-scheme">http://</span><bdi>localhost:8787/demo-day</bdi></code></a></td>
           <td class="link-dest"><span class="link-url" title="https://example.com/talks/2026/demo-day?utm_source=slides#agenda">https://example.com/talks/2026/demo-day?utm_source=slides#agenda</span></td>
-          <td class="link-count"><span data-count>12</span></td>
+          <td class="link-count" title="Clicks"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 2.5l3.6 10 1.7-4.2 4.2-1.7z M9 9l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="visually-hidden">Clicks </span><span data-count>12</span></td>
           <td class="link-actions">
             <button class="button copy" type="button" data-copy="http://localhost:8787/demo-day" aria-label="Copy http://localhost:8787/demo-day" title="Copy"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <button class="button share" type="button" data-share="http://localhost:8787/demo-day" aria-label="Share http://localhost:8787/demo-day" title="Share"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 10V1.5 M5 4.5l3-3 3 3 M5 7.5H3.5v7h9v-7H11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -447,7 +451,7 @@
       <tr id="link-3" class="link" data-state="just-created" style="view-transition-name: link-3">
         <td class="link-short"><a class="short" href="http://localhost:8787/p7rt4w" target="_blank" rel="noopener noreferrer" aria-label="http://localhost:8787/p7rt4w (opens in a new tab)"><code data-short-url><span class="short-scheme">http://</span><bdi>localhost:8787/p7rt4w</bdi></code></a> <span class="badge">Just created</span></td>
         <td class="link-dest"><span class="link-url" title="https://example.com/saved">https://example.com/saved</span></td>
-        <td class="link-count"><span data-count>0</span></td>
+        <td class="link-count" title="Clicks"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 2.5l3.6 10 1.7-4.2 4.2-1.7z M9 9l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="visually-hidden">Clicks </span><span data-count>0</span></td>
         <td class="link-actions">
           <button class="button copy" type="button" data-copy="http://localhost:8787/p7rt4w" aria-label="Copy http://localhost:8787/p7rt4w" title="Copy" autofocus><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <button class="button share" type="button" data-share="http://localhost:8787/p7rt4w" aria-label="Share http://localhost:8787/p7rt4w" title="Share"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 10V1.5 M5 4.5l3-3 3 3 M5 7.5H3.5v7h9v-7H11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
