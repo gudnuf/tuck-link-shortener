@@ -25,23 +25,11 @@ ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD"
 # differently, and pages follow the theme cookie, so nothing may be reused.
 NO_STORE = {"cache-control": "no-store", "vary": "HX-Request"}
 RETARGET = {"hx-retarget": "#create-form", "hx-reswap": "outerHTML"}
-# Scripts come only from Tuck. The one inline <style> (hiding Copy without JS)
-# is allowed by its hash. Style attributes carry only per-row
-# view-transition-name values, and the one data: image is the mark's CSS mask.
-# no-referrer makes Chromium send `Origin: null` on the no-JS form POST, which
-# cross_site() refuses (variants.spec.ts fails with it).
-SECURITY = {
-    "x-content-type-options": "nosniff",
-    "referrer-policy": "strict-origin-when-cross-origin",
-    "content-security-policy": "default-src 'self'; img-src 'self' data:; "
-    f"style-src 'self' '{views.NOSCRIPT_HASH}'; style-src-attr 'unsafe-inline'; "
-    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-}
 
 
 def html(body: str, status: int = 200, extra: dict[str, str] | None = None,
          *, head: bool = False) -> Response:
-    headers = {"content-type": "text/html; charset=utf-8", **NO_STORE, **SECURITY,
+    headers = {"content-type": "text/html; charset=utf-8", **NO_STORE, **views.SECURITY,
                **(extra or {})}
     return Response("" if head else body, status=status, headers=headers)
 

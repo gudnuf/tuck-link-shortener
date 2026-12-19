@@ -14,11 +14,24 @@ from typing import Any
 from links import CODE_RE, RESERVED, Rejected
 from markup import Markup, h, join
 
-# Without JS, Copy cannot copy. The CSP in entry.py allows this by hash.
+# Without JS, Copy cannot copy. The CSP below allows this by hash.
 NOSCRIPT = Markup(".copy{display:none}")
 NOSCRIPT_HASH = "sha256-" + base64.b64encode(
     hashlib.sha256(NOSCRIPT.encode()).digest()
 ).decode()
+# Headers for every page rendered here, checkout's included; they live beside
+# the markup they describe. Scripts come only from Tuck. The one inline <style>
+# (hiding Copy without JS) is allowed by its hash. Style attributes carry only
+# per-row view-transition-name values, and the one data: image is the mark's
+# CSS mask. no-referrer makes Chromium send `Origin: null` on the no-JS form
+# POST, which cross_site() refuses (variants.spec.ts fails with it).
+SECURITY = {
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "content-security-policy": "default-src 'self'; img-src 'self' data:; "
+    f"style-src 'self' '{NOSCRIPT_HASH}'; style-src-attr 'unsafe-inline'; "
+    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+}
 
 PAGE = """<!doctype html>
 <html lang="en"{theme}>
