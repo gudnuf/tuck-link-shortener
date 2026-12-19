@@ -101,6 +101,8 @@ async function tabUntil(page: Page, last: string) {
 test("keyboard: every stop shows a focus indicator, in the alias preview and About too", async ({ page }) => {
   // Zero-length transitions, so the focused and blurred looks compare at once.
   await page.emulateMedia({ reducedMotion: "reduce" });
+  // Share shows only where the browser has a share sheet; leave it out here.
+  await page.addInitScript(() => Object.defineProperty(navigator, "share", { configurable: true, value: undefined }));
   const seeded = await page.request.post(`${tuck.origin}/links`, { form: { url: `${DEST_ORIGIN}/keyboard` }, maxRedirects: 0 });
   expect(seeded.status()).toBe(303);
   await page.goto(`${tuck.origin}/`);
@@ -115,7 +117,7 @@ test("keyboard: every stop shows a focus indicator, in the alias preview and Abo
     "button.button.button-primary",
     "alias",
     "refresh",
-    ...Array.from({ length: rows }, () => ["a.short", "button.button.copy"]).flat(),
+    ...Array.from({ length: rows }, () => ["a.short", "button.button.copy", "button.button.qr-open"]).flat(),
     "a.source-link",
   ]);
 

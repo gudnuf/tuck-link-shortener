@@ -1,0 +1,82 @@
+// The deployed preview host is 42 characters. Playwright cannot change the
+// Host header, so these tests lay out the page the real renderer produces for
+// that host (tests/unit/long_host_page.py, also checked by test_views.py) with
+// the real stylesheet and script.
+import { execFileSync } from "node:child_process";
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+const HOST = "tuck-preview.damiangoodenough1.workers.dev";
+const html = execFileSync("uv", ["run", "python", "-B", "tests/unit/long_host_page.py"], { encoding: "utf8" });
+
+const box = async (target: Locator) => (await target.boundingBox())!;
+const fits = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+// Width of n characters in the element's own font.
+const chars = (target: Locator, n: number) =>
+  target.evaluate((el, n) => {
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.font = getComputedStyle(el).font;
+    return ctx.measureText("0".repeat(n)).width;
+  }, n);
+// The text is cut at its start: its end shows at the box's end, its start does not.
+async function cutFromStart(clip: Locator) {
+  const outer = await box(clip);
+  const text = await box(clip.locator("bdi"));
+  expect(text.x).toBeLessThan(outer.x - 1);
+  expect(Math.abs(text.x + text.width - (outer.x + outer.width))).toBeLessThanOrEqual(1);
+}
+
+for (const width of [360, 1280]) {
+  test.describe(`a 42-character host at ${width}px`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.route("**/long-host", (route) => route.fulfill({ contentType: "text/html", body: html }));
+      await page.goto("/long-host");
+      await expect(page.locator("#theme-toggle")).toBeVisible();
+    });
+
+    test("the preview line keeps the end of the host and a slug that typing never moves", async ({ page }) => {
+      const prefix = page.locator(".field-prefix");
+      const alias = page.locator("#alias");
+      await expect(prefix).toHaveText(`${HOST}/`);
+      expect(await fits(page)).toBe(true);
+      if (width === 360) await cutFromStart(prefix);
+      else expect((await box(prefix.locator("bdi"))).x).toBeGreaterThanOrEqual((await box(prefix)).x - 0.5);
+      const before = [await box(prefix), await box(alias)];
+      expect(before[1].width).toBeGreaterThanOrEqual((await chars(alias, 12)) - 0.5);
+      // The slug starts where the host ends.
+      expect(before[1].x - (before[0].x + before[0].width)).toBeLessThanOrEqual(8);
+      await expect(alias).toBeInViewport({ ratio: 1 });
+      await alias.fill("w".repeat(32));
+      expect([await box(prefix), await box(alias)]).toEqual(before);
+      expect(await fits(page)).toBe(true);
+    });
+
+    test("a row shows the whole code after a host without its scheme", async ({ page }) => {
+      const short = `https://${HOST}/k3m9q2`;
+      const row = page.locator("#link-1");
+      const link = row.locator("a.short");
+      const code = row.locator(".short-code");
+      await expect(code).toHaveText("k3m9q2");
+      await expect(row.locator(".short-host")).toHaveText(`${HOST}/`);
+      // The scheme is in the text for a manual copy, but takes no room.
+      expect((await box(row.getByText("https://", { exact: true }))).width).toBeLessThanOrEqual(1);
+      if (width === 360) await cutFromStart(row.locator(".short-host"));
+      else expect((await box(row.locator(".short-host bdi"))).x).toBeGreaterThanOrEqual((await box(link)).x - 0.5);
+      for (const part of [code, page.locator("#link-2 .short-code")]) {
+        await expect(part).toBeInViewport({ ratio: 1 });
+        expect(await part.evaluate((el) => el.scrollWidth <= el.clientWidth || el.clientWidth === 0)).toBe(true);
+        const cell = await box(part.locator("xpath=ancestor::td"));
+        const text = await box(part);
+        expect(text.x).toBeGreaterThanOrEqual(cell.x - 0.5);
+        expect(text.x + text.width).toBeLessThanOrEqual(cell.x + cell.width + 0.5);
+      }
+      expect(await fits(page)).toBe(true);
+      await expect(link).toHaveAttribute("href", short);
+      await expect(row.locator(".copy")).toHaveAttribute("data-copy", short);
+      await expect(row.locator(".share")).toHaveAttribute("data-share", short);
+      await expect(row.locator(".qr-open")).toHaveAttribute("data-qr", short);
+    });
+  });
+}
