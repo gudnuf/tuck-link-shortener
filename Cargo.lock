@@ -3054,6 +3054,7 @@ dependencies = [
  "tower",
  "tracing",
  "tracing-subscriber",
+ "uuid",
  "wallet",
  "wallet-contract",
 ]

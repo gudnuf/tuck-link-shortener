@@ -35,3 +35,6 @@ wallet/state/
 .tools/
 contract/rust/target/
 __pycache__/
+
+# Phase 2 bot: build output (its dedupe database matches *.sqlite above)
+bot/target/

@@ -1,3 +1,6 @@
 [workspace]
 members = ["wallet", "contract/rust"]
+# bot/ keeps its own Cargo.lock for now: its rusqlite 0.44 and cdk-sqlite's
+# rusqlite 0.31 both link the native sqlite3, which one resolve forbids.
+exclude = ["bot"]
 resolver = "3"

@@ -12,12 +12,14 @@
     "lint": "uv run ruff check src",
     "dev": "./dev",
     "test:integration": "node --test 'tests/integration/*.test.mjs'",
+    "test:orders": "PYTHONDONTWRITEBYTECODE=1 uv run --locked python -m unittest tests/unit/test_orders.py",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",
     "check:contract": "node tests/contract-check.mjs",
     "contract:gen": "contract/contract.sh gen",
     "contract:check": "contract/contract.sh check",
-    "contract:test": "contract/contract.sh test"
+    "contract:test": "contract/contract.sh test",
+    "test:nostr": "node tests/support/nostr.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

@@ -1,0 +1,50 @@
+"""HTTP client for the private wallet service (contract/wallet.v1.schema.json).
+
+Each call returns a validated OrderResult (2xx) or ErrorResponse (non-2xx), or
+None when the answer is unclear: a timeout, a network error, or a body that
+breaks the contract. The order state machine treats None as `uncertain`,
+never as paid. Tokens and the bearer secret are never logged.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from js import AbortSignal
+from workers import fetch
+
+from wallet_contract.wallet_validate import validate
+
+TIMEOUT_MS = 15_000
+
+
+class WalletClient:
+    def __init__(self, base_url: str, secret: str) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.secret = secret
+
+    async def settle(self, request: dict[str, Any]) -> dict[str, Any] | None:
+        return await self._call("POST", "/v1/settle", json.dumps(request))
+
+    async def order(self, order_id: str) -> dict[str, Any] | None:
+        return await self._call("GET", f"/v1/orders/{order_id}")
+
+    async def _call(self, method: str, path: str,
+                    body: str | None = None) -> dict[str, Any] | None:
+        headers = {"authorization": f"Bearer {self.secret}"}
+        signal = AbortSignal.timeout(TIMEOUT_MS)
+        options: dict[str, Any] = {"method": method, "headers": headers,
+                                   "signal": signal}
+        if body is not None:
+            headers["content-type"] = "application/json"
+            options["body"] = body
+        try:
+            response = await fetch(self.base_url + path, **options)
+            payload = json.loads(await response.text())
+            shape = "OrderResult" if response.ok else "ErrorResponse"
+            return validate(shape, payload)
+        except Exception:
+            # Unreachable, aborted, not JSON or off-contract: all mean "no
+            # clear answer", which must never read as paid or as refused.
+            return None
