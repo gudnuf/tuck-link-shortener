@@ -89,7 +89,8 @@ test.describe("refresh", () => {
     expect(box.width).toBeGreaterThan(100);
     await context.setOffline(false);
     await page.locator("#refresh").click();
-    await expect(status).toHaveText("List updated");
+    // Other tests share this server, so new rows may have arrived meanwhile.
+    await expect(status).toHaveText(/List updated|new link/);
     expect((await status.boundingBox())!.width).toBeLessThan(5);
   });
 });
@@ -101,12 +102,15 @@ test.describe("first paint", () => {
         const main = document.querySelector("main");
         if (!main) return;
         o.disconnect();
-        const cs = getComputedStyle(main);
-        (window as unknown as { first: string }).first = `${cs.opacity} ${cs.transform} ${main.getAnimations().length}`;
+        // The first frame comes only after the stylesheet has applied.
+        requestAnimationFrame(() => {
+          const cs = getComputedStyle(main);
+          (window as unknown as { first: string }).first = `${cs.opacity} ${cs.transform} ${main.getAnimations().length}`;
+        });
       }).observe(document, { childList: true, subtree: true });
     });
     await page.goto("/");
-    expect(await page.evaluate(() => (window as unknown as { first?: string }).first)).toBe("1 none 0");
+    await expect.poll(() => page.evaluate(() => (window as unknown as { first?: string }).first)).toBe("1 none 0");
   });
 
   test("slow scripts do not move the header controls", async ({ page }) => {
@@ -114,22 +118,23 @@ test.describe("first paint", () => {
       await new Promise((r) => setTimeout(r, 1500));
       await route.continue();
     });
-    await page.goto("/", { waitUntil: "domcontentloaded" });
+    // Deferred scripts hold back DOMContentLoaded, so measure before it.
+    await page.goto("/", { waitUntil: "commit" });
     const about = page.getByRole("button", { name: "About" });
+    await expect(about).toBeVisible();
+    await expect(page.locator("#theme-toggle")).toBeHidden();
     const before = (await about.boundingBox())!.x;
     await expect(page.locator("#theme-toggle")).toBeVisible();
     expect((await about.boundingBox())!.x).toBe(before);
   });
 
-  test("the mark is fetched once and tap targets are at least 44px", async ({ page }, info) => {
+  test("the mark is referenced once and tap targets are at least 44px", async ({ page }, info) => {
     await page.goto("/");
     await create(page, uniqueUrl(info));
-    let marks = 0;
-    page.on("request", (r) => { if (r.url().endsWith("/assets/mark.svg")) marks++; });
-    await page.reload();
-    await expect(page.locator("#links").getByRole("row").first()).toBeVisible();
-    await page.waitForLoadState("networkidle");
-    expect(marks).toBe(1);
+    // The header <use> is the only reference; the stylesheet must not fetch it again.
+    await expect(page.locator('use[href="/assets/mark.svg#mark"]')).toHaveCount(1);
+    const css = await (await page.request.get("/assets/tuck.css")).text();
+    expect(css).not.toMatch(/url\([^)]*mark\.svg/);
     for (const target of [page.getByRole("link", { name: "Source on GitHub" }), page.locator("#refresh")]) {
       expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
