@@ -10,8 +10,8 @@
 
   /* Each token is light-dark(light, dark), so components never branch on
      theme. Contrast on --paper, light then dark: ink 13.9 and 15.0, ink-muted
-     6.3 and 8.3, accent 6.1 and 8.8, red 5.6 and 9.0; on-accent on accent 7.1
-     and 8.8. The lowest pair is accent on --accent-wash, 5.4. */
+     6.3 and 8.3, accent 6.1 and 8.9, red 5.6 and 9.0; on-accent on accent 7.1
+     and 8.9. The lowest pair is accent on --accent-wash, 5.4. */
   --paper: light-dark(#e7f0e3, #111528);
   --paper-raised: light-dark(#fbfdf9, #1b2140);
   --ink: light-dark(#14203a, #e4eddf);
@@ -19,14 +19,25 @@
   --placeholder: light-dark(#66727c, #8e98a8);
   --rule: light-dark(#14203a24, #e4eddf26);
   --tint: light-dark(#14203a12, #e4eddf17);
-  --accent: light-dark(#2346d8, #9db2ff);
+  --accent: light-dark(#2346d8, #8ab8ff);
   --on-accent: light-dark(#fff, #111528);
-  --accent-wash: light-dark(#d5e0ee, #1f2a55);
+  --accent-wash: light-dark(#d5e0ee, #1a2c52);
   --red: light-dark(#b3261e, #ff9d94);
-  --shadow: 0 1px 2px #0b12301f, 0 12px 28px -16px #0b123059;
+  /* Light only: on the dark ground a blue-black shadow reads as a glow, so
+     dark keeps depth with the raised surface and its hairline. */
+  --shadow: 0 1px 2px light-dark(#0b12301f, #0000), 0 12px 28px -16px light-dark(#0b123059, #0000);
+
+  /* One type scale. Spacing sits on a 0.25rem grid (0.125rem for optical
+     nudges), and controls are 2.75rem (44px) tall for touch. */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-display: clamp(1.75rem, 1.3rem + 2.4vw, 2.75rem);
 
   --pad: 1rem;
-  --inset: 1.125rem;
+  --inset: 1.25rem;
   --radius: 1.25rem;
   --focus-ring: 3px solid var(--accent);
   --dur-fast: 140ms;
@@ -109,7 +120,7 @@ body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font: 1rem/1.5 var(--font-ui);
+  font: var(--text-md)/1.5 var(--font-ui);
   -webkit-font-smoothing: antialiased;
   caret-color: var(--accent);
   /* A theme switch fades colors only; nothing moves. */
@@ -133,13 +144,31 @@ a {
 }
 
 :focus-visible,
-/* The composer line shows the ring for its input; Shorten keeps its own. */
+/* The composer and the slug show the ring for their inputs. */
 .composer:has(input:focus-visible),
+.slug:has(:focus-visible),
 /* The hand-off focuses Copy by script, which browsers often leave without
    :focus-visible after a mouse submit; show the ring anyway. */
 .link[data-state="just-created"] .copy:focus {
   outline: var(--focus-ring);
   outline-offset: 2px;
+}
+
+/* A text field shows focus as a flat 2px edge on its own border: an offset
+   ring around the wide composer read as a glow in dark. */
+.composer:has(input:focus-visible),
+.slug:has(:focus-visible) {
+  outline-width: 2px;
+  outline-offset: 0;
+}
+
+/* A focused field in error shows one indicator: the edge takes the error
+   red (5.6:1 on the paper, 9.0:1 in dark), a pixel thicker than the resting
+   error edge, which steps aside. The icon and the message carry the error
+   without color. */
+.composer:has([aria-invalid="true"]:focus-visible),
+.slug:has([aria-invalid="true"]:focus-visible) {
+  outline: 3px solid var(--red);
 }
 
 .visually-hidden,
@@ -192,7 +221,7 @@ a {
   gap: 0.5rem;
   min-height: 2.75rem;
   border-radius: 0.5rem;
-  font-size: 1.25rem;
+  font-size: var(--text-xl);
   font-weight: 700;
   letter-spacing: -0.02em;
   text-decoration: none;
@@ -205,13 +234,13 @@ a {
 
 .site-tools {
   gap: 0.25rem;
-  margin-inline-end: -0.625rem;
+  margin-inline-end: -0.5rem;
 }
 
 .site-footer {
   padding-block: 1.5rem;
   color: var(--ink-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 
 .source-link {
@@ -229,14 +258,14 @@ a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.375rem;
+  gap: 0.5rem;
   min-height: 2.75rem;
   padding: 0 1rem;
   border: 0;
   border-radius: 99rem;
   background: var(--tint);
   color: var(--ink);
-  font: 600 0.9375rem/1 var(--font-ui);
+  font: 600 var(--text-md)/1 var(--font-ui);
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
@@ -252,15 +281,10 @@ a {
   scale: 0.97;
 }
 
-.open,
 .about-toggle,
 .theme-toggle,
 #refresh {
   background: none;
-}
-
-.open {
-  box-shadow: inset 0 0 0 1px var(--rule);
 }
 
 .about-toggle,
@@ -268,7 +292,10 @@ a {
   color: var(--ink-muted);
 }
 
-.theme-toggle {
+/* Icon buttons: a 44px circle. */
+.theme-toggle,
+#refresh,
+.copy {
   width: 2.75rem;
   padding: 0;
 }
@@ -309,16 +336,19 @@ a {
 
 .lede,
 .not-found-title {
-  font-size: clamp(1.75rem, 1.3rem + 2.4vw, 2.75rem);
-  font-weight: 750;
+  font-size: var(--text-display);
+  font-weight: 700;
   letter-spacing: -0.03em;
-  line-height: 1.08;
+  line-height: 1.1;
   text-wrap: balance;
 }
 
+/* The composer, the preview line, then one message slot. The slot is always
+   as tall as the longest message at this width (three lines here, two from
+   40rem), so a hint or an error never moves the list. */
 .create {
   display: grid;
-  gap: 0.25rem;
+  grid-template-rows: auto auto minmax(4.25rem, auto);
   margin-top: 1.25rem;
 }
 
@@ -329,13 +359,13 @@ a {
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
-  padding: 0.375rem 0.375rem 0.375rem var(--inset);
+  padding: 0.25rem 0.25rem 0.25rem var(--inset);
   border-radius: var(--radius);
   background: var(--paper-raised);
   box-shadow: 0 0 0 1px var(--rule), var(--shadow);
 }
 
-.composer:has([aria-invalid="true"]) {
+.composer:has([aria-invalid="true"]:not(:focus-visible)) {
   box-shadow: 0 0 0 2px var(--red), var(--shadow);
 }
 
@@ -351,29 +381,32 @@ a {
   position: absolute;
   inset: 0 auto auto 0;
   pointer-events: none;
+}
+
+.field-label,
+.preview-label {
   color: var(--ink-muted);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   line-height: 1.3;
 }
 
+/* 16px or more keeps iOS from zooming the page on focus. */
 #url,
 #alias {
-  flex: 1;
-  width: 100%;
   min-width: 0;
-  height: 2.75rem;
   padding: 0;
   border: 0;
   outline: 0;
   background: none;
   color: var(--ink);
-  /* 16px or more keeps iOS from zooming the page on focus. */
-  font: 1.0625rem/1.75rem var(--font-ui);
 }
 
 #url {
+  width: 100%;
+  height: 2.75rem;
   padding-top: 1rem;
+  font: var(--text-md)/1.75rem var(--font-ui);
 }
 
 /* Lighter than typed text, so the hint never reads as a filled-in value. */
@@ -381,9 +414,86 @@ a {
   color: var(--placeholder);
 }
 
-/* Aliases are saved in lowercase; show them that way while typing. */
+/* The short link the form will make, always on the page. The label is the
+   whole line, 44px or taller, so a tap on the prefix or the pencil lands in
+   #alias. On a phone "Your link" sits over the address, as "Long URL" does,
+   which leaves the row to the host and about 12 typed characters. */
+.preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  justify-items: start;
+  row-gap: 0.125rem;
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+  padding-inline: var(--inset);
+  cursor: text;
+}
+
+/* Set like the short links in the list: the same face, the code in bold. */
+.preview-url {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  font: var(--text-md)/1.75rem var(--font-code);
+}
+
+.field-prefix {
+  /* A long host is cut short before the slug gives up any room, but keeps
+     9 characters (see .slug); past that the alias scrolls in its field. */
+  flex: 0 9999 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The editable part: a dashed rule to write on and a pencil, so it reads as
+   a blank to fill in before any click. The rule is a background, so the ring
+   around a focused slug keeps round corners. */
+.slug {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  max-width: calc(100% - 9ch);
+  /* Room for the focus edge between the slash and the slug. */
+  margin-inline-start: 0.25rem;
+  padding-inline: 0.25rem;
+  border-radius: 0.5rem;
+  background: repeating-linear-gradient(90deg, var(--ink-muted) 0 4px, #0000 4px 7px) 0 100% / 100% 1.5px no-repeat;
+  color: var(--ink-muted);
+}
+
+.preview:hover .slug,
+.slug:has(:focus-visible) {
+  background-image: linear-gradient(var(--ink) 0 0);
+  color: var(--ink);
+}
+
+.slug:has([aria-invalid="true"]) {
+  background-image: linear-gradient(var(--red) 0 0);
+  background-size: 100% 2px;
+}
+
+/* Aliases are saved in lowercase; show them that way while typing. The field
+   is as wide as its text where the browser can size it (not yet Firefox,
+   which keeps the default 20 characters). */
 #alias {
+  min-width: 6ch;
+  height: 1.75rem;
+  font: 700 var(--text-md)/1.75rem var(--font-code);
   text-transform: lowercase;
+  field-sizing: content;
+}
+
+/* Muted and regular weight, so "random" never reads as a typed alias. */
+#alias::placeholder {
+  color: var(--ink-muted);
+  font-weight: 400;
+  text-transform: none;
 }
 
 .create .button-primary {
@@ -404,11 +514,13 @@ a {
   color: var(--ink-muted);
 }
 
+/* The hint and the error share the slot; an error takes the hint's place. */
 .form-error,
 .field-hint {
-  padding: 0.5rem var(--inset) 0;
+  grid-area: 3 / 1;
+  padding: 0.25rem var(--inset) 0;
   color: var(--ink-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 
 .form-error {
@@ -419,105 +531,28 @@ a {
   font-weight: 600;
 }
 
-.form-error:empty {
-  display: none;
-}
-
-/* One error element: an alias error moves under the alias field, in place
-   of the hint it restates. */
-#create-form:has(#alias[aria-invalid="true"]) .form-error {
-  order: 1;
-}
-
-.alias:has([aria-invalid="true"]) .field-hint {
-  display: none;
-}
-
 /* A resend makes the last error stale; hidden, not removed, so nothing jumps. */
+.form-error:not(:empty) + .field-hint,
 #create-form[data-state="pending"] .form-error {
   visibility: hidden;
 }
 
-/* Alias: a quiet disclosure under the line. */
-.alias-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 2.75rem;
-  padding-inline: var(--inset) 0.75rem;
-  border-radius: 99rem;
-  color: var(--ink-muted);
-  font-size: 0.875rem;
-  font-weight: 600;
-  cursor: pointer;
-  list-style: none;
-  user-select: none;
-}
-
-.alias-toggle::-webkit-details-marker {
-  display: none;
-}
-
-/* A drawn chevron that turns when the disclosure opens. */
-.alias-toggle::before {
-  content: "";
-  width: 0.45em;
-  height: 0.45em;
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  rotate: -45deg;
-  transition: rotate var(--dur-fast) var(--ease-out);
-}
-
-.alias[open] > .alias-toggle::before {
-  rotate: 45deg;
-}
-
-.alias-toggle:hover,
-.alias[open] > .alias-toggle {
-  color: var(--ink);
-}
-
-/* The label is the whole line, so a click on the prefix lands in #alias. */
-.alias-field {
-  gap: 0;
-  padding-block: 0.25rem;
-  padding-inline-end: var(--inset);
-  background: none;
-  box-shadow: inset 0 0 0 1px var(--ink-muted);
-  cursor: text;
-}
-
-/* Only an opening by hand settles in: an error form that keeps the alias open
-   arrives still (PLAN.md §3, failures never animate). */
-.create:not([data-state="error"]) .alias[open] > .alias-field {
-  animation: settle var(--dur-base) var(--ease-out);
-}
-
-.field-prefix {
-  /* A long host is cut short so at least 6.5rem stays for typing. */
-  max-width: calc(100% - 6.5rem);
-  overflow: hidden;
-  color: var(--ink-muted);
-  font-size: 1.0625rem;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
 /* ---------------------------------------------------------------- list */
 .links {
-  margin-top: 1.75rem;
+  margin-top: 1.25rem;
 }
 
 .links-title,
 .about-title {
-  font-size: 1.125rem;
+  font-size: var(--text-lg);
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
-#refresh {
-  margin-inline-end: -1rem;
+#refresh .icon,
+.copy .icon {
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 .empty,
@@ -542,11 +577,11 @@ a {
 
 .link {
   display: grid;
-  grid-template: "short short" "dest dest" "act count" / minmax(0, 1fr) auto;
+  grid-template: "short short" "dest act" "count act" / minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.125rem 0.75rem;
   position: relative;
-  padding: 0.875rem 0.75rem;
+  padding: 0.25rem 0.75rem 1rem;
   background: linear-gradient(var(--rule) 0 0) top / calc(100% - 1.5rem) 1px no-repeat;
 }
 
@@ -569,7 +604,23 @@ a {
 }
 
 .link-short code {
-  font: 650 1rem/1.4 var(--font-code);
+  font: 700 var(--text-md)/1.3 var(--font-code);
+}
+
+/* The short URL opens the link. Its underline is faint until hover or focus,
+   so a list of them stays calm and a touch screen still shows a link. */
+.short {
+  display: inline-block;
+  /* A 40px target for a thumb; the row gives up the same space. */
+  padding-block: 0.75rem 0.25rem;
+  border-radius: 0.5rem;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, #0000);
+  text-decoration-thickness: 1px;
+}
+
+.short:hover,
+.short:focus-visible {
+  text-decoration-color: currentColor;
 }
 
 /* A short URL has no spaces; on a phone it breaks anywhere, in a row or in
@@ -582,13 +633,13 @@ a {
    short link. It goes when app.ts clears the state on the next list update. */
 .badge {
   position: absolute;
-  inset: -0.625rem auto auto 0.75rem;
-  padding: 0.2em 0.6em;
+  inset: -0.75rem auto auto 0.75rem;
+  padding: 0.125rem 0.5rem;
   border-radius: 99rem;
   background: var(--paper-raised);
   box-shadow: 0 0 0 1px var(--rule);
   color: var(--accent);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-weight: 700;
   line-height: 1.3;
 }
@@ -604,9 +655,9 @@ a {
   grid-area: dest;
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.5rem;
   color: var(--ink-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 
 .link-dest::before {
@@ -630,37 +681,29 @@ a {
   grid-area: count;
   display: flex;
   align-items: baseline;
-  gap: 0.375rem;
+  gap: 0.5rem;
 }
 
 /* The column heading is hidden, so the count names itself. */
 .link-count::before {
   content: "Clicks";
   color: var(--ink-muted);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
 }
 
 [data-count] {
-  font-size: 1.125rem;
+  font-size: var(--text-lg);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
 .link-actions {
   grid-area: act;
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
-}
-
-.copy {
-  /* Fits "Copied" and its check, so the swap never moves Open. */
-  min-width: 7rem;
 }
 
 /* A failed refresh is shown as well as announced: the live region itself
    becomes a toast until a timer or the next announcement removes it. */
-#announce[data-state="error"]:not(:empty) {
+#announce[data-state="error"] {
   position: fixed !important;
   inset: auto var(--pad) var(--pad);
   z-index: 1;
@@ -675,7 +718,7 @@ a {
   background: var(--ink);
   box-shadow: var(--shadow);
   color: var(--paper);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   font-weight: 600;
   text-align: center;
   text-wrap: balance;
@@ -691,7 +734,7 @@ a {
   margin: 0;
   padding: 1.5rem 1.25rem 1.25rem;
   border: 0;
-  border-radius: 1.5rem 1.5rem 0 0;
+  border-radius: var(--radius) var(--radius) 0 0;
   background: var(--paper-raised);
   color: var(--ink);
   box-shadow: 0 0 0 1px var(--rule), var(--shadow);
@@ -742,7 +785,7 @@ a {
 @media (min-width: 40rem) {
   :root {
     --pad: 1.5rem;
-    --inset: 1.375rem;
+    --inset: 1.5rem;
   }
 
   .workspace {
@@ -756,11 +799,16 @@ a {
   .create .button-primary {
     min-width: 8.5rem;
     min-height: 3rem;
-    font-size: 1rem;
   }
 
-  .alias-field {
-    max-width: 30rem;
+  .create {
+    grid-template-rows: auto auto minmax(3rem, auto);
+  }
+
+  .preview {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.75rem;
   }
 
   /* Short link over its destination, then the count, then the actions. */
@@ -773,11 +821,7 @@ a {
     flex-direction: column-reverse;
     align-items: flex-end;
     gap: 0;
-    line-height: 1.2;
-  }
-
-  .link-actions {
-    margin-top: 0;
+    line-height: 1.3;
   }
 
   .about {
@@ -824,34 +868,5 @@ a {
     opacity: 0;
     clip-path: inset(0 0 100% 0 round 1.25rem);
     transform: translateY(-0.5rem);
-  }
-}
-
-/* Entrance, on a full page load only: the hook of the mark draws in. The
-   rest of the page is opaque and still from the first paint, so reloads and
-   no-JS posts never flash. --fold inherits into the <use> shadow tree, where
-   page selectors cannot reach. Done by 280ms. */
-@property --fold {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 0;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .mark {
-    animation: fold-in var(--dur-base) var(--ease-out) 60ms backwards;
-  }
-}
-
-@keyframes settle {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
-@keyframes fold-in {
-  from {
-    --fold: 1;
   }
 }

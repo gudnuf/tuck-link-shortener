@@ -147,10 +147,10 @@ describe("htmx create", () => {
     assert.deepEqual(autofocused(res.body), ["button.button copy"]);
   });
 
-  test("the full page autofocuses only the new row's Open", async () => {
+  test("the full page autofocuses only the new row's short link", async () => {
     const code = await c.create("https://example.com/focus-page");
     const page = await c.request(`/?created=${code}`);
-    assert.deepEqual(autofocused(page.body), ["a.button open"]);
+    assert.deepEqual(autofocused(page.body), ["a.short"]);
   });
 
   test("the list keeps explicit table roles, since CSS overrides its display", async () => {
@@ -165,11 +165,15 @@ describe("htmx create", () => {
     }
   });
 
-  test("each row's Copy and Open name their short link", async () => {
+  test("each row's Copy and link name their short link, and nothing links to the destination", async () => {
     const code = await c.create("https://example.com/named");
     const row = (await c.rows()).find((r) => r.short === `${tuck.origin}/${code}`);
     assert.match(row.html, new RegExp(`<button [^>]*aria-label="Copy ${tuck.origin}/${code}"`));
-    assert.match(row.html, new RegExp(`<a [^>]*aria-label="Open ${tuck.origin}/${code}"`));
+    assert.match(row.html, new RegExp(`<button [^>]*title="Copy"`));
+    const links = row.html.match(/<a [^>]*>/g);
+    assert.deepEqual(links, [
+      `<a class="short" href="${tuck.origin}/${code}" target="_blank" rel="noopener noreferrer" aria-label="${tuck.origin}/${code} (opens in a new tab)">`,
+    ]);
   });
 });
 
