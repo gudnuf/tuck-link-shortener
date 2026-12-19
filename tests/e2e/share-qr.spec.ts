@@ -117,6 +117,84 @@ test.describe("QR code", () => {
   }
 });
 
+test.describe("QR code full size", () => {
+  test.use({ allowedConsoleErrors: /^Refused to apply a stylesheet\b/ });
+  const dialog = (page: Page) => page.getByRole("dialog");
+  const link = (page: Page, short: string) =>
+    page.getByRole("link", { name: `Show the QR code for ${short} full size` });
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`${colorScheme}: a click opens it in a modal that fits the screen and scans`, async ({ page }, info) => {
+      await page.emulateMedia({ colorScheme });
+      const { short } = await ticket(page, info);
+      await link(page, short).click();
+      await expect(dialog(page)).toBeVisible();
+      await expect(dialog(page)).toHaveAccessibleName(`QR code for ${short}`);
+      await expect(page).toHaveURL(/\/links\/[^/]+$/);
+      const large = dialog(page).getByRole("img", { name: `QR code for ${short}`, exact: true });
+      const box = (await large.boundingBox())!;
+      const view = page.viewportSize()!;
+      expect(box.width, "larger than the ticket's code").toBeGreaterThan(
+        (await page.locator("#qr-code").boundingBox())!.width);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(view.width);
+      const close = dialog(page).getByRole("button", { name: "Close" });
+      const closeBox = (await close.boundingBox())!;
+      expect(closeBox.y + closeBox.height, "Close shows without scrolling").toBeLessThanOrEqual(view.height);
+      await expect(dialog(page)).toContainText(short.replace(/^https?:\/\//, ""));
+      expect(await decode(page, large)).toBe(short);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    });
+  }
+
+  test("Close and Esc return focus to the code; a pointer click leaves no ring", async ({ page }, info) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const { short } = await ticket(page, info);
+    const opener = link(page, short);
+    await opener.click();
+    await expect(dialog(page)).toBeVisible();
+    await dialog(page).getByRole("button", { name: "Close" }).click();
+    await expect(dialog(page)).toBeHidden();
+    await expect(opener).toBeFocused();
+    await twoFrames(page);
+    expect(await opener.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
+
+    await opener.click();
+    await expect(dialog(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toBeHidden();
+    await expect(opener).toBeFocused();
+  });
+
+  test("the keyboard opens it with Enter, and a click outside closes it", async ({ page }, info) => {
+    const { short } = await ticket(page, info);
+    const opener = link(page, short);
+    await opener.focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog(page)).toBeVisible();
+    await page.mouse.click(2, 2);
+    await expect(dialog(page)).toBeHidden();
+    await expect(opener).toBeFocused();
+    // A click inside the modal, outside its controls, keeps it open.
+    await opener.click();
+    const box = (await dialog(page).boundingBox())!;
+    await page.mouse.click(box.x + 4, box.y + 4);
+    await expect(dialog(page)).toBeVisible();
+  });
+
+  test("the ticket has no tear line or notches", async ({ page }, info) => {
+    await ticket(page, info);
+    const stub = page.locator(".ticket-qr");
+    expect(await stub.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return [s.borderTopStyle, s.borderLeftStyle, getComputedStyle(el, "::before").content,
+        getComputedStyle(el, "::after").content];
+    })).toEqual(["none", "none", "none", "none"]);
+    await expect(page.getByRole("link", { name: "Shorten another" })).toHaveCount(0);
+    await expect(page.locator(".ticket-nav").getByRole("link")).toHaveText(["Links"]);
+  });
+});
+
 test.describe("Save image", () => {
   test("downloads tuck-<code>.png, a code that scans to the short URL", async ({ page }, info) => {
     // No share sheet, so a touch screen downloads too.
@@ -193,7 +271,7 @@ test.describe("Save image", () => {
 test("a row is one link to its ticket, with Copy as its only button", async ({ page }, info) => {
   const destination = uniqueUrl(info);
   const code = await seed(page, destination);
-  await page.goto("/");
+  await page.goto("/links");
   const row = rowFor(page, destination);
   const short = `${new URL(page.url()).origin}/${code}`;
   await expect(row.getByRole("link")).toHaveCount(1);
@@ -217,6 +295,10 @@ test.describe("JS disabled", () => {
     await expect(qr).toBeVisible();
     expect(await qr.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     for (const hidden of [".copy", ".share", ".save-more"]) await expect(page.locator(hidden), hidden).toBeHidden();
+    // The code is a link to the full-size SVG.
+    await expect(page.getByRole("link", { name: `Show the QR code for ${short} full size` }))
+      .toHaveAttribute("href", `/links/${code}/qr.svg`);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("link", { name: "Save image" }).click(),

@@ -15,6 +15,8 @@ test("invalid input shows the server message, focuses the field, keeps the input
   await seed(page, existing);
   await page.goto("/");
   await oneFormOneList(page);
+  const rows = () => page.locator("#links tbody tr").evaluateAll((trs) => trs.map((tr) => tr.id));
+  const before = await rows();
 
   await field(page).fill("example.com/x");
   await shorten(page).click();
@@ -26,7 +28,7 @@ test("invalid input shows the server message, focuses the field, keeps the input
   await expect(field(page)).toHaveValue("example.com/x");
   await expect(page.locator("#create-form")).toHaveAttribute("data-state", "error");
   await oneFormOneList(page);
-  await expect(rowFor(page, existing)).toHaveCount(1);
+  expect(await rows()).toEqual(before);
   await expect(page).toHaveURL(/\/$/);
 });
 
@@ -36,7 +38,7 @@ test("a taken alias shows a 409 message in place; fixing it opens the new link's
   await create(page, uniqueUrl(info), alias);
   await expect(page.locator(".ticket .badge")).toHaveText("Created");
   expect(await ticketShort(page)).toBe(`${origin}/${alias}`);
-  await page.getByRole("link", { name: "Shorten another" }).click();
+  await page.goto("/");
   await expect(field(page)).toHaveValue("");
   await page.evaluate(() => ((window as unknown as { marker: number }).marker = 7));
 

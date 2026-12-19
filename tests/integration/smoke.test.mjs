@@ -110,10 +110,32 @@ describe("list", () => {
     assert.deepEqual(shorts.slice(0, 3), [d, b, a].map((x) => `${tuck.origin}/${x}`));
   });
 
-  test("GET /links without HX-Request is a 303 to /", async () => {
+  test("the home page lists the five newest links and links to all of them", async () => {
+    const made = [];
+    for (let i = 0; i < 6; i++) made.push(await c.create(`https://example.com/recent-${i}`));
+    const { body } = await c.request("/");
+    const shorts = parseRows(body).map((r) => r.short);
+    assert.deepEqual(shorts, made.slice(1).reverse().map((x) => `${tuck.origin}/${x}`));
+    assert.match(body, /<a class="button all-links" href="\/links">All links/);
+    const all = (await c.rows()).map((r) => r.short);
+    assert.ok(all.includes(`${tuck.origin}/${made[0]}`));
+  });
+
+  test("GET /links without HX-Request is the page of every link", async () => {
     const res = await c.request("/links");
-    assert.equal(res.status, 303);
-    assert.equal(new URL(res.headers.get("location"), tuck.origin).href, `${tuck.origin}/`);
+    assert.equal(res.status, 200);
+    assert.match(res.body, /<h1 id="links-title" class="links-title">All links<\/h1>/);
+    assert.match(res.body, /<a id="refresh" class="button" href="\/links"/);
+    assert.equal(parseRows(res.body).length, (await c.rows()).length);
+    assert.ok(parseRows(res.body).length > 5);
+  });
+
+  test("GET / with HX-Request is the home page's five-row fragment", async () => {
+    const res = await c.request("/", { headers: { "hx-request": "true" } });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("vary") ?? "", /hx-request/i);
+    assert.doesNotMatch(res.body, /<html/i);
+    assert.equal(parseRows(res.body).length, 5);
   });
 
   test("GET /links with HX-Request is the list fragment with Vary and no-store", async () => {
@@ -331,7 +353,7 @@ describe("routes and 404", () => {
   test("405 with Allow on known paths", async () => {
     const cases = [
       ["/", "POST", ["GET", "HEAD"]],
-      ["/links", "DELETE", ["GET", "POST"]],
+      ["/links", "DELETE", ["GET", "HEAD", "POST"]],
       ["/demo-day", "POST", ["GET", "HEAD"]],
       ["/links/demo-day", "POST", ["GET", "HEAD"]],
       ["/links/demo-day/qr.png", "POST", ["GET", "HEAD"]],
@@ -381,13 +403,13 @@ describe("aliases", () => {
   });
 
   test("badly formed alias is 422, names the problem and the rule, and marks the alias field", async () => {
-    const rule = "Use 3 to 32 letters, digits or hyphens.";
+    const rule = "Use 3–32 letters, digits or hyphens.";
     for (const [alias, problem] of [
       ["ab", "That alias is too short."],
-      ["-bad", "That alias starts or ends with a hyphen."],
-      ["bad-", "That alias starts or ends with a hyphen."],
-      ["a_b", "That alias has a “_”."],
-      ["my launch!", "That alias has a space and a “!”."],
+      ["-bad", "That alias starts with “-”."],
+      ["bad-", "That alias ends with “-”."],
+      ["a_b", "That alias has “_”."],
+      ["my launch!", "That alias has a space and “!”."],
       ["x".repeat(33), "That alias is too long."],
     ]) {
       const res = await c.post({ url: "https://example.com/a", alias });

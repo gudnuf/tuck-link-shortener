@@ -40,6 +40,10 @@
                                  the ticket; without JS a 303. An error swaps the
                                  form itself (outerHTML).
     #form-error                  the message: names the problem, then the rule.
+                                 Always in the layout: empty, it is the space
+                                 between the form and the list (under Shorten
+                                 on a phone), so a message never moves the
+                                 list; each fits two lines at 360px.
     [data-pending-label]         on the submit button: its text while pending
     [data-network-error]         on #form-error: the message shown when the
                                  request fails before any response
@@ -74,19 +78,25 @@
                                  row an icon named "Copy <short url>" with a
                                  title; on the ticket the labelled "Copy link".
     .links-head #refresh         heading row of #links and its Refresh control,
-                                 an icon link to / (named by aria-label, with a
-                                 title tooltip) so it reloads without JS.
+                                 an icon link to the page itself (/ or /links,
+                                 named by aria-label, with a title tooltip) so
+                                 it reloads without JS.
+    .all-links                   on the home page, whose list is the five
+                                 newest links ("Recent links"): a link to
+                                 /links, the page of every link (h1 "All
+                                 links"). Hidden while the list is empty.
                                  client/app.ts intercepts it, turns the arrow
                                  once (not under reduced motion) and updates
-                                 the list in place (counts, plus new rows at
-                                 the top); the same update runs every 15 s
-                                 while the tab is visible.
+                                 the list in place from its own page's
+                                 fragment (counts, new rows at the top, and on
+                                 the home page rows pushed past the five
+                                 newest leave); the same update runs every
+                                 15 s while the tab is visible.
 
   Ticket (main.ticket, GET /links/<code>):
     #back                        "Links": client/app.ts goes back in history
                                  when the list was the previous page, which
                                  keeps its scroll; otherwise a link to /.
-                                 "Shorten another" is a link to /.
     .ticket-title                the short URL as the h1. .badge "Created" sits
                                  in it only on ?created=1, which client/app.ts
                                  drops from the address.
@@ -105,6 +115,14 @@
     #qr-code                     an <img> of /links/<code>/qr.svg, which the
                                  server draws black on white with a quiet
                                  zone, so it shows without JS in both themes.
+    .qr-link #qr-dialog          .qr-link wraps the code and links to the
+                                 full-size SVG, so it works without JS. With JS
+                                 a click opens #qr-dialog (a native modal
+                                 <dialog>): .qr-large sized to the viewport,
+                                 .qr-caption with the short URL, and .qr-close
+                                 in a method="dialog" form. Esc, Close or a
+                                 click outside closes it and focus returns to
+                                 .qr-link.
     #save-image                  a link to /links/<code>/qr.png with
                                  download="tuck-<code>.png", so it works
                                  without JS. On a touch screen that can share
@@ -127,7 +145,9 @@
                                  No script. It follows its button in the DOM so
                                  Tab reaches it next. Shown in the first
                                  snapshot only, like #theme-toggle.
-    .site-footer .source-link    the repository link, on every page.
+    .site-footer .source-link    the repository link, on every page: only the
+                                 GitHub mark (.github-mark), named "Source on
+                                 GitHub" by aria-label, with a title tooltip.
     #announce                    the polite live region.
 
   Theme (class-based):
@@ -199,14 +219,15 @@
   </form>
   <section id="links" class="links" data-state="empty" aria-labelledby="links-title">
     <div class="links-head">
-      <h2 id="links-title" class="links-title">Links</h2>
+      <h2 id="links-title" class="links-title">Recent links</h2>
+      <a class="button all-links" href="/links">All links<svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
       <a id="refresh" class="button" href="/" aria-label="Refresh" title="Refresh"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M21 4v6h-6 M19.4 15a8 8 0 1 1-1.74-8.66L21 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
     </div>
     <p class="empty">No links yet. The first one you shorten lands here with its click count.</p>
   </section>
 </main>
 <div id="announce" class="visually-hidden" role="status" aria-live="polite"></div>
-<footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></footer>
+<footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener" aria-label="Source on GitHub" title="Source on GitHub"><svg class="github-mark" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A8 8 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a></footer>
 </section>
 
 <!-- ============================================================ list + copied -->
@@ -236,7 +257,8 @@
   </form>
   <section id="links" class="links" data-state="list" aria-labelledby="links-title">
     <div class="links-head">
-      <h2 id="links-title" class="links-title">Links</h2>
+      <h2 id="links-title" class="links-title">Recent links</h2>
+      <a class="button all-links" href="/links">All links<svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
       <a id="refresh" class="button" href="/" aria-label="Refresh" title="Refresh"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M21 4v6h-6 M19.4 15a8 8 0 1 1-1.74-8.66L21 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
     </div>
     <table class="links-table">
@@ -272,7 +294,7 @@
   </section>
 </main>
 <div id="announce" class="visually-hidden" role="status" aria-live="polite">Copied</div>
-<footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></footer>
+<footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener" aria-label="Source on GitHub" title="Source on GitHub"><svg class="github-mark" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A8 8 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a></footer>
 </section>
 
 <!-- ============================================================ pending -->
@@ -302,14 +324,15 @@
   </form>
   <section id="links" class="links" data-state="empty" aria-labelledby="links-title">
     <div class="links-head">
-      <h2 id="links-title" class="links-title">Links</h2>
+      <h2 id="links-title" class="links-title">Recent links</h2>
+      <a class="button all-links" href="/links">All links<svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
       <a id="refresh" class="button" href="/" aria-label="Refresh" title="Refresh"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M21 4v6h-6 M19.4 15a8 8 0 1 1-1.74-8.66L21 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
     </div>
     <p class="empty">No links yet. The first one you shorten lands here with its click count.</p>
   </section>
 </main>
 <div id="announce" class="visually-hidden" role="status" aria-live="polite"></div>
-<footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></footer>
+<footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener" aria-label="Source on GitHub" title="Source on GitHub"><svg class="github-mark" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A8 8 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a></footer>
 </section>
 
 <!-- ============================================================ error -->
@@ -339,7 +362,8 @@
   </form>
   <section id="links" class="links" data-state="list" aria-labelledby="links-title">
     <div class="links-head">
-      <h2 id="links-title" class="links-title">Links</h2>
+      <h2 id="links-title" class="links-title">Recent links</h2>
+      <a class="button all-links" href="/links">All links<svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
       <a id="refresh" class="button" href="/" aria-label="Refresh" title="Refresh"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M21 4v6h-6 M19.4 15a8 8 0 1 1-1.74-8.66L21 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
     </div>
     <table class="links-table">
@@ -363,7 +387,7 @@
   </section>
 </main>
 <div id="announce" class="visually-hidden" role="status" aria-live="polite"></div>
-<footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></footer>
+<footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener" aria-label="Source on GitHub" title="Source on GitHub"><svg class="github-mark" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A8 8 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a></footer>
 </section>
 
 <!-- ============================================================ unavailable -->
@@ -371,7 +395,8 @@
 <p class="contract-label">state: unavailable (D1 failed reading the list; the form keeps working)</p>
 <section id="links" class="links" data-state="unavailable" aria-labelledby="links-title">
     <div class="links-head">
-      <h2 id="links-title" class="links-title">Links</h2>
+      <h2 id="links-title" class="links-title">Recent links</h2>
+      <a class="button all-links" href="/links">All links<svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
       <a id="refresh" class="button" href="/" aria-label="Refresh" title="Refresh"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M21 4v6h-6 M19.4 15a8 8 0 1 1-1.74-8.66L21 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
     </div>
   <div class="unavailable">
@@ -391,7 +416,6 @@
 <main class="ticket">
   <div class="ticket-nav">
     <a id="back" class="button" href="/"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M10 3.5L5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Links</a>
-    <a class="button" href="/"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 3v10 M3 8h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Shorten another</a>
   </div>
   <div class="ticket-card">
     <div class="ticket-main">
@@ -411,7 +435,7 @@
       </div>
     </div>
     <div class="ticket-qr">
-      <img id="qr-code" class="qr-code" src="/links/launch/qr.svg" alt="QR code for http://localhost:8787/launch">
+      <a class="qr-link" href="/links/launch/qr.svg" aria-label="Show the QR code for http://localhost:8787/launch full size"><img id="qr-code" class="qr-code" src="/links/launch/qr.svg" alt="QR code for http://localhost:8787/launch"></a>
       <div class="save">
         <a id="save-image" class="button" href="/links/launch/qr.png" download="tuck-launch.png"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 2v8 M4.5 6.5L8 10l3.5-3.5 M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Save image</a>
         <button class="button save-more" type="button" popovertarget="save-menu" aria-label="Copy image or print" title="Copy image or print"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -423,8 +447,27 @@
     </div>
   </div>
 </main>
+<dialog id="qr-dialog" class="qr-dialog" aria-label="QR code for http://localhost:8787/launch">
+  <img class="qr-large" src="/links/launch/qr.svg" alt="QR code for http://localhost:8787/launch">
+  <p class="qr-caption"><code data-short-url><span class="short-scheme">http://</span><bdi>localhost:8787/launch</bdi></code></p>
+  <form method="dialog"><button class="button qr-close">Close</button></form>
+</dialog>
 <div id="announce" class="visually-hidden" role="status" aria-live="polite"></div>
-<footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></footer>
+<footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener" aria-label="Source on GitHub" title="Source on GitHub"><svg class="github-mark" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A8 8 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a></footer>
+</section>
+
+<!-- ============================================================ all links -->
+<section class="contract-state" data-contract="all-links">
+<p class="contract-label">state: all links (GET /links: every link newest first; Refresh updates this list)</p>
+<main class="workspace">
+  <section id="links" class="links" data-state="list" aria-labelledby="links-title">
+    <div class="links-head">
+      <h1 id="links-title" class="links-title">All links</h1>
+      <a id="refresh" class="button" href="/links" aria-label="Refresh" title="Refresh"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M21 4v6h-6 M19.4 15a8 8 0 1 1-1.74-8.66L21 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+    </div>
+    <table class="links-table"><tbody><tr id="link-9" class="link"><td class="link-short"><a class="short" href="/links/k3m9q2" aria-label="Details for http://localhost:8787/k3m9q2"><code data-short-url><span class="short-scheme">http://</span><bdi>localhost:8787/k3m9q2</bdi></code></a></td></tr></tbody></table>
+  </section>
+</main>
 </section>
 
 <!-- ============================================================ 404 -->
@@ -440,7 +483,7 @@
   <p class="not-found-text">This short link does not exist. Check the address, or make a new one.</p>
   <a class="button button-primary home-link" href="/">Make a short link</a>
 </main>
-<footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></footer>
+<footer class="site-footer"><a class="source-link" href="https://github.com/gudnuf/tuck-link-shortener" aria-label="Source on GitHub" title="Source on GitHub"><svg class="github-mark" aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A8 8 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a></footer>
 </section>
 
 </body>

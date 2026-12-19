@@ -71,7 +71,8 @@ test("a link created elsewhere appears at the top within one tick; order and foc
   await page.clock.fastForward(TICK);
   await expect(rowFor(page, destination)).toHaveCount(1);
   const after = await rowIds(page);
-  expect(after.slice(1)).toEqual(before);
+  // The home page shows five, so the oldest may leave.
+  expect(after.slice(1)).toEqual(before.slice(0, 4));
   expect(after[0]).not.toBe(before[0]);
   await expect(page.locator("#announce")).not.toHaveText(/new link|List updated/);
   await expect(field(page)).toBeFocused();
@@ -110,7 +111,7 @@ test("a list request that never answers does not stop the poll", async ({ page, 
   const row = page.locator("#links tbody tr").filter({ has: page.locator(`[data-short-url]`, { hasText: short }) });
   // Hold the first list update forever; later ones reach the server.
   let held = false;
-  await page.route(`${tuck.origin}/links`, (route) => {
+  await page.route(`${tuck.origin}/`, (route) => {
     if (route.request().method() === "GET" && !held) {
       held = true;
       return;

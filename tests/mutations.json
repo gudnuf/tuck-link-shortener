@@ -98,5 +98,10 @@
     "file": "src/entry.py", "find": "IMMUTABLE = \"public, max-age=31536000, immutable\"", "replace": "IMMUTABLE = \"no-store\"",
     "test": "test_entry.QRCodes.test_the_svg_is_black_on_white_and_scales",
     "why": "every ticket view downloads the QR code again"
+  },
+  {
+    "file": "src/entry.py", "find": "RECENT = 5", "replace": "RECENT = None",
+    "test": "test_entry.Lists.test_home_shows_the_five_newest_and_links_to_all",
+    "why": "the home page lists every link instead of the five newest"
   }
 ]

@@ -5,7 +5,7 @@ Instructions for AI coding agents, written by agents and readable by their human
 
 ## Project
 
-**Tuck** turns a long URL into a short link, redirects visitors with a 302, counts each redirect, and lists every link newest first on one page; each link has a ticket page at `/links/<code>`. Python Cloudflare Worker + local D1, server-rendered HTML enhanced by htmx. `PLAN.md` is the approved spec; read it before changing behavior.
+**Tuck** turns a long URL into a short link, redirects visitors with a 302, counts each redirect, and lists every link newest first on one page (`/links`; the home page shows the five newest); each link has a ticket page at `/links/<code>`. Python Cloudflare Worker + local D1, server-rendered HTML enhanced by htmx. `PLAN.md` is the approved spec; read it before changing behavior.
 
 ## Status
 
@@ -69,7 +69,7 @@ npm run test:mutations              # plants each bug in tests/mutations.json in
 - All HTML goes through `src/markup.py` (`h(...)` escapes every value); attributes are always double-quoted.
 - Every SQL value is bound. `clicks` changes only in `UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url`.
 - htmx vs TypeScript: `hx-` attributes where declarative behavior is simpler (requests, swaps, triggers, OOB updates); strictly typed TypeScript in `client/app.ts` where coordination reads more clearly in code (theme, focus, visibility, error handling). Don't hand-roll what an `hx-` attribute does or stretch attributes into logic.
-- No JSON routes. `src/` is about 855 lines (views.py is 343 of them, the types about 55) and `client/app.ts` about 230 logic lines; grow them only for behavior.
+- No JSON routes. `src/` is about 915 lines (views.py is 386 of them, 13 the GitHub mark's path; the types about 55) and `client/app.ts` about 250 logic lines; grow them only for behavior.
 - `npm run typecheck` checks TypeScript and Python (pyright strict); new code must pass it. Rows are `links.LinkRow`; D1 and the request are typed by the Protocols in `links.py` and `entry.py`.
 - No dead code: `tsc` (`noUnusedLocals`/`noUnusedParameters`) and `ruff` must be clean.
 - Tests are written before code; expected values are literals, never produced by the code under test.

@@ -5,6 +5,8 @@ import unittest
 
 from long_host_page import page
 
+import views
+
 SHORT = "https://tuck-preview.example-account42.workers.dev/k3m9q2"
 
 
@@ -55,3 +57,14 @@ class LongHost(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Shell(unittest.TestCase):
+    def test_the_footer_is_the_github_mark_named_source_on_github(self):
+        body = views.page(views.Markup("<main></main>\n"), None)
+        self.assertIn('<footer class="site-footer"><a class="source-link" '
+                      'href="https://github.com/gudnuf/tuck-link-shortener" '
+                      'aria-label="Source on GitHub" title="Source on GitHub">'
+                      '<svg class="github-mark" aria-hidden="true" focusable="false" '
+                      'viewBox="0 0 16 16"><path fill="currentColor" d="M8 0c4.42', body)
+        self.assertNotIn(">Source on GitHub<", body)

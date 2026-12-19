@@ -110,6 +110,69 @@ class QRCodes(unittest.TestCase):
         self.assertEqual((res.status, res.headers["allow"]), (405, "GET, HEAD"))
 
 
+def seven(db=None):
+    """Seven saved links, newest last: k7 is the newest."""
+    db = db or FakeDB()
+    for n in range(1, 8):
+        db.rows.append({"id": n, "code": f"k{n}", "url": f"https://example.com/{n}",
+                        "clicks": n, "created_at": "2026-12-19T10:42:13.000Z"})
+    return db
+
+
+def row_ids(body):
+    return re.findall(r'<tr id="(link-\d+)"', body)
+
+
+class Lists(unittest.TestCase):
+    """The home page lists the five newest links; /links lists every link."""
+
+    def test_home_shows_the_five_newest_and_links_to_all(self):
+        db = seven()
+        body = get(db, "/").body
+        self.assertEqual(row_ids(body), ["link-7", "link-6", "link-5", "link-4", "link-3"])
+        self.assertIn('<h2 id="links-title" class="links-title">Recent links</h2>', body)
+        self.assertIn('<a class="button all-links" href="/links">All links<svg', body)
+        self.assertIn('<a id="refresh" class="button" href="/" aria-label="Refresh"', body)
+        self.assertEqual(db.ran, ["list"])
+
+    def test_all_links_is_a_page_of_every_link_newest_first(self):
+        db = seven()
+        res = get(db, "/links")
+        self.assertEqual(res.status, 200)
+        self.assertEqual(res.headers["vary"], "HX-Request")
+        self.assertEqual(res.headers["cache-control"], "no-store")
+        self.assertEqual(row_ids(res.body), [f"link-{n}" for n in range(7, 0, -1)])
+        self.assertIn('<h1 id="links-title" class="links-title">All links</h1>', res.body)
+        self.assertIn('<a id="refresh" class="button" href="/links" aria-label="Refresh"', res.body)
+        self.assertNotIn("all-links", res.body)
+        self.assertNotIn('id="create-form"', res.body)
+        self.assertTrue(res.body.startswith("<!doctype html>"))
+
+    def test_each_list_answers_htmx_with_its_own_fragment(self):
+        for path, ids in [("/", ["link-7", "link-6", "link-5", "link-4", "link-3"]),
+                          ("/links", [f"link-{n}" for n in range(7, 0, -1)])]:
+            res = asyncio.run(entry.route(Request("GET", f"{ORIGIN}{path}", headers=HX), seven()))
+            self.assertEqual(res.status, 200, path)
+            self.assertTrue(res.body.startswith('<section id="links"'), path)
+            self.assertEqual(row_ids(res.body), ids, path)
+            self.assertEqual(res.headers["vary"], "HX-Request", path)
+
+    def test_an_empty_home_hides_nothing_but_has_no_rows(self):
+        body = get(FakeDB(), "/").body
+        self.assertIn('data-state="empty"', body)
+        self.assertEqual(row_ids(body), [])
+
+    def test_the_all_links_page_shows_an_unreadable_list_as_unavailable(self):
+        res = get(FakeDB(fail={"list"}), "/links")
+        self.assertEqual(res.status, 503)
+        self.assertIn('data-state="unavailable"', res.body)
+        self.assertIn('<h1 id="links-title" class="links-title">All links</h1>', res.body)
+
+    def test_head_of_all_links_has_no_body(self):
+        res = asyncio.run(entry.route(Request("HEAD", f"{ORIGIN}/links"), seven()))
+        self.assertEqual((res.status, res.body), (200, ""))
+
+
 class Tickets(unittest.TestCase):
     def stored(self, url="https://example.com/x?q=1#f"):
         db = FakeDB()
@@ -135,8 +198,17 @@ class Tickets(unittest.TestCase):
         self.assertIn("<dt>Clicks</dt><dd data-count>7</dd>", res.body)
         self.assertIn('data-copy="https://tuck.test/abc234"', res.body)
         self.assertIn('data-share="https://tuck.test/abc234"', res.body)
-        self.assertIn('<img id="qr-code" class="qr-code" src="/links/abc234/qr.svg" '
+        self.assertIn('<a class="qr-link" href="/links/abc234/qr.svg" '
+                      'aria-label="Show the QR code for https://tuck.test/abc234 full size">'
+                      '<img id="qr-code" class="qr-code" src="/links/abc234/qr.svg" '
+                      'alt="QR code for https://tuck.test/abc234"></a>', res.body)
+        self.assertIn('<dialog id="qr-dialog" class="qr-dialog" '
+                      'aria-label="QR code for https://tuck.test/abc234">\n'
+                      '<img class="qr-large" src="/links/abc234/qr.svg" '
                       'alt="QR code for https://tuck.test/abc234">', res.body)
+        self.assertIn('<form method="dialog"><button class="button qr-close">Close</button>'
+                      '</form>\n</dialog>', res.body)
+        self.assertNotIn("Shorten another", res.body)
         self.assertIn('<a id="save-image" class="button" href="/links/abc234/qr.png" '
                       'download="tuck-abc234.png">', res.body)
         self.assertNotIn("data-qr", res.body)

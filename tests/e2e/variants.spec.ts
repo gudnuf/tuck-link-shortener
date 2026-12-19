@@ -27,10 +27,14 @@ test.describe("JS disabled", () => {
     await expect(page.locator(".ticket-open")).toBeVisible();
     await page.getByRole("link", { name: "Links" }).click();
     await expect(page).toHaveURL(/:\d+\/$/);
+    // All links is a plain link too, to the page of every link.
+    await page.getByRole("link", { name: "All links" }).click();
+    await expect(page).toHaveURL(/:\d+\/links$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("All links");
     await expect(page.locator("#links tbody").getByRole("row").filter({ hasText: destination })).toHaveCount(1);
   });
 
-  test("an error re-renders the form and focuses the field; loading /links then lands on /", async ({ page }) => {
+  test("an error re-renders the form and focuses the field; loading /links then shows every link", async ({ page }) => {
     await page.goto("/");
     await field(page).fill("ftp://example.com");
     await shorten(page).click();
@@ -39,8 +43,9 @@ test.describe("JS disabled", () => {
     await expect(field(page)).toBeFocused();
     await expect(field(page)).toHaveValue("ftp://example.com");
     await page.goto(page.url());
-    await expect(page).toHaveURL(/\/$/);
-    await expect(field(page)).toBeVisible();
+    await expect(page).toHaveURL(/\/links$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("All links");
+    await expect(field(page)).toHaveCount(0);
   });
 });
 

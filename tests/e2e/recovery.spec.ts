@@ -15,7 +15,7 @@ const countIn = (html: string, short: string) =>
 async function listed(page: Page, info: Parameters<typeof uniqueUrl>[0]) {
   const destination = uniqueUrl(info);
   const code = await seed(page, destination);
-  await page.goto("/");
+  await page.goto("/links");
   const row = rowFor(page, destination);
   await expect(row).toHaveCount(1);
   return { row, short: `${new URL(page.url()).origin}/${code}` };
@@ -34,7 +34,10 @@ test.describe("unexpected responses", () => {
   ] as const;
   for (const [status, body] of cases) {
     test(`a ${status} without the form fragment keeps the list and restores the control`, async ({ page }, info) => {
-      const { row: kept } = await listed(page, info);
+      // The form is on the home page; its newest row stands for the list.
+      await seed(page, uniqueUrl(info));
+      await page.goto("/");
+      const kept = page.locator(`#${await page.locator("#links tbody tr").first().getAttribute("id")}`);
       const destination = uniqueUrl(info);
       await page.route("**/links", (route) =>
         route.request().method() === "POST"

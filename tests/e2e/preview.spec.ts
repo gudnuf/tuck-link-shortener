@@ -4,6 +4,9 @@
 import type { Locator, Page } from "@playwright/test";
 import { aliasField, create, createRow, expect, field, formError, settled, shorten, test, ticketShort, uniqueUrl } from "./fixtures";
 
+// Measured in the document, so a scroll between two readings does not count.
+const linksTop = (page: Page) =>
+  page.locator("#links").evaluate((el) => el.getBoundingClientRect().y + scrollY);
 const fits = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 const uniqueAlias = (info: { workerIndex: number; project: { name: string } }) =>
@@ -35,7 +38,7 @@ test.describe("alias field", () => {
     const origin = new URL(page.url()).origin;
     await create(page, uniqueUrl(info), alias.toUpperCase());
     expect(await ticketShort(page)).toBe(`${origin}/${alias}`);
-    await page.getByRole("link", { name: "Shorten another" }).click();
+    await page.goto("/");
     await expect(aliasField(page)).toHaveValue("");
     await create(page, uniqueUrl(info));
     expect(await ticketShort(page)).toMatch(new RegExp(`^${origin}/[a-km-np-z2-9]{6}$`));
@@ -52,43 +55,80 @@ test.describe("alias field", () => {
     await expect(page.locator("#alias")).toBeInViewport({ ratio: 1 });
   });
 
-  // As in the approved design, a message takes its own lines and pushes the
-  // list down. Linux system fonts set the bold message wider than macOS's;
-  // letter spacing on the message stands in for the wider font.
-  for (const spacing of ["normal", "0.12em"]) test(`an alias or URL error shows whole, above the list, with no overflow (letter spacing ${spacing})`, async ({ page }, info) => {
-    await page.goto("/");
+  // The error's slot is the space between the form and the list, so a
+  // message never moves the list. Every message fits it: two lines at 360px,
+  // one where the form is wide. Linux system fonts set the bold message wider
+  // than macOS's; CI runs these on Linux.
+  test("an alias or URL error shows whole in its slot and never moves the list", async ({ page }, info) => {
     const taken = uniqueAlias(info);
-    await createRow(page, uniqueUrl(info), taken);
+    await page.goto("/");
+    await create(page, uniqueUrl(info), taken);
+    await page.goto("/");
     await settled(page);
+    const before = await linksTop(page);
     const cases: [string, string, string | RegExp][] = [
       [uniqueUrl(info), taken, "That alias is taken. Try another."],
       [uniqueUrl(info), "links", "That alias is reserved. Try another."],
-      [uniqueUrl(info), "a_b", "That alias has a “_”. Use 3 to 32 letters, digits or hyphens."],
+      [uniqueUrl(info), "a_b", "That alias has “_”. Use 3–32 letters, digits or hyphens."],
+      // The longest messages Tuck sends.
+      [uniqueUrl(info), "my launch!", "That alias has a space and “!”. Use 3–32 letters, digits or hyphens."],
+      [uniqueUrl(info), "a_b.c!d", "That alias has “_” and more. Use 3–32 letters, digits or hyphens."],
+      [`https://${"a".repeat(64)}.example/`, "", "Use a domain name of up to 253 characters, 63 between dots."],
       ["not a url", "", /\S/],
+    ];
+    for (const [url, alias, message] of cases) {
+      const label = `"${alias || url.slice(0, 20)}"`;
+      await field(page).fill(url);
+      await aliasField(page).fill(alias);
+      await shorten(page).click();
+      await expect(formError(page)).toHaveText(message);
+      await expect(formError(page)).toBeVisible();
+      expect(await linksTop(page), `the list stays put after ${label}`).toBe(before);
+      const error = (await formError(page).boundingBox())!;
+      const form = (await page.locator("#create-form").boundingBox())!;
+      expect(error.x + error.width, `${label} fits the form`).toBeLessThanOrEqual(form.x + form.width + 0.5);
+      const list = (await page.locator("#links").boundingBox())!;
+      expect(list.y, `the list starts below ${label}`).toBeGreaterThanOrEqual(error.y + error.height);
+      expect(await fits(page)).toBe(true);
+    }
+    // The message sits right under the form's last line: the fields where the
+    // form is one line, Shorten on a phone.
+    const controls = await Promise.all(["#alias", "#create-form .button-primary"].map(
+      async (sel) => (await page.locator(sel).boundingBox())!));
+    const bottom = Math.max(...controls.map((b) => b.y + b.height));
+    const error = (await formError(page).boundingBox())!;
+    expect(error.y).toBeGreaterThanOrEqual(bottom - 1);
+    expect(error.y - bottom).toBeLessThanOrEqual(24);
+  });
+
+  // WCAG 1.4.12 text spacing: with a user's letter spacing of 0.12em the
+  // longest messages may need more than the slot, so the list may move, but
+  // each message still shows whole, clipped by nothing and overlapping
+  // neither the heading nor the list.
+  test("with 0.12em letter spacing an error shows whole, unclipped, above the list", async ({ page }, info) => {
+    await page.goto("/");
+    const cases: [string, string, string][] = [
+      [uniqueUrl(info), "my launch!", "That alias has a space and “!”. Use 3–32 letters, digits or hyphens."],
+      [uniqueUrl(info), "a_b.c!d", "That alias has “_” and more. Use 3–32 letters, digits or hyphens."],
+      [`https://${"a".repeat(64)}.example/`, "", "Use a domain name of up to 253 characters, 63 between dots."],
     ];
     for (const [url, alias, message] of cases) {
       await field(page).fill(url);
       await aliasField(page).fill(alias);
       await shorten(page).click();
       await expect(formError(page)).toHaveText(message);
-      await expect(formError(page)).toBeVisible();
-      await formError(page).evaluate((el, spacing) => (el.style.letterSpacing = spacing), spacing);
+      await formError(page).evaluate((el) => (el.style.letterSpacing = "0.12em"));
+      expect(await formError(page).evaluate((el) =>
+        el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), `${message} is not clipped`).toBe(true);
       const error = (await formError(page).boundingBox())!;
       const form = (await page.locator("#create-form").boundingBox())!;
-      expect(error.x + error.width, `"${alias || url}" fits the form`).toBeLessThanOrEqual(form.x + form.width + 0.5);
+      expect(error.x + error.width, `${message} fits the form`).toBeLessThanOrEqual(form.x + form.width + 0.5);
+      const heading = (await page.locator("#links-title").boundingBox())!;
       const list = (await page.locator("#links").boundingBox())!;
-      expect(list.y, `the list starts below "${alias || url}"`).toBeGreaterThanOrEqual(error.y + error.height);
+      expect(list.y, `the list starts below ${message}`).toBeGreaterThanOrEqual(error.y + error.height);
+      expect(heading.y).toBeGreaterThanOrEqual(error.y + error.height);
       expect(await fits(page)).toBe(true);
     }
-    // The message sits right under the line it is about.
-    await field(page).fill(uniqueUrl(info));
-    await aliasField(page).fill("links");
-    await shorten(page).click();
-    await expect(formError(page)).toHaveText("That alias is reserved. Try another.");
-    const slug = (await page.locator("#alias").boundingBox())!;
-    const error = (await formError(page).boundingBox())!;
-    expect(error.y).toBeGreaterThanOrEqual(slug.y + slug.height - 1);
-    expect(error.y - (slug.y + slug.height)).toBeLessThanOrEqual(24);
   });
 
   test.describe("JS disabled", () => {
@@ -103,7 +143,7 @@ test.describe("alias field", () => {
       await shorten(page).click();
       await expect(page).toHaveURL(new RegExp(`/links/${alias}\\?created=1$`));
       await expect(page.locator(".ticket-dest dd")).toHaveText(destination);
-      await page.getByRole("link", { name: "Shorten another" }).click();
+      await page.goto("/");
       // A taken alias comes back in the same line, focused, with its message.
       await field(page).fill(uniqueUrl(info));
       await aliasField(page).fill(alias);

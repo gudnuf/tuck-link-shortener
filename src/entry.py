@@ -20,8 +20,8 @@ import views
 from links import CODE_RE, RESERVED, D1Database, LinkRow, Rejected
 from markup import join
 
-ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "POST"), "code": ("GET", "HEAD"),
-         "ticket": ("GET", "HEAD"), "qr": ("GET", "HEAD")}
+ALLOW = {"/": ("GET", "HEAD"), "/links": ("GET", "HEAD", "POST"),
+         "code": ("GET", "HEAD"), "ticket": ("GET", "HEAD"), "qr": ("GET", "HEAD")}
 QR_TYPES = {"svg": "image/svg+xml", "png": "image/png"}
 # A code's QR code never changes: codes are never reassigned or edited.
 IMMUTABLE = "public, max-age=31536000, immutable"
@@ -118,10 +118,15 @@ def log_failure(what: str) -> None:
           f"Traceback (most recent call last):\n{frames}", end="", file=sys.stderr)
 
 
-async def rows_or_none(db: D1Database) -> list[LinkRow] | None:
+# The home page lists the newest few; /links lists every link.
+RECENT = 5
+
+
+async def rows_or_none(db: D1Database,
+                       limit: int | None = RECENT) -> list[LinkRow] | None:
     """The list, or None when D1 fails: pages then show it as unavailable."""
     try:
-        return await links.all_links(db)
+        return await links.all_links(db, limit)
     except Exception:
         log_failure("list read")
         return None
@@ -175,6 +180,9 @@ async def route(request: Request, db: D1Database) -> Response:
 
     if key and method not in ALLOW[key]:
         return plain("Method not allowed\n", 405, {"allow": ", ".join(ALLOW[key])})
+    if key == "/" and method == "GET" and is_htmx:
+        # The home page's own list, for its Refresh and its poll.
+        return html(views.links_section(origin, await links.all_links(db, RECENT)))
     if key == "/":
         rows = await rows_or_none(db)
         page = views.home(origin, rows, cookie)
@@ -188,10 +196,12 @@ async def route(request: Request, db: D1Database) -> Response:
         return Response("" if method == "HEAD" else image, headers={
             "content-type": QR_TYPES[qr[1]], "cache-control": IMMUTABLE,
             "x-content-type-options": "nosniff"})
-    if key == "/links" and method == "GET":
-        if not is_htmx:
-            return redirect("/", 303)
-        return html(views.links_section(origin, await links.all_links(db)))
+    if key == "/links" and method == "GET" and is_htmx:
+        return html(views.links_section(origin, await links.all_links(db), every=True))
+    if key == "/links" and method != "POST":
+        rows = await rows_or_none(db, None)
+        page = views.all_links(origin, rows, cookie)
+        return html(page, 200 if rows is not None else 503, head=method == "HEAD")
     if key == "/links":
         if cross_site(request, origin):
             return plain("Cross-site request refused\n", 403)

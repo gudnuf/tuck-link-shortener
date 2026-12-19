@@ -36,10 +36,10 @@ export function client(origin) {
     return code;
   }
 
-  // Rows of the workspace list, in page order: { id, short, count, html }.
+  // Rows of the all-links page, in page order: { id, short, count, html }.
   async function rows() {
-    const res = await request("/");
-    if (res.status !== 200) throw new Error(`GET / returned ${res.status}`);
+    const res = await request("/links");
+    if (res.status !== 200) throw new Error(`GET /links returned ${res.status}`);
     return parseRows(res.body);
   }
 

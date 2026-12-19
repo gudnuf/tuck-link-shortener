@@ -70,7 +70,8 @@ test("create, copy, open, return: the ticket, then the list with the count", asy
   await expect(heading).toHaveText(short);
   await expect(heading).not.toBeFocused();
   await expect(page.locator(".ticket [data-count]")).toHaveText("1");
-  await page.getByRole("link", { name: "Shorten another" }).click();
+  await expect(page.getByRole("link", { name: "Shorten another" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Links" }).click();
   await expect(page).toHaveURL(`${tuck.origin}/`);
   await expect(field(page)).toHaveValue("");
   await expect(page.locator("#links tbody [data-count]")).toHaveText("1");
@@ -127,6 +128,7 @@ test("keyboard: every stop shows a focus indicator, on the list, the ticket and 
     "url",
     "alias",
     "button.button.button-primary",
+    "a.button.all-links",
     "refresh",
     ...Array.from({ length: rows }, () => ["a.short", "button.button.copy"]).flat(),
     "a.source-link",
@@ -140,9 +142,9 @@ test("keyboard: every stop shows a focus indicator, on the list, the ticket and 
     "button.button.about-toggle",
     "theme-toggle",
     "back",
-    "a.button",
     "a.button.ticket-open",
     "button.button.button-primary.copy",
+    "a.qr-link",
     "save-image",
     ...(menu ? ["button.button.save-more"] : []),
     "a.source-link",

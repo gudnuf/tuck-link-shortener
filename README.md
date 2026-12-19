@@ -1,6 +1,6 @@
 # Tuck
 
-Tuck is a link shortener. It turns a long URL into a short link, redirects with a 302, counts each redirect and lists every link newest first on one page. A create lands on the link's page, `/links/<code>`, with its QR code, Copy, Share and Save image. It runs as a Python Cloudflare Worker on local D1. The addition: an optional custom alias (`/demo-day`, not `/k7m2qx`) for links read aloud or copied from a slide.
+Tuck is a link shortener. It turns a long URL into a short link, redirects with a 302, counts each redirect and lists every link newest first on one page, `/links`; the home page shows the five newest. A create lands on the link's page, `/links/<code>`, with its QR code, Copy, Share and Save image. It runs as a Python Cloudflare Worker on local D1. The addition: an optional custom alias (`/demo-day`, not `/k7m2qx`) for links read aloud or copied from a slide.
 
 AI agents wrote the code and docs; the human set direction, reviewed at gates and merges every PR into `main`. Details: [AI_NOTES.md](AI_NOTES.md).
 
@@ -49,6 +49,7 @@ CI (`.github/workflows/ci.yml`) runs everything on every push: pinned actions, r
 - **What counts as a click.** Every GET of a short link, prefetch and chat unfurlers included; not HEAD or unknown codes.
 - **Polling over websockets**, which on Workers need a Durable Object hub.
 - **One global list, no accounts.** The challenge asks for one page of every link, not accounts. Per-user lists would show each person only their own links, which means recording who made each and, with accounts, sign-in. The human weighed per-browser lists and kept the global one.
+- **Home shows the five newest; `/links` lists every link.** The form stays near the top of a short page, and the brief's one page of every link is `/links`, one tap away through All links. Each page's Refresh and 15 s poll update its own list.
 
 Spec, routes and validation table: [PLAN.md](PLAN.md).
 
@@ -56,7 +57,7 @@ Spec, routes and validation table: [PLAN.md](PLAN.md).
 
 - No Firefox, real-phone or screen-reader run. E2E runs Chromium (desktop, 360px) and WebKit (desktop Safari, iPhone 15 emulation); WebKit projects need WebKit installed, as in CI.
 - Open redirect by design: any http(s) destination; no allowlist, reputation check, rate limit or auth, including the review-only preview deploy.
-- No pagination; deployed, every visitor sees every destination. The whole list loads and refreshes every 15 s, so it grows heavy with many links; the next step is showing the newest 50 with a Show more button.
+- No pagination on `/links`; deployed, every visitor sees every destination. That page loads and refreshes the whole list every 15 s, so it grows heavy with many links; the next step is showing the newest 50 with a Show more button.
 - Without JS, a fast double submit can create two rows.
 - Only Share and Copy image need JavaScript. Share also needs a browser share sheet; Copy image needs a browser that can copy PNG images.
 - IDN hosts show as punycode, to defeat look-alikes.
