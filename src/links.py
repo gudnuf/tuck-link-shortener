@@ -17,11 +17,8 @@ from js import URL
 # $ also matches before a trailing newline.
 CODE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])\Z")
 
-# Path segments that can never be a code or alias (includes Phase 2 names).
-RESERVED: frozenset[str] = frozenset(
-    "links assets static api admin health new checkout pay order orders "
-    "claim wallet nostr bot".split()
-)
+# Paths routed before any code lookup, so a code there could never be reached.
+RESERVED = frozenset({"links", "assets"})
 
 # a-z without the look-alikes l and o, plus 2-9: 32 symbols.
 ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"
@@ -195,7 +192,7 @@ def new_code() -> str:
 # ON CONFLICT DO NOTHING turns a taken code into "no row returned", so a
 # collision needs no parsing of D1 error messages.
 INSERT = (
-    "INSERT INTO links (code, url, is_alias) VALUES (?, ?, ?) "
+    "INSERT INTO links (code, url) VALUES (?, ?) "
     "ON CONFLICT(code) DO NOTHING RETURNING id"
 )
 # The only statement that changes `clicks`: read and increment in one step.
@@ -211,12 +208,12 @@ async def _first(db: D1Database, sql: str, *args: object) -> dict[str, Any] | No
 async def create(db: D1Database, url: str, alias: str | None) -> LinkRow:
     """Insert a link and return its new row, or raise `Rejected` (409 or 503)."""
     if alias is not None:
-        if (saved := await _first(db, INSERT, alias, url, 1)) is None:
+        if (saved := await _first(db, INSERT, alias, url)) is None:
             raise Rejected("That alias is taken. Try another.", 409, field="alias")
         return {"id": saved["id"], "code": alias, "url": url, "clicks": 0}
     for _ in range(ATTEMPTS):
         code = new_code()
-        if code not in RESERVED and (saved := await _first(db, INSERT, code, url, 0)):
+        if code not in RESERVED and (saved := await _first(db, INSERT, code, url)):
             return {"id": saved["id"], "code": code, "url": url, "clicks": 0}
     # Nothing the user typed is wrong, so no field is marked invalid.
     raise Rejected(SAVE_FAILED, 503, field=None)
