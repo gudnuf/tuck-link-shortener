@@ -13,8 +13,9 @@ from urllib.parse import urlsplit
 
 from js import URL
 
-# Random codes and aliases share one namespace and one format.
-CODE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$")
+# Random codes and aliases share one namespace and one format. \Z, not $:
+# $ also matches before a trailing newline.
+CODE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])\Z")
 
 # Path segments that can never be a code or alias (includes Phase 2 names).
 RESERVED: frozenset[str] = frozenset(
@@ -167,16 +168,16 @@ async def _first(db: Any, sql: str, *args: object) -> dict[str, Any] | None:
     return await db.prepare(sql).bind(*args).first()
 
 
-async def create(db: Any, url: str, alias: str | None) -> str:
-    """Insert a link and return its code, or raise `Rejected` (409 or 503)."""
+async def create(db: Any, url: str, alias: str | None) -> dict[str, Any]:
+    """Insert a link and return its new row, or raise `Rejected` (409 or 503)."""
     if alias is not None:
-        if await _first(db, INSERT, alias, url, 1) is None:
+        if (saved := await _first(db, INSERT, alias, url, 1)) is None:
             raise Rejected("That alias is taken. Try another.", 409, field="alias")
-        return alias
+        return {"id": saved["id"], "code": alias, "url": url, "clicks": 0}
     for _ in range(ATTEMPTS):
         code = new_code()
-        if code not in RESERVED and await _first(db, INSERT, code, url, 0):
-            return code
+        if code not in RESERVED and (saved := await _first(db, INSERT, code, url, 0)):
+            return {"id": saved["id"], "code": code, "url": url, "clicks": 0}
     raise Rejected(SAVE_FAILED, 503)
 
 

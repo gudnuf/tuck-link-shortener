@@ -52,6 +52,14 @@ def cross_site(request: Any, origin: str) -> bool:
     )
 
 
+async def rows_or_none(db: Any) -> list[dict[str, Any]] | None:
+    """The list, or None when D1 fails: pages then show it as unavailable."""
+    try:
+        return await links.all_links(db)
+    except Exception:
+        return None
+
+
 async def post_link(request: Any, db: Any, origin: str, cookie: str | None,
                     is_htmx: bool) -> Response:
     fields = parse_qs(await request.text(), keep_blank_values=True)
@@ -59,7 +67,7 @@ async def post_link(request: Any, db: Any, origin: str, cookie: str | None,
     raw_alias = fields.get("alias", [""])[0]
     try:
         url = links.normalize_url(raw_url, own_origin=origin)
-        code = await links.create(db, url, links.parse_alias(raw_alias))
+        link = await links.create(db, url, links.parse_alias(raw_alias))
     except Rejected as error:
         refusal = error
     except Exception:
@@ -67,16 +75,17 @@ async def post_link(request: Any, db: Any, origin: str, cookie: str | None,
         refusal = Rejected(links.SAVE_FAILED, 503)
     else:
         if not is_htmx:
-            return redirect(f"/?created={code}", 303)
-        fragment = views.created_fragment(origin, await links.all_links(db), code)
+            return redirect(f"/?created={link['code']}", 303)
+        # The row is committed: a failed list read must not report a failure.
+        fragment = views.created_fragment(origin, await rows_or_none(db), link)
         return html(fragment, 201)
 
     form = views.form(origin, raw_url, raw_alias, refusal)
     if is_htmx:
         # The form failed, not the list: swap it in place, without a transition.
         return html(form, refusal.status, RETARGET)
-    # After a D1 failure the list may be unreadable too, so show the form alone.
-    rows = None if refusal.status == 503 else await links.all_links(db)
+    # After a D1 failure the list is not read again.
+    rows = None if refusal.status == 503 else await rows_or_none(db)
     return html(views.home(origin, rows, cookie, form_html=form), refusal.status)
 
 
@@ -93,8 +102,9 @@ async def route(request: Any, db: Any) -> Response:
         return plain("Method not allowed\n", 405, {"allow": ", ".join(ALLOW[key])})
     if key == "/":
         created = parse_qs(parts.query).get("created", [None])[0]
-        page = views.home(origin, await links.all_links(db), cookie, created)
-        return html(page, head=method == "HEAD")
+        rows = await rows_or_none(db)
+        page = views.home(origin, rows, cookie, created)
+        return html(page, 200 if rows is not None else 503, head=method == "HEAD")
     if key == "/links" and method == "GET":
         if not is_htmx:
             return redirect("/", 303)

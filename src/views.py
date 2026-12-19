@@ -126,6 +126,10 @@ LINKS_HEAD = Markup(
     '<a id="refresh" class="button" href="/">Refresh</a>\n</div>\n'
 )
 
+UNAVAILABLE = Markup(
+    '<p class="unavailable">The full list could not load. Refresh to try again.</p>\n'
+)
+
 EMPTY = Markup(
     '<p class="empty">No links yet. The first one you shorten lands here with '
     "its click count.</p>\n"
@@ -185,35 +189,42 @@ def row(origin: str, link: dict[str, Any], created: str | None) -> Markup:
 
 
 def links_section(origin: str, links: list[dict[str, Any]],
-                  created: str | None = None) -> Markup:
+                  created: str | None = None, *, unavailable: bool = False) -> Markup:
     rows = join(row(origin, link, created) for link in links)
+    state = "unavailable" if unavailable else "list" if links else "empty"
     return h(
         '<section id="links" class="links" data-state="{state}" '
         'aria-labelledby="links-title">\n'
-        '{head}{body}</section>\n',
+        '{head}{note}{body}</section>\n',
         head=LINKS_HEAD,
-        state="list" if links else "empty",
-        body=h(TABLE, rows=rows) if links else EMPTY,
+        state=state,
+        note=UNAVAILABLE if unavailable else "",
+        body=h(TABLE, rows=rows) if links else "" if unavailable else EMPTY,
     )
 
 
 def home(origin: str, links: list[dict[str, Any]] | None, cookie: str | None,
          created: str | None = None, form_html: Markup | None = None) -> Markup:
+    # None means the list could not be read: the page still has #links, which
+    # the form targets, in its unavailable state.
     main = h(
         '<main class="workspace">\n<h1 class="lede">Tuck a long link into a short '
         'one.</h1>\n{form}{links}</main>\n<div id="announce" '
         'class="visually-hidden" role="status" aria-live="polite"></div>\n',
         form=form_html or form(origin),
-        links="" if links is None else links_section(origin, links, created),
+        links=links_section(origin, links or [], created, unavailable=links is None),
     )
     return page(main, cookie)
 
 
-def created_fragment(origin: str, links: list[dict[str, Any]], code: str) -> Markup:
+def created_fragment(origin: str, links: list[dict[str, Any]] | None,
+                     link: dict[str, Any]) -> Markup:
     # htmx swaps the list; the fresh form and the announcement ride along out of
     # band, and innerHTML keeps the existing live region so it speaks once.
+    # The link is saved even when the list read after it failed (None), so the
+    # new row is shown on its own and the list says it is unavailable.
     return join([
-        links_section(origin, links, code),
+        links_section(origin, links or [link], link["code"], unavailable=links is None),
         form(origin, oob=True),
         Markup('<div id="announce" hx-swap-oob="innerHTML">Short link created</div>\n'),
     ])

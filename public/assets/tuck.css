@@ -518,7 +518,8 @@ a {
   margin-inline-end: -1rem;
 }
 
-.empty {
+.empty,
+.unavailable {
   padding-block: 1.25rem;
   border-top: 1px solid var(--rule);
   color: var(--ink-muted);
