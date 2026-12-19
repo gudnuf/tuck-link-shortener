@@ -77,7 +77,7 @@ autocapitalize="none" autocorrect="off" spellcheck="false"
 placeholder="https://" value="{url}"{url_invalid}>
 </div>
 <button class="button button-primary" type="submit" \
-data-pending-label="Shortening…">Shorten</button>
+data-pending-label="Shortening…"{submit_focus}>Shorten</button>
 </div>
 <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. \
 Check your connection and try again.">{message}</p>
@@ -143,9 +143,11 @@ UNAVAILABLE = """<div class="unavailable">
 <p>The full list could not load. Refresh to try again.</p>
 {saved}</div>
 """
-# The no-JS hand-off when the list cannot be read: ?created= is shown only as
-# a well-formed code, escaped, so a crafted link can show nothing else.
-SAVED = """<p>Saved: <code data-short-url>{short}</code>
+# The no-JS hand-off when the list cannot be read. ?created= is only a query
+# parameter, so it claims no save; it is shown only as a well-formed code,
+# escaped, so a crafted link can show nothing else.
+SAVED = """<p>Tuck could not confirm this link was saved. Open it to check: \
+<code data-short-url>{short}</code>
 <button class="button copy" type="button" data-copy="{short}" \
 aria-label="Copy {short}">Copy</button>
 <a class="button open" href="{short}" target="_blank" rel="noopener" \
@@ -172,6 +174,7 @@ JUST_CREATED = (
     Markup(' <span class="badge">Just created</span>'),
 )
 AUTOFOCUS = Markup(" autofocus")
+SUBMIT_FOCUS = Markup(' aria-describedby="form-error" autofocus')
 
 
 def page(main: Markup, cookie: str | None) -> Markup:
@@ -191,6 +194,8 @@ def form(origin: str, url: str = "", alias: str = "",
         oob=Markup('hx-swap-oob="true" ' if oob else ""),
         url=url,
         url_invalid=INVALID if field == "url" else "",
+        # A failed save blames no field: Shorten takes focus and reads the error.
+        submit_focus=SUBMIT_FOCUS if error and field is None else "",
         # A preserved alias stays visible instead of folded away.
         open=Markup(" open" if field == "alias" or alias else ""),
         # The prefix sits in the alias label, so a click on it focuses the input.
@@ -247,12 +252,17 @@ def home(origin: str, links: list[dict[str, Any]] | None, cookie: str | None,
 def created_fragment(origin: str, links: list[dict[str, Any]] | None,
                      link: dict[str, Any]) -> Markup:
     # htmx swaps the list; the fresh form and the announcement ride along out of
-    # band, and innerHTML keeps the existing live region so it speaks once.
+    # band.
     # The link is saved even when the list read after it failed (None), so the
     # new row is shown on its own and the list says it is unavailable.
     return join([
         links_section(origin, links or [link], link["code"],
                       unavailable=links is None, focus="copy"),
         form(origin, oob=True),
-        Markup('<div id="announce" hx-swap-oob="innerHTML">Short link created</div>\n'),
+        announce("Short link created"),
     ])
+
+
+def announce(text: str) -> Markup:
+    # innerHTML keeps the existing live region, so it speaks once.
+    return h('<div id="announce" hx-swap-oob="innerHTML">{text}</div>\n', text=text)

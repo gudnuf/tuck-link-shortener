@@ -128,7 +128,7 @@ class NoScriptCreate(unittest.TestCase):
         self.assertEqual(page.status, 503)
         self.assertEqual(links_state(page.body), "unavailable")
         self.assertIn(self.UNCONFIRMED, page.body)
-        self.assertNotIn("Saved", page.body)
+        self.assertNotIn("Saved:", page.body)
         self.assertIn('data-copy="https://tuck.test/abc234" aria-label="Copy https://tuck.test/abc234"', page.body)
         self.assertIn('href="https://tuck.test/abc234" target="_blank" rel="noopener" '
                       'aria-label="Open https://tuck.test/abc234" autofocus', page.body)
@@ -136,7 +136,7 @@ class NoScriptCreate(unittest.TestCase):
     def test_a_made_up_code_is_never_reported_as_saved(self):
         page = get(FakeDB(fail={"list"}), "/?created=made-up")
         self.assertEqual(page.status, 503)
-        self.assertNotIn("Saved", page.body)
+        self.assertNotIn("Saved:", page.body)
         self.assertIn("Tuck could not confirm this link was saved. Open it to check: "
                       "<code data-short-url>https://tuck.test/made-up</code>", page.body)
 
