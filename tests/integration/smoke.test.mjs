@@ -423,13 +423,15 @@ describe("security headers", () => {
       assert.match(res.headers.get("content-type"), /^text\/html/);
       assert.equal(res.headers.get("x-content-type-options"), "nosniff");
       assert.equal(res.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
-      const csp = Object.fromEntries(
-        res.headers.get("content-security-policy").split(";").map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]),
+      // The whole policy: no script-src, script-src-elem or script-src-attr,
+      // so every script falls back to default-src 'self'. The one inline
+      // <style> is allowed by hash; style attributes carry view-transition names.
+      assert.equal(
+        res.headers.get("content-security-policy"),
+        "default-src 'self'; img-src 'self' data:; " +
+          "style-src 'self' 'sha256-N5na0Ltcz/eR3n0iF80/TvRadXVNYoCKKYFM5IyaDSA='; " +
+          "style-src-attr 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       );
-      assert.deepEqual(csp["default-src"], ["'self'"]);
-      assert.deepEqual(csp["frame-ancestors"], ["'none'"]);
-      assert.equal(csp["script-src"], undefined, "scripts fall back to default-src 'self'");
-      assert.ok(!(csp["style-src"] ?? []).includes("'unsafe-inline'"), "no inline <style> beyond its hash");
     }
   });
 
