@@ -309,7 +309,8 @@ a {
 }
 
 /* ---------------------------------------------------------------- create */
-.workspace {
+.workspace,
+.checkout {
   padding-block: 1.25rem 2rem;
 }
 
@@ -368,16 +369,22 @@ a {
 }
 
 #url,
-#alias {
-  flex: 1;
+#alias,
+#token,
+#change-token {
   width: 100%;
-  min-width: 0;
-  height: 2.75rem;
-  padding: 0;
   border: 0;
   outline: 0;
   background: none;
   color: var(--ink);
+}
+
+#url,
+#alias {
+  flex: 1;
+  min-width: 0;
+  height: 2.75rem;
+  padding: 0;
   /* 16px or more keeps iOS from zooming the page on focus. */
   font: 1.0625rem/1.75rem var(--font-ui);
 }
@@ -403,8 +410,7 @@ a {
 }
 
 /* Pending: the pill keeps its place and reads "Shortening…" (set by app.ts). */
-#create-form[data-state="pending"] .button-primary,
-#pay-form[data-state="pending"] .button-primary {
+form[data-state="pending"] .button-primary {
   background: var(--accent-wash);
   color: var(--accent);
   cursor: progress;
@@ -412,8 +418,7 @@ a {
   transition: none;
 }
 
-#create-form[data-state="pending"] #url,
-#pay-form[data-state="pending"] #token {
+form[data-state="pending"] :is(#url, #token) {
   color: var(--ink-muted);
 }
 
@@ -447,8 +452,7 @@ a {
 }
 
 /* A resend makes the last error stale; hidden, not removed, so nothing jumps. */
-#create-form[data-state="pending"] .form-error,
-#pay-form[data-state="pending"] .form-error {
+form[data-state="pending"] .form-error {
   visibility: hidden;
 }
 
@@ -552,11 +556,15 @@ a {
   margin: 0.5rem -0.75rem 0;
 }
 
-.link {
+.link,
+.order {
   display: grid;
-  grid-template: "short short" "dest dest" "act count" / minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.125rem 0.75rem;
+}
+
+.link {
+  grid-template: "short short" "dest dest" "act count" / minmax(0, 1fr) auto;
   position: relative;
   padding: 0.875rem 0.75rem;
   background: linear-gradient(var(--rule) 0 0) top / calc(100% - 1.5rem) 1px no-repeat;
@@ -693,13 +701,6 @@ a {
    the state, the order is a row from the list between two hairlines, and the
    token sits in a taller composer. Cobalt stays on the one live action: Pay,
    then Copy once the alias or the change token exists. */
-.checkout {
-  display: grid;
-  align-content: start;
-  gap: 1rem;
-  padding-block: 1.25rem 2rem;
-}
-
 .checkout > * {
   min-width: 0;
 }
@@ -710,10 +711,7 @@ a {
 }
 
 .order {
-  display: grid;
   grid-template: "short" "dest" "act" / minmax(0, 1fr);
-  align-items: center;
-  gap: 0.125rem 0.75rem;
   padding-block: 0.875rem;
   border-block: 1px solid var(--rule);
 }
@@ -769,14 +767,9 @@ a {
 #token,
 #change-token {
   display: block;
-  width: 100%;
   min-height: 6rem;
   margin: 0;
   padding: 0 0.5rem 0 0;
-  border: 0;
-  outline: 0;
-  background: none;
-  color: var(--ink);
   /* 16px keeps iOS from zooming the page on focus. */
   font: 1rem/1.5 var(--font-code);
   overflow-wrap: anywhere;
@@ -835,11 +828,15 @@ a {
 }
 
 /* ---------------------------------------------------------------- 404 */
+.checkout,
 .not-found {
   display: grid;
   align-content: start;
-  justify-items: start;
   gap: 1rem;
+}
+
+.not-found {
+  justify-items: start;
   padding-block: 2.5rem;
 }
 

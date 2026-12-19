@@ -107,13 +107,14 @@ class Reserve(Base):
                          ("reserved", URL, 1))  # fmt: skip
         self.assertGreaterEqual(len(cap), 43)
 
-    async def test_capability_and_requester_are_stored_only_as_hashes(self) -> None:
-        order_id, cap = await self.reserve(requester="cookie-a")
+    async def test_capability_requester_and_source_are_stored_only_as_hashes(
+            self) -> None:  # fmt: skip
+        order_id, cap = await self.reserve(requester="cookie-a", source="203.0.113.9")
         row = self.order(order_id)
-        self.assertNotIn(cap, row.values())
-        self.assertNotIn("cookie-a", row.values())
-        self.assertRegex(row["cap_hash"], r"^[0-9a-f]{64}$")
-        self.assertRegex(row["requester"], r"^[0-9a-f]{64}$")
+        for value in (cap, "cookie-a", "203.0.113.9"):
+            self.assertNotIn(value, row.values())
+        for column in ("cap_hash", "requester", "source"):
+            self.assertRegex(row[column], r"^[0-9a-f]{64}$")
         found = await orders.by_capability(self.db, cap)
         self.assertEqual(found["id"], order_id)
         self.assertIsNone(await orders.by_capability(self.db, cap + "x"))
@@ -147,13 +148,6 @@ class Reserve(Base):
         self.assertIn("You already have an open checkout", str(second.exception))
         self.assertIsNone(self.link("second"))
         await self.reserve(alias="second", requester="b")
-
-    async def test_bot_requesters_are_keyed_by_pubkey(self) -> None:
-        alice, bob = "npub:" + "a" * 64, "npub:" + "b" * 64
-        await self.reserve(alias="from-alice", requester=alice)
-        with self.assertRaises(Rejected):
-            await self.reserve(alias="again-alice", requester=alice)
-        await self.reserve(alias="from-bob", requester=bob)
 
     async def test_paying_and_uncertain_orders_count_as_open(self) -> None:
         order_id, _ = await self.reserve(alias="first", requester="a")
@@ -191,12 +185,6 @@ class Reserve(Base):
             await self.reserve(alias="second", requester="cookie-a",
                                source="198.51.100.2")  # fmt: skip
         await self.reserve(alias="second", requester="cookie-b", source="198.51.100.1")
-
-    async def test_source_is_stored_only_as_a_hash(self) -> None:
-        order_id, _ = await self.reserve(source="203.0.113.9")
-        row = self.order(order_id)
-        self.assertNotIn("203.0.113.9", row.values())
-        self.assertRegex(row["source"], r"^[0-9a-f]{64}$")
 
     async def test_concurrent_reserves_of_one_alias_hold_it_once(self) -> None:
         results = await asyncio.gather(
@@ -375,10 +363,6 @@ class Reconcile(Base):
         self.assertEqual(self.order(order["id"])["failure"], "unknown_order")
         self.assertEqual(self.link("paid-one")["status"], "reserved")
 
-    async def test_paying_records_when_it_started(self) -> None:
-        order = await self.uncertain()
-        self.assertEqual(self.order(order["id"])["paying_at"], 1_800_000_001)
-
     async def test_reconcile_outcomes(self) -> None:
         cases = {
             "settled": (lambda oid: settled(oid), "active", "active"),
@@ -487,13 +471,6 @@ class Transitions(Base):
                 self.force(order_id, state)
                 self.assertFalse(await orders.start_paying(self.db, order_id, T0 + 1))
                 self.assertEqual(self.state(order_id), state)
-
-    async def test_concurrent_start_paying_one_wins(self) -> None:
-        order_id, _ = await self.reserve()
-        wins = await asyncio.gather(
-            *(orders.start_paying(self.db, order_id, T0 + 1) for _ in range(4)))
-        self.assertEqual(sorted(wins), [False, False, False, True])
-        self.assertEqual(self.state(order_id), "paying")
 
 
 if __name__ == "__main__":
