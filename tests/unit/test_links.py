@@ -95,6 +95,8 @@ class Aliases(unittest.TestCase):
             ("w" * 33, "That alias is too long."),
             ("-launch", "That alias starts with “-”."),
             ("launch-", "That alias ends with “-”."),
+            # The Kelvin sign lowercases to an ASCII "k": refused as typed.
+            ("\u212ait", "That alias has “\u212a”."),
         ]:
             with self.assertRaises(links.Rejected) as caught:
                 links.parse_alias(raw)

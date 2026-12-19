@@ -385,6 +385,13 @@ describe("aliases", () => {
     assert.equal((await c.row("demo-day")).count, 2);
   });
 
+  test("a non-ASCII alias that lowercases to ASCII is 422 and creates nothing", async () => {
+    // U+212A, the Kelvin sign, lowercases to "k".
+    const res = await c.post({ url: DEST, alias: "\u212Ait" });
+    assert.equal(res.status, 422);
+    assert.equal((await c.request("/kit", { method: "HEAD" })).status, 404);
+  });
+
   test("taken alias is 409 and the original destination is unchanged", async () => {
     await c.create("https://example.com/original", "keep-me");
     const res = await c.post({ url: "https://example.com/other", alias: "keep-me" });

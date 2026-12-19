@@ -183,8 +183,9 @@ def parse_alias(raw: str) -> str | None:
     alias = raw.strip().lower()
     if not alias:
         return None
-    if not CODE_RE.match(alias):
-        raise Rejected(f"{_alias_problem(alias)} {ALIAS_RULE}", field="alias")
+    # lower() maps the Kelvin sign to "k", so ASCII is checked as typed.
+    if not raw.strip().isascii() or not CODE_RE.match(alias):
+        raise Rejected(f"{_alias_problem(raw.strip())} {ALIAS_RULE}", field="alias")
     if alias in RESERVED:
         raise Rejected("That alias is reserved. Try another.", 409, field="alias")
     return alias
