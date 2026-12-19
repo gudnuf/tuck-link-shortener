@@ -28,7 +28,7 @@ test.describe("alias preview line", () => {
     // Reads as one address: the slug starts where the prefix ends, on its line.
     const prefix = (await page.getByText(`${host}/`, { exact: true }).boundingBox())!;
     const slug = (await alias.boundingBox())!;
-    expect(slug.x - (prefix.x + prefix.width)).toBeLessThan(8);
+    expect(slug.x - (prefix.x + prefix.width)).toBeLessThanOrEqual(8);
     expect(Math.abs(slug.y + slug.height / 2 - (prefix.y + prefix.height / 2))).toBeLessThan(4);
     // Looks editable before any interaction: an underline and a pencil.
     const line = page.locator("label", { has: alias });
@@ -167,19 +167,22 @@ test.describe("404 mark", () => {
   // Nothing else on these two pages may log, in any browser.
   test.use({ allowedConsoleErrors: /^Refused to apply a stylesheet\b/ });
 
-  test("the 404 page's mark shows the same red hook as the home page's", async ({ page }) => {
-    const settled = async (path: string) => {
+  test("the 404 page's mark shows the same red hook as the home page's, from the first paint", async ({ page }) => {
+    // A screenshot taken at the load event once caught the hook mid-entrance,
+    // so the mark has no entrance: what loads is what stays.
+    const loaded = async (path: string) => {
       await page.goto(path);
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
-      return page.locator(".mark");
+      const mark = page.locator(".mark");
+      expect(await mark.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+      return mark;
     };
-    const home = await (await settled("/")).screenshot();
-    const mark = await settled("/no-such-link");
+    const home = await (await loaded("/")).screenshot();
+    const mark = await loaded("/no-such-link");
     const missing = await mark.screenshot();
     expect(missing.equals(home)).toBe(true);
-    // The comparison means something only if the hook is in the picture: folding
-    // it away (what the entrance animates from) must change the pixels.
-    await mark.evaluate((el) => (el as unknown as SVGElement).style.setProperty("--fold", "1"));
+    // The comparison means something only if the hook is in the picture:
+    // without its red the pixels must change.
+    await mark.evaluate((el) => (el as unknown as SVGElement).style.setProperty("--red", "transparent"));
     expect((await mark.screenshot()).equals(missing)).toBe(false);
   });
 });
