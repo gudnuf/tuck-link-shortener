@@ -29,11 +29,11 @@ npm run typecheck && npm run lint && npm run check:contract
 
 | Check | Result |
 |---|---|
-| Integration | _(pending: final SHA)_ |
-| E2E, 4 projects | _(pending: final SHA)_ |
-| Mutations | _(pending: final SHA)_ |
-| Typecheck, lint, contract | _(pending: final SHA)_ |
-| CI | _(pending: CI run on the final SHA)_ |
+| Integration | 106 pass, 0 fail on `435fc3d` |
+| E2E, 4 projects | 279 passed, 1 skipped on `435fc3d` |
+| Mutations | All 17 turned their test red on `435fc3d` |
+| Typecheck, lint, contract | 0 errors; ruff clean; contract ok on `435fc3d` |
+| CI | CI at `435fc3d`, green |
 
 CI (`.github/workflows/ci.yml`) runs everything on every push: pinned actions, read-only permissions, no deploy.
 
