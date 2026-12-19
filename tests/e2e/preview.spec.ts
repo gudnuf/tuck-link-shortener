@@ -163,9 +163,9 @@ test.describe("404 mark", () => {
   // Nothing else on these two pages may log, in any browser.
   test.use({ allowedConsoleErrors: /^Refused to apply a stylesheet\b/ });
 
-  test("the 404 page's mark shows the same red hook as the home page's, from the first paint", async ({ page }) => {
-    // A screenshot taken at the load event once caught the hook mid-entrance,
-    // so the mark has no entrance: what loads is what stays.
+  test("the 404 page's mark shows the same red corner as the home page's", async ({ page }) => {
+    // Compare the two marks at rest. The entrance has its own motion test.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     const loaded = async (path: string) => {
       await page.goto(path);
       const mark = page.locator(".mark");
@@ -176,7 +176,7 @@ test.describe("404 mark", () => {
     const mark = await loaded("/no-such-link");
     const missing = await mark.screenshot();
     expect(missing.equals(home)).toBe(true);
-    // The comparison means something only if the hook is in the picture:
+    // The comparison means something only if the corner is in the picture:
     // without its red the pixels must change.
     await mark.evaluate((el) => (el as unknown as SVGElement).style.setProperty("--red", "transparent"));
     expect((await mark.screenshot()).equals(missing)).toBe(false);

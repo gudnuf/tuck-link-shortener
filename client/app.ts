@@ -85,6 +85,21 @@ const setPending = (form: HTMLElement, busy: boolean) => {
 let generation = 0, outstanding = 0;
 on("htmx:beforeRequest", (d) => { generation++; setPending(d.elt, true); });
 on("htmx:afterRequest", (d) => d.successful || setPending(d.elt, false));
+// Hinge the stem and tip along the two diagonal edges of the favicon.
+// Only the list swap confirms a save. The form also swaps on errors.
+on("htmx:afterSwap", ({ elt, xhr }) => {
+  if (elt.id !== "links" || xhr.status !== 201 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const timing = { delay: 280, duration: 640, easing: "ease-in-out" };
+  $(".mark .stem")?.animate({
+    transform: ["rotate3d(20,-9,0,0deg)", "rotate3d(20,-9,0,118deg)", "rotate3d(20,-9,0,0deg)"],
+  }, timing);
+  $(".mark .corner")?.animate({
+    transform: ["rotate3d(4,-3,0,0deg)", "rotate3d(4,-3,0,178deg)", "rotate3d(4,-3,0,0deg)"],
+  }, { ...timing, delay: 380 });
+  $(".mark")?.animate({
+    transform: ["none", "scale(1.32) rotate(-10deg)", "scale(1.1, .88)", "none"],
+  }, timing);
+});
 // A 503 carrying the re-rendered form says so with HX-Retarget. Any other 503
 // (the outer handler's plain text) must not replace the list.
 // A row is "just created" only until the list next updates or the form shows

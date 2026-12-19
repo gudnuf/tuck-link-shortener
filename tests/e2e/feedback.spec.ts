@@ -81,6 +81,23 @@ test.describe("refresh", () => {
 });
 
 test.describe("first paint", () => {
+  test("the logo shakes once on load unless motion is reduced", async ({ page }) => {
+    await page.addInitScript(() => {
+      document.addEventListener("animationstart", (event) => {
+        if (event.animationName === "tuck-shake") console.log("tuck-shake");
+      });
+    });
+    let shakes = 0;
+    page.on("console", (message) => { if (message.text() === "tuck-shake") shakes++; });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/");
+    await expect.poll(() => shakes).toBe(1);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.reload();
+    await expect(page.locator(".mark")).toHaveCSS("animation-name", "none");
+    expect(shakes).toBe(1);
+  });
+
   test("the page content is opaque and still from the first frame", async ({ page }) => {
     await page.addInitScript(() => {
       new MutationObserver((_, o) => {
@@ -115,15 +132,51 @@ test.describe("first paint", () => {
     expect((await about.boundingBox())!.x).toBe(before);
   });
 
-  test("the mark is referenced once and tap targets are at least 44px", async ({ page }, info) => {
+  test("the header uses the favicon and tap targets are at least 44px", async ({ page }, info) => {
     await page.goto("/");
     await create(page, uniqueUrl(info));
-    // The header <use> is the only reference; the stylesheet must not fetch it again.
-    await expect(page.locator('use[href="/assets/mark.svg#mark"]')).toHaveCount(1);
-    const css = await (await page.request.get("/assets/tuck.css")).text();
-    expect(css).not.toMatch(/url\([^)]*mark\.svg/);
+    const brand = page.getByRole("link", { name: "Tuck", exact: true });
+    await expect(brand).toHaveAttribute("href", "/");
+    const initial = await brand.locator(".brand-name").evaluate((el) => getComputedStyle(el, "::first-letter").fontSize);
+    expect(initial).toBe("0px");
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/favicon.svg");
+    await expect(page.locator('.mark use[href="/favicon.svg#ink"]')).toBeVisible();
+    await expect(page.locator('.mark use[href="/favicon.svg#stem"]')).toBeVisible();
+    await expect(page.locator('.mark use[href="/favicon.svg#corner"]')).toBeVisible();
     for (const target of [page.getByRole("link", { name: "Source on GitHub" }), page.locator("#refresh")]) {
       expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
   });
+});
+
+test("the corner folds once per saved link and respects reduced motion", async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  // Observe at swap time so a slow assertion cannot miss a short animation.
+  const folds = await page.locator(".mark").evaluateHandle((el) => {
+    const seen = new Set<Animation>();
+    document.addEventListener("htmx:afterSwap", () => {
+      for (const animation of el.getAnimations({ subtree: true })) {
+        if (!(animation instanceof CSSAnimation)) seen.add(animation);
+      }
+    });
+    return seen;
+  });
+  const count = () => folds.evaluate((seen) => seen.size);
+  const settled = () => folds.evaluate((seen) => Promise.all([...seen].map((a) => a.finished.then(() => true))));
+  await field(page).fill(uniqueUrl(info));
+  await aliasField(page).fill("links");
+  await shorten(page).click();
+  await expect(formError(page)).toContainText("reserved");
+  expect(await count()).toBe(0);
+  await page.locator("#alias").fill("");
+  await create(page, uniqueUrl(info));
+  await expect.poll(count).toBe(3);
+  await settled();
+  await create(page, uniqueUrl(info));
+  await expect.poll(count).toBe(6);
+  await settled();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await create(page, uniqueUrl(info));
+  expect(await count()).toBe(6);
 });

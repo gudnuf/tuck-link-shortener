@@ -15,14 +15,6 @@ nix run github:gudnuf/tuck-link-shortener   # with Nix
 
 Both run `scripts/bootstrap`: install the locked toolchain, build the client, apply the D1 migration and serve `http://localhost:8787`. Data lives in `TUCK_STATE` (default `~/.local/state/tuck`), so restarts keep your links. `TUCK_PORT` changes the port.
 
-The same steps by hand:
-
-```sh
-uv sync --locked && npm ci && npm run build
-uv run pywrangler d1 migrations apply DB --local --persist-to ./state
-uv run pywrangler dev --persist-to ./state --port 8787
-```
-
 ## Test it
 
 ```sh
