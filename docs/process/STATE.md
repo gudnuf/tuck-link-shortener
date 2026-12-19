@@ -82,7 +82,7 @@ The human asked for all their feedback and UI polish in Phase 1, the docs rewrit
 
 ## Open
 
-- Submission: merge the final review fixes (p1/release-fix-3) and their PR #7 doc commits, CI green, then README results at the final SHA, the deck refresh and re-audit, and the PR phase-1/polish to main for the human. Preview redeploy waits for the human.
+- Submission: the final review fixes are merged, CI is green at 435fc3d, README results are filled, and the deck is refreshed and re-audited. PR #8 (phase-1/polish into main) is open with every check passing; it waits for the human after PR #7. Preview redeploy waits for the human.
 - Human: review and merge PR #7; final working time, demo video, AI session evidence; a real-phone check of Share, QR and the WebKit toast; the preview host is in branch history at aada70e (fixed forward; scrubbing history would need a force push).
 - dev: the human merges PR #5, then PR #4 after its blockers; notes (56ac5f7) and clicks (e9d04d6) then merge origin/dev and open PRs to dev; main merges into dev after the submission.
 - Phase 2 on Workers: port the bot first, then the wallet Durable Object, per the spike.
