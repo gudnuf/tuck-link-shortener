@@ -31,8 +31,9 @@ tests/fixtures/validation.json  # PLAN.md §4 validation table as literal rows
 tests/unit/               # CPython unit tests: in-memory D1, stubbed js/workers
 tests/integration/  tests/e2e/  # real Worker over HTTP; Playwright
 public/_headers           # nosniff for static assets
-PLAN.md  README.md  docs/
-.agents/skills/           # writing skills for any agent harness; .claude/skills links here
+PLAN.md  README.md  PRODUCT.md  docs/   # PRODUCT.md: product context for Impeccable
+.agents/skills/           # writing and design (impeccable) skills for any harness; .claude/skills links here
+.claude/agents/  .codex/agents/   # Impeccable's helper agents, one format per harness
 ```
 
 ## Stack
@@ -61,6 +62,7 @@ npm run test:mutations              # plants each bug in tests/mutations.json in
 ## Conventions
 
 - Edit only the files your task covers. Agents open PRs; a human merges every PR into `main` or `dev`.
+- Design and UI changes go through `.agents/skills/impeccable`, with `PRODUCT.md` as its context.
 - Markup uses only ids, classes and `data-` names from `tests/fixtures/contract.html`. Change that file first.
 - `CODE_RE` and `RESERVED` live only in `src/links.py`; import them, never restate them.
 - All HTML goes through `src/markup.py` (`h(...)` escapes every value); attributes are always double-quoted.

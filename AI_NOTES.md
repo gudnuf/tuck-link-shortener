@@ -14,12 +14,12 @@ Each decision's time, owner and reason: [docs/process/DECISIONS.md](docs/process
 ## What the human decided
 
 - The name Tuck: the first one Codex suggested.
-- Meet the one-hour risk with parallel subagents, not the scope cut a reviewer proposed.
+- Hold the one-hour build target without cutting features. A plan reviewer (Neon) proposed Phase 1 cuts to fit the time; the human rejected them and had the lead split the build into parallel subagent lanes, each writing its own files.
 - The htmx vs TypeScript rule (declarative in `hx-`, coordination in typed code).
 - A full mobile-first redesign after the first look read as boxy.
 - Strict type checking for the Python, so type breaks get caught.
-- Keep all 14 findings of the second review round, each fixed test-first.
-- No Kotlin Multiplatform client beyond the browser: wanted, but far outside the challenge's scope.
+- Keep all 14 findings from Codex's follow-up release review, among them a bounded list read after a save, screen-reader feedback on a 503 and DNS label length limits. The human had asked for a trimmed set, then kept all 14 once the fix lane had finished them, each with a failing test written first.
+- No Rust multiplatform client to run Tuck beyond the browser: wanted, but far outside the challenge's scope.
 
 ## What AI got wrong, and how it was caught
 
