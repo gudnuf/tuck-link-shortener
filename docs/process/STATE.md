@@ -46,6 +46,8 @@ The human stepped away and asked for Phase 1 to be finished for their review and
 - **First-run failure, 22:09** (`ed4d678`). `wrangler: command not found` after a fresh `npm ci`: the bootstrap test reinstalled `node_modules` while parallel tests started wrangler. 106/106 on 5 fresh runs.
 - **Design pass (in flight).** The human asked for fewer words and buttons: a live "Your link" alias preview replacing the disclosure, icon Copy and Refresh, the short link itself opening in a new tab, no dark-mode glow, and a full audit against the challenge's frontend criteria.
 
+- **Evidence hygiene, 22:12** (`dbfd6d3`). The decision log's hand-written times had drifted up to an hour ahead of their commits; 76 labels were corrected from git blame, and log times now come from the clock. The global link list stays (the must-have lists every link); the README gives its privacy cost and the next step (`ee2ccab`).
+
 ## Open
 
 - Design pass to merge, then a second simplification pass and `npm run test:mutations` in CI.
