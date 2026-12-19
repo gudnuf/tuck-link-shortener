@@ -8,16 +8,19 @@ use crate::BoxError;
 /// Publishing to public relays needs the human's approval first.
 pub const ALLOW_PUBLIC_RELAYS: &str = "TUCK_BOT_ALLOW_PUBLIC_RELAYS";
 
-/// Relay URLs that passed the allowlist. The field is private so the bot can
-/// only be handed relays that went through [`Relays::parse`].
+/// Relay URLs that passed the allowlist. The fields are private so the bot
+/// can only be handed relays that went through [`Relays::parse`].
 #[derive(Debug, Clone)]
-pub struct Relays(Vec<Url>);
+pub struct Relays {
+    urls: Vec<Url>,
+    allow_public: bool,
+}
 
 impl Relays {
     /// Parses a comma-separated list. Each entry must be `ws://` or `wss://`
     /// on a loopback host unless `allow_public` is set.
     pub fn parse(raw: &str, allow_public: bool) -> Result<Self, BoxError> {
-        let mut out = Vec::new();
+        let mut urls = Vec::new();
         for entry in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
             let url = Url::parse(entry).map_err(|e| format!("relay {entry:?}: {e}"))?;
             if !matches!(url.scheme(), "ws" | "wss") {
@@ -29,16 +32,22 @@ impl Relays {
                 )
                 .into());
             }
-            out.push(url);
+            urls.push(url);
         }
-        if out.is_empty() {
+        if urls.is_empty() {
             return Err("no relay given".into());
         }
-        Ok(Self(out))
+        Ok(Self { urls, allow_public })
     }
 
     pub fn urls(&self) -> &[Url] {
-        &self.0
+        &self.urls
+    }
+
+    /// Whether the bot may write to `url`, a relay it did not choose (a
+    /// recipient's NIP-17 inbox). Same rule as the configured list.
+    pub fn permits(&self, url: &Url) -> bool {
+        matches!(url.scheme(), "ws" | "wss") && (self.allow_public || is_loopback(url))
     }
 }
 
@@ -150,6 +159,17 @@ mod tests {
             let err = worker_url(bad).unwrap_err().to_string();
             assert!(err.contains("TUCK_BOT_WORKER"), "{bad}: {err}");
         }
+    }
+
+    #[test]
+    fn inbox_relays_follow_the_same_allowlist() {
+        let local = Relays::parse("ws://127.0.0.1:1", false).unwrap();
+        let open = Relays::parse("ws://127.0.0.1:1", true).unwrap();
+        let url = |s: &str| Url::parse(s).unwrap();
+        assert!(local.permits(&url("ws://localhost:2")));
+        assert!(!local.permits(&url("wss://relay.damus.io")));
+        assert!(!local.permits(&url("http://localhost:2")));
+        assert!(open.permits(&url("wss://relay.damus.io")));
     }
 
     #[test]

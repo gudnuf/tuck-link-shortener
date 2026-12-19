@@ -356,6 +356,141 @@ async fn alias_checkout_goes_only_to_a_private_message() {
     bot.stop().await;
 }
 
+async fn wraps_for(relay: &str, to: PublicKey) -> Vec<Event> {
+    fetch(
+        &client(&[relay]).await,
+        Filter::new().kind(Kind::GiftWrap).pubkey(to),
+    )
+    .await
+}
+
+fn relay_urls(event: &Event) -> Vec<RelayUrl> {
+    nostr::nips::nip17::extract_relay_list(event).collect()
+}
+
+fn inbox_list(from: &Keys, relays: &[&str]) -> Event {
+    EventBuilder::new(Kind::InboxRelays, "")
+        .tags(relays.iter().map(|r| Tag::parse(["relay", r]).unwrap()))
+        .finalize(from)
+        .unwrap()
+}
+
+/// NIP-17: the bot advertises its DM relays on the relays it was given, and
+/// sends a gift wrap to the relays the recipient lists in kind 10050.
+#[tokio::test]
+async fn dm_goes_to_the_recipients_inbox_relays() {
+    let (a, b) = (start_relay(), start_relay());
+    let state = tempfile::tempdir().unwrap();
+    let stub = Stub::new();
+    // The bot is configured with relay A only.
+    let bot = Running::start(
+        &[&a.url],
+        &state.path().join("b.sqlite"),
+        &disposable_mnemonic(),
+        NO_WORKER,
+        &stub,
+    )
+    .await;
+    let bot_pk = bot.bot.public_key();
+    let on_a = client(&[&a.url]).await;
+
+    // Its own kind 10050 lists A and was published to A, not B.
+    let own = Filter::new().author(bot_pk).kind(Kind::InboxRelays);
+    let lists = fetch(&on_a, own.clone()).await;
+    assert_eq!(lists.len(), 1);
+    assert_eq!(relay_urls(&lists[0]), [RelayUrl::parse(&a.url).unwrap()]);
+    assert!(fetch(&client(&[&b.url]).await, own).await.is_empty());
+
+    // Alice reads DMs on B and says so on A, where the bot looks.
+    let alice = Keys::generate();
+    on_a.send_event(&inbox_list(&alice, &[&b.url]))
+        .await
+        .unwrap();
+    let ask = mention(&alice, bot_pk, "shorten https://example.com/inbox inboxed");
+    on_a.send_event(&ask).await.unwrap();
+    let reply = wait_for_reply(&on_a, bot_pk, ask.id).await;
+    assert!(
+        reply.content.contains("Check your DMs"),
+        "{}",
+        reply.content
+    );
+
+    let on_b = wraps_for(&b.url, alice.public_key()).await;
+    assert_eq!(on_b.len(), 1, "gift wrap on Alice's inbox relay B");
+    let opened = UnwrappedGift::from_gift_wrap(&alice, &on_b[0]).unwrap();
+    assert!(opened.rumor.content.contains(&stub.capability));
+    assert!(
+        wraps_for(&a.url, alice.public_key()).await.is_empty(),
+        "nothing for Alice on A, which she did not list"
+    );
+    // The public reply stays on the configured relay.
+    assert!(replies(&client(&[&b.url]).await, bot_pk, ask.id)
+        .await
+        .is_empty());
+
+    // Bob lists only a relay off loopback. With public relays not allowed,
+    // the bot ignores it and falls back to its configured relay A.
+    let bob = Keys::generate();
+    on_a.send_event(&inbox_list(&bob, &["ws://10.255.255.1:7777"]))
+        .await
+        .unwrap();
+    let ask = mention(&bob, bot_pk, "shorten https://example.com/inbox fallback");
+    on_a.send_event(&ask).await.unwrap();
+    wait_for_reply(&on_a, bot_pk, ask.id).await;
+    assert_eq!(wraps_for(&a.url, bob.public_key()).await.len(), 1);
+    assert!(wraps_for(&b.url, bob.public_key()).await.is_empty());
+    bot.stop().await;
+}
+
+/// Every inbox relay the recipient lists is down: the DM cannot be
+/// delivered, the bot says so in public, and the capability is published
+/// nowhere.
+#[tokio::test]
+async fn undeliverable_dm_gets_a_public_reply_without_the_capability() {
+    let a = start_relay();
+    let down = {
+        let r = start_relay();
+        r.url.clone()
+    };
+    let state = tempfile::tempdir().unwrap();
+    let stub = Stub::new();
+    let bot = Running::start(
+        &[&a.url],
+        &state.path().join("b.sqlite"),
+        &disposable_mnemonic(),
+        NO_WORKER,
+        &stub,
+    )
+    .await;
+    let bot_pk = bot.bot.public_key();
+    let on_a = client(&[&a.url]).await;
+    let carol = Keys::generate();
+    on_a.send_event(&inbox_list(&carol, &[&down]))
+        .await
+        .unwrap();
+    let ask = mention(&carol, bot_pk, "shorten https://example.com/lost lost");
+    on_a.send_event(&ask).await.unwrap();
+    let reply = wait_for_reply(&on_a, bot_pk, ask.id).await;
+    assert!(
+        reply
+            .content
+            .contains("could not send you a private message"),
+        "{}",
+        reply.content
+    );
+    assert_eq!(stub.calls().len(), 1);
+    for event in fetch(&on_a, Filter::new()).await {
+        assert!(
+            !event.as_json().contains(&stub.capability),
+            "leaked in kind {}",
+            event.kind
+        );
+    }
+    // Not sent to the bot's own relay instead: Carol named where she reads.
+    assert!(wraps_for(&a.url, carol.public_key()).await.is_empty());
+    bot.stop().await;
+}
+
 #[tokio::test]
 async fn same_event_twice_and_via_two_relays_gets_one_reply() {
     let (a, b) = (start_relay(), start_relay());
