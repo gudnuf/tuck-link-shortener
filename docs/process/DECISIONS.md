@@ -152,3 +152,5 @@ Format: time · decision · why · who decided · alternatives rejected.
 - 23:50 · mobile list rows: drop the "Clicks" word for an icon plus the number with an accessible name, and tighten the row · the human found the 360px rows cluttered · human
 - 23:50 · coarse click metadata on the dev track (feature/clicks, migration 0005, table visits), with no IP, raw user agent or full referrer · the human chose the dev track and coarse-only storage · human
 - 23:50 · batch decision-log pushes · each push to polish cancelled the running CI, leaving no finished run to cite · lead
+- 23:53 · Post the PR #4 review as a comment: blockers A and B re-checked against 613faa1, other findings marked as the reviewers' and not re-checked · the human asked for it · human
+- 23:53 · The Workers spike (p2/workers-spike 5b2a6fd) says port: cdk and nostr build for wasm32 and run in a local Durable Object; about 6 days, bot first, keep the Tunnel fallback until a Testnut receive settles in workerd · local wrangler dev evidence, nothing deployed · agent
