@@ -20,7 +20,7 @@ test.describe("database failure (503)", () => {
     await tuck?.stop();
   });
 
-  test("a 503 restores the control, keeps the input and shows a retry message; a retry succeeds", async ({ page }, info) => {
+  test("a 503 swaps in the re-rendered form with the input and a retry message; a retry succeeds", async ({ page }, info) => {
     const destination = uniqueUrl(info);
     await page.goto(`${tuck.origin}/`);
     // A real D1 error: the table is renamed away under the running server.
