@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Canonical instructions for AI coding agents working in this repo.
+Instructions for AI coding agents, written by agents and readable by their human reviewers.
 `CLAUDE.md` and `GEMINI.md` are symlinks to this file; edit **only** `AGENTS.md`.
 
 ## Project
@@ -9,7 +9,7 @@ Canonical instructions for AI coding agents working in this repo.
 
 ## Status
 
-Phase 1 is feature-complete and in release fixes. Every route in PLAN.md §4 is implemented and tested (integration, CPython unit, Playwright). Phase 2 and experiments live on the `dev` branch, never on `main`.
+Phase 1 is feature-complete and in release fixes; every route in PLAN.md §4 is tested. Phase 2 and experiments live on the `dev` branch, never on `main`.
 
 ## Repo layout
 
@@ -64,20 +64,21 @@ npm run test:mutations              # plants each bug in tests/mutations.json in
 - `CODE_RE` and `RESERVED` live only in `src/links.py`; import them, never restate them.
 - All HTML goes through `src/markup.py` (`h(...)` escapes every value); attributes are always double-quoted.
 - Every SQL value is bound. `clicks` changes only in `UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url`.
-- htmx vs TypeScript: use htmx attributes where declarative behavior is simpler (requests, swaps, triggers, OOB updates). Use explicit, strictly typed TypeScript in `client/app.ts` where coordinating browser behavior reads more clearly in code (theme, focus, visibility, error handling). Don't hand-roll what an `hx-` attribute does, and don't stretch `hx-` attributes into logic.
-- No JSON routes. `src/` is about 755 lines (views.py is 288 of them, the types about 50) and `client/app.ts` about 190 logic lines; grow them only for behavior. Comments explain why.
+- htmx vs TypeScript: `hx-` attributes where declarative behavior is simpler (requests, swaps, triggers, OOB updates); strictly typed TypeScript in `client/app.ts` where coordination reads more clearly in code (theme, focus, visibility, error handling). Don't hand-roll what an `hx-` attribute does or stretch attributes into logic.
+- No JSON routes. `src/` is about 755 lines (views.py is 288 of them, the types about 50) and `client/app.ts` about 190 logic lines; grow them only for behavior.
 - `npm run typecheck` checks TypeScript and Python (pyright strict); new code must pass it. Rows are `links.LinkRow`; D1 and the request are typed by the Protocols in `links.py` and `entry.py`.
 - No dead code: `tsc` (`noUnusedLocals`/`noUnusedParameters`) and `ruff` must be clean.
 - Tests are written before code; expected values are literals, never produced by the code under test.
-- Do not put local absolute paths, secrets or transcripts in committed files.
 
 ## Writing standards
 
-Applies to README.md, AI_NOTES.md, PLAN.md, this file, comments, commits and PRs. Claude Code agents: load the local `tuck-writing` skill, then run `stop-slop` as an editing pass.
+Applies to every doc, comment, commit and PR. Claude Code agents: load the local `tuck-writing` skill, then run `stop-slop`.
+
+- README.md and AI_NOTES.md speak as Tuck, in the first person, and say AI wrote them. No model name. Credit the owner only with decisions `docs/process/DECISIONS.md` marks `· human`.
 
 - Every result names its command and short SHA; anything unmeasured is marked `_(pending: what)_`. Never invent results or timings.
 - Say it once: PLAN.md is the plan, README.md is setup/decisions/verification/limits, AI_NOTES.md is AI use. Link instead of repeating.
-- Specific over vague; lead with the point. No throat-clearing, meta-commentary, em dashes, emoji or marketing tone.
+- Specific over vague; lead with the point. No throat-clearing, em dashes, emoji or marketing tone.
 - Comments and docstrings explain why, only where the code can't. Commits: imperative subject, body says what and why, no co-author trailers.
 - PR descriptions: "Already verified", "Needs your judgment" (yes/no questions), one decision.
 - No local paths, job ids, secrets, transcripts or private brief text in committed files.
@@ -88,7 +89,7 @@ Applies to README.md, AI_NOTES.md, PLAN.md, this file, comments, commits and PRs
 - Keep `[assets]` `not_found_handling` at its default so short codes reach the Worker.
 - Use htmx 2.x docs only (htmx.org, not four.htmx.org).
 - No randomness at import time (Worker snapshots freeze it); call `secrets.choice` inside functions.
-- esbuild strips types without checking them; `npm run typecheck` is the check. Pyright reads `workers` from the installed workers-runtime-sdk and `js` from `typings/js.pyi`: add a name there only when src/ uses it.
+- esbuild strips types unchecked; `npm run typecheck` checks them. Pyright reads `workers` from the installed workers-runtime-sdk and `js` from `typings/js.pyi`: add a name there only when src/ uses it.
 - Never name a module in `src/` after a stdlib module: `src/` is on the Worker's import path, so it shadows the stdlib (a file named `html.py` broke `from html import escape`). The helper is `src/markup.py` for that reason.
 - A row's short URL is the link that opens it, in a new tab (so opening counts a click). The stored destination is shown as escaped text and is never rendered as an `href`.
 - htmx logs responses marked `error: true` to the console; 422/409/503 are configured `swap: true, error: false` in `client/app.ts`. A 503 without `HX-Retarget: #create-form` is turned back into an error in `htmx:beforeSwap`, so it never replaces `#links`.
