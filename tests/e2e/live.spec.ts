@@ -55,6 +55,19 @@ async function seed(page: Page, info: TestInfo) {
   return { row, short };
 }
 
+// Runs first, while this server still has no links.
+test("Refresh on the empty state adds the first row and keeps focus", async ({ page, request }) => {
+  await page.goto(`${tuck.origin}/`);
+  await expect(page.locator("#links")).toHaveAttribute("data-state", "empty");
+  await request.post(`${tuck.origin}/links`, { form: { url: "https://example.com/first" }, maxRedirects: 0 });
+  await page.locator("#refresh").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#announce")).toHaveText("1 new link");
+  await expect(page.locator("#links")).toHaveAttribute("data-state", "list");
+  await expect(rows(page)).toHaveCount(1);
+  await expect(page.locator("#refresh")).toBeFocused();
+});
+
 test("a link created elsewhere appears at the top within one tick, without reordering", async ({ page, browser }, info) => {
   await page.clock.install();
   await seed(page, info);
