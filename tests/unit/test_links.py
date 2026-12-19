@@ -49,6 +49,45 @@ class RandomCodes(unittest.TestCase):
         choice.assert_called_with("abcdefghijkmnpqrstuvwxyz23456789")
 
 
+def refusal(raw, own_origin="https://tuck.test"):
+    try:
+        return links.normalize_url(raw, own_origin=own_origin)
+    except links.Rejected as error:
+        return str(error)
+
+
+class Destinations(unittest.TestCase):
+    def test_the_query_and_fragment_are_kept_exactly(self):
+        self.assertEqual(links.normalize_url("https://example.com/x?q=1#f", own_origin="https://tuck.test"),
+                         "https://example.com/x?q=1#f")
+
+    def test_only_http_and_https_are_accepted(self):
+        for raw in ["javascript:alert(1)", "ftp://example.com:21/file"]:
+            self.assertEqual(refusal(raw), "Use an http or https link.", raw)
+
+    def test_credentials_in_the_link_are_refused(self):
+        self.assertEqual(refusal("https://user:pw@example.com/"),
+                         "Remove the username and password from the link.")
+
+    def test_tucks_own_host_is_refused(self):
+        self.assertEqual(refusal("https://tuck.test/x"),
+                         "That link points back to Tuck. Use a link to another site.")
+
+    def test_a_loopback_address_on_tucks_port_is_refused(self):
+        self.assertEqual(refusal("http://127.0.0.1:8787/x", own_origin="http://localhost:8787"),
+                         "That link points back to Tuck. Use a link to another site.")
+
+
+class Aliases(unittest.TestCase):
+    def test_an_alias_is_trimmed_and_lowercased(self):
+        self.assertEqual(links.parse_alias(" Demo-Day "), "demo-day")
+
+    def test_a_reserved_alias_is_409(self):
+        with self.assertRaises(links.Rejected) as caught:
+            links.parse_alias("links")
+        self.assertEqual(caught.exception.status, 409)
+
+
 class CodeFormat(unittest.TestCase):
     def test_a_trailing_newline_does_not_match(self):
         self.assertIsNotNone(links.CODE_RE.match("demo-day"))

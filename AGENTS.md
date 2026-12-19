@@ -53,6 +53,7 @@ npm run dev                         # ./dev (Lane A): bootstrap + dev server
 npm run test:integration            # node --test tests/integration/ (also runs tests/unit)
 npm run test:e2e:install && npm run test:e2e   # Playwright
 npm run check:contract              # CSS/TS names must exist in contract.html
+npm run test:mutations              # each bug in tests/mutations.json must fail its named test
 ```
 
 ## Conventions

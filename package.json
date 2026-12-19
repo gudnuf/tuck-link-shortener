@@ -14,7 +14,8 @@
     "test:integration": "node --test 'tests/integration/*.test.mjs'",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium webkit",
-    "check:contract": "node tests/contract-check.mjs"
+    "check:contract": "node tests/contract-check.mjs",
+    "test:mutations": "node tests/mutations.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

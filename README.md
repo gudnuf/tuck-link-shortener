@@ -6,6 +6,8 @@ Working time: _(pending: final timing, confirmed by the human author)_. Demo vid
 
 ## Run it
 
+No Nix yet? The [Determinate Nix Installer](https://github.com/DeterminateSystems/nix-installer) installs it with flakes enabled.
+
 ```sh
 nix run github:gudnuf/tuck-link-shortener   # with Nix
 ./dev                                       # without Nix: needs uv and Node 22+
@@ -55,6 +57,6 @@ The full spec, routes and validation table are in [PLAN.md](PLAN.md).
 - Counts include prefetch and chat unfurlers.
 - Without JS, a fast double submit can create two rows; the fix is client-side.
 - IDN hosts show as punycode on purpose, to defeat look-alike hosts.
-- The Nix launch and `./dev` have not been tried on a Linux desktop; CI covers the npm scripts on Ubuntu.
+- `nix run` passes a create, redirect, count and restart check on x86_64 Ubuntu in the non-blocking `nix.yml` workflow (`6c28f37`); aarch64-linux, NixOS and a Linux desktop are untried. CI covers the npm scripts on Ubuntu.
 
 How AI was used: [AI_NOTES.md](AI_NOTES.md). Agents start with [AGENTS.md](AGENTS.md).

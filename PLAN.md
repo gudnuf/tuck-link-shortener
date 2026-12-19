@@ -101,7 +101,6 @@ CREATE TABLE links (
   code       TEXT NOT NULL UNIQUE,          -- random codes and aliases share one namespace
   url        TEXT NOT NULL,                 -- normalized, emitted verbatim as Location
   clicks     INTEGER NOT NULL DEFAULT 0,
-  is_alias   INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 ```
@@ -148,7 +147,7 @@ Every 422 inserts no row and preserves the input. The format rule (`CODE_RE`) an
 ### Codes and aliases
 - **Random codes.** Six characters drawn with `secrets.choice` from the 32-character alphabet `a–z` minus `l` and `o`, plus `2–9`. A UNIQUE conflict or a reserved word triggers a retry, up to 5 attempts. If all attempts fail, the response is 503 with a retry message.
 - **Aliases.** Blank means a random code. Otherwise an alias is 3–32 characters of lowercase letters, digits and hyphens, and starts and ends with a letter or digit. The server lowercases it. The error message states the rule, and the preview line shows the origin prefix before the field. A taken or reserved alias gets a 409 with the input preserved. Nothing is ever overwritten.
-- **Reserved now** (including the Phase 2 names): `links assets static api admin health new checkout pay order orders claim wallet nostr bot`.
+- **Reserved:** `links` and `assets`, the paths routed before any code lookup.
 - **Lookup.** The path segment is lowercased, and one trailing slash is tolerated. `/DEMO-DAY` and `/demo-day/` each redirect and count once.
 - **Duplicates.** The same destination submitted twice creates two links, which is documented. There is no server-side dedupe.
 
@@ -168,7 +167,7 @@ Every 422 inserts no row and preserves the input. The format rule (`CODE_RE`) an
 | `./dev` | Non-Nix path. Prerequisites: `uv` and Node 22. It runs the same `scripts/bootstrap`. |
 
 - **One bootstrap.** Both entry points run `scripts/bootstrap`: `uv sync --locked` → `npm ci` (pinned Wrangler, TypeScript, esbuild and Playwright test library; **no browser downloads**) → `npm run build` (esbuild, under a second) → `pywrangler d1 migrations apply DB --local --persist-to "$STATE"` (idempotent) → `pywrangler dev --persist-to "$STATE" --port "${TUCK_PORT:-8787}"`.
-- **Pinned toolchain.** `uv.lock` and `package-lock.json` are committed. The Nix app provides its own `uv`, `node` and Python from `flake.lock`, independent of the devShell and of anything installed globally. Wrangler arrives through pywrangler and is still pinned in `package.json`.
+- **Pinned toolchain.** `uv.lock` and `package-lock.json` are committed. The Nix app provides its own `uv` and `node` from `flake.lock`, plus Python on macOS (on Linux, uv installs its own pinned CPython), independent of the devShell and of anything installed globally. Wrangler arrives through pywrangler and is still pinned in `package.json`.
 - **Writable source cache (Nix).** The store source is copied to a temporary directory, made writable with `chmod -R u+rwX`, then atomically renamed to `${XDG_CACHE_HOME:-~/.cache}/tuck/src-<source-hash>`. An interrupted copy is never mistaken for a complete one. A lockfile-hash stamp skips `uv sync` and `npm ci` when nothing changed.
 - **State.** Data lives at `${XDG_STATE_HOME:-~/.local/state}/tuck`, outside both the source cache and the store. `TUCK_STATE` overrides it and is normalized to an absolute path before any `cd`. Upgrading the source keeps the data.
 - **Shutdown.** Ctrl-C or SIGTERM stops the whole process group. No `workerd` is left orphaned, and the next start reuses the same state.
@@ -232,7 +231,7 @@ Human review waits and reviewer queue time are logged separately. Any overrun is
 - [ ] An unknown code returns a 404 HTML page with a home link. Nested paths and missing assets return 404 without counting.
 - [ ] `/DEMO-DAY` and `/demo-day/` resolve and count once each.
 - [ ] `POST /demo-day` returns 405 with an `Allow` header.
-- [ ] A taken alias returns 409 and leaves the original destination unchanged. A reserved alias (`checkout`) returns 409.
+- [ ] A taken alias returns 409 and leaves the original destination unchanged. A reserved alias (`links`) returns 409.
 - [ ] `GET /links` without `HX-Request` returns 303 to `/`. With the header it returns 200 with `Vary` and `no-store`.
 - [ ] A destination of `https://a.com/?q="><script>x</script>` and a reflected alias error both render escaped.
 - [ ] After a stop and restart on the same state directory, the count and destination are identical. A second state directory does not contain the code. Reopening the first directory shows its data intact.
