@@ -10,7 +10,6 @@ CREATE TABLE notes (
   views        INTEGER NOT NULL DEFAULT 0,
   failures     INTEGER NOT NULL DEFAULT 0, -- wrong passwords since the last unlock or lock
   locked_until INTEGER NOT NULL DEFAULT 0, -- unix seconds
-  is_alias     INTEGER NOT NULL DEFAULT 0,
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 

@@ -93,8 +93,8 @@ async def _derive(password: str, salt: str, iterations: int) -> str:
 
 
 INSERT = (
-    "INSERT INTO notes (code, body, salt, hash, iterations, is_alias) "
-    "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(code) DO NOTHING RETURNING id"
+    "INSERT INTO notes (code, body, salt, hash, iterations) "
+    "VALUES (?, ?, ?, ?, ?) ON CONFLICT(code) DO NOTHING RETURNING id"
 )
 LOOKUP = (
     "SELECT salt, hash, iterations, max(locked_until - unixepoch(), 0) AS wait "

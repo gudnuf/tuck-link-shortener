@@ -318,7 +318,7 @@ describe("aliases", () => {
     const before = (await c.rows()).length;
     // /links and /assets are routed before any code lookup, so an alias there
     // could be created but never reached.
-    for (const alias of ["checkout", "links", "assets", "Links"]) {
+    for (const alias of ["links", "assets", "Links"]) {
       const res = await c.post({ url: "https://example.com/pay", alias });
       assert.equal(res.status, 409, alias);
       assert.equal(formErrorText(res.body), "That alias is reserved. Try another.", alias);

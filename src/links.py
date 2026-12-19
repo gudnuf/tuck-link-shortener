@@ -17,11 +17,8 @@ from js import URL
 # $ also matches before a trailing newline.
 CODE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])\Z")
 
-# Path segments that can never be a code or alias (includes Phase 2 names).
-RESERVED: frozenset[str] = frozenset(
-    "links notes assets static api admin health new checkout pay order orders "
-    "claim wallet nostr bot".split()
-)
+# Paths routed before any code lookup, so a code there could never be reached.
+RESERVED = frozenset({"links", "notes", "assets"})
 
 # a-z without the look-alikes l and o, plus 2-9: 32 symbols.
 ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"
@@ -196,7 +193,7 @@ def new_code() -> str:
 # ON CONFLICT DO NOTHING turns a taken code into "no row returned", so a
 # collision needs no parsing of D1 error messages.
 INSERT = (
-    "INSERT INTO links (code, url, is_alias) VALUES (?, ?, ?) "
+    "INSERT INTO links (code, url) VALUES (?, ?) "
     "ON CONFLICT(code) DO NOTHING RETURNING id"
 )
 # The only statement that changes `clicks`: read and increment in one step.
@@ -215,20 +212,20 @@ async def _first(db: D1Database, sql: str, *args: object) -> dict[str, Any] | No
 
 async def insert_coded(db: D1Database, insert: str, alias: str | None,
                        *values: object, failed: str = SAVE_FAILED) -> tuple[int, str]:
-    """Run `insert` with (code, *values, is_alias); return (id, code).
+    """Run `insert` with (code, *values); return (id, code).
 
     Links and notes share this: a code either table holds returns no row
     (UNIQUE or the triggers in 0002), so it is retried or refused (409, 503).
     """
     if alias is not None:
-        if (saved := await _first(db, insert, alias, *values, 1)) is None:
+        if (saved := await _first(db, insert, alias, *values)) is None:
             raise Rejected("That alias is taken. Try another.", 409, field="alias")
         return saved["id"], alias
     for _ in range(ATTEMPTS):
         code = new_code()
         if code in RESERVED:
             continue
-        if saved := await _first(db, insert, code, *values, 0):
+        if saved := await _first(db, insert, code, *values):
             return saved["id"], code
     # Nothing the user typed is wrong, so no field is marked invalid.
     raise Rejected(failed, 503, field=None)

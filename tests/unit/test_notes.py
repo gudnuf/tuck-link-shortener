@@ -73,7 +73,7 @@ class Create(unittest.TestCase):
         db = SqliteDB()
         res = create(db, alias="Team-Notes")
         self.assertEqual(res.headers["location"], "/?created=team-notes")
-        self.assertEqual(note(db, "team-notes")["is_alias"], 1)
+        self.assertIsNotNone(note(db, "team-notes"))
 
     def test_the_create_form_page(self):
         res = run(SqliteDB(), "GET", "/notes")
@@ -199,7 +199,7 @@ class Validation(unittest.TestCase):
         ({"password": "1234567"}, 422, "Use a password of at least 8 characters."),
         ({"password": ""}, 422, "Use a password of at least 8 characters."),
         ({"alias": "a"}, 422, links.ALIAS_RULE),
-        ({"alias": "checkout"}, 409, "That alias is reserved. Try another."),
+        ({"alias": "links"}, 409, "That alias is reserved. Try another."),
     ]
 
     def test_each_rejected_row_keeps_the_input_but_never_the_password(self):
