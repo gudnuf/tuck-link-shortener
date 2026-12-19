@@ -284,6 +284,17 @@ GROUP = """<section class="stats-group">
 BAR = ('<li class="bar" style="--share: {share}%">'
        '<span class="bar-label">{label}</span>'
        '<span class="bar-count">{count}</span></li>\n')
+# Fourteen days as one strip of vertical bars. Each bar is named by its date
+# and count; the visible end labels are hidden from screen readers.
+DAYS = """<section class="stats-group">
+<h2 class="stats-heading">Last 14 days, UTC</h2>
+<ol class="days">
+{bars}</ol>
+<p class="days-range" aria-hidden="true"><span>{first}</span><span>{last}</span></p>
+</section>
+"""
+DAY = ('<li class="day" style="--share: {share}%">'
+       '<span class="visually-hidden">{label}: {clicks}</span></li>\n')
 STATS_EMPTY = Markup('<p class="stats-empty">No clicks in the last 14 days.</p>\n')
 LABELS = {"": "Unknown", "T1": "Tor", "mobile": "Mobile", "tablet": "Tablet",
           "desktop": "Desktop", "chrome": "Chrome", "safari": "Safari",
@@ -302,6 +313,13 @@ def group(heading: str, items: list[tuple[str, int]]) -> Markup:
     return h(GROUP, heading=heading, bars=bars)
 
 
+def day_strip(days: list[tuple[str, int]]) -> Markup:
+    most = max((n for _, n in days), default=0) or 1
+    bars = join(h(DAY, share=round(100 * n / most), label=label, clicks=clicks(n))
+                for label, n in days)
+    return h(DAYS, bars=bars, first=days[0][0], last=days[-1][0])
+
+
 def stats(origin: str, code: str, url: str, total: int, summary: Summary,
           cookie: str | None) -> Markup:
     recent, bots = summary["total"], summary["bots"]
@@ -310,7 +328,7 @@ def stats(origin: str, code: str, url: str, total: int, summary: Summary,
     days = [(f"{d:%b} {d.day}", n) for d, n in
             ((date.fromisoformat(day), n) for day, n in summary["days"])]
     body = STATS_EMPTY if not recent else join([
-        group("Last 14 days", days),
+        day_strip(days),
         group("Countries", [(LABELS.get(k, k), n) for k, n in summary["countries"]]),
         group("Devices", [(LABELS[k], n) for k, n in summary["devices"]]),
         group("Browsers", [(LABELS[k], n) for k, n in summary["browsers"]]),

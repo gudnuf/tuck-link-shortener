@@ -33,7 +33,11 @@ test("the count opens the link's stats, which show the visit's classes only", as
   await expect(bars("Devices")).toHaveText(["Mobile1"]);
   await expect(bars("Browsers")).toHaveText(["Safari1"]);
   await expect(bars("Referrers")).toHaveText(["news.example.com1"]);
-  await expect(bars("Last 14 days")).toHaveCount(14);
+  const days = page.locator(".days .day");
+  await expect(days).toHaveCount(14);
+  await expect(days.last()).toHaveText(/^[A-Z][a-z]{2} \d{1,2}: 1 click$/);
+  const strip = await page.locator(".days").boundingBox();
+  expect(strip!.height).toBeLessThan(100);
   await expect(page.locator("main")).not.toContainText("item?id=7");
 
   const overflow = await page.evaluate(

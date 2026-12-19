@@ -801,6 +801,33 @@ a {
   background: linear-gradient(to right, var(--accent-wash) var(--share, 0%), var(--tint) 0);
 }
 
+/* The 14 days: equal columns, each bar --share of the strip's height, with a
+   2px floor so an empty day still marks its place. */
+.days {
+  display: grid;
+  grid-template-columns: repeat(14, 1fr);
+  grid-template-rows: 4rem;
+  align-items: end;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--rule);
+  list-style: none;
+}
+
+.day {
+  height: max(var(--share, 0%), 2px);
+  border-radius: 0.125rem 0.125rem 0 0;
+  background: var(--ink-muted);
+}
+
+.days-range {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+}
+
 .bar-label {
   overflow: hidden;
   white-space: nowrap;

@@ -276,13 +276,25 @@ class StatsPage(unittest.TestCase):
         self.assertIn('<span class="link-url" title="https://example.com/x">'
                       'https://example.com/x</span>', body)
         for label, count in [("DE", 4), ("Mobile", 3), ("Safari", 3), ("Other", 1),
-                             ("news.example.com", 3), ("Direct", 3), ("Dec 18", 5)]:
+                             ("news.example.com", 3), ("Direct", 3)]:
             self.assertRegex(body, rf'<span class="bar-label">{label}</span>'
                                    rf'<span class="bar-count">{count}</span>', label)
         self.assertIn("9 clicks in all. 6 in the last 14 days, 1 of them from bots.", body)
         self.assertNotIn("FR", body)
         self.assertNotIn("other.example", body)
-        self.assertEqual(body.count('<li class="bar"'), 2 + 2 + 3 + 2 + 14)
+        self.assertEqual(body.count('<li class="bar"'), 2 + 2 + 3 + 2)
+        # Fourteen day bars, each named by its date and count; only the first
+        # and last dates are visible, and UTC is said once.
+        self.assertIn('<h2 class="stats-heading">Last 14 days, UTC</h2>', body)
+        days = re.findall(r'<li class="day" style="--share: (\d+)%">'
+                          r'<span class="visually-hidden">([^<]*)</span></li>', body)
+        self.assertEqual(len(days), 14)
+        self.assertEqual(days[0], ("0", "Dec 5: 0 clicks"))
+        self.assertEqual(days[5], ("20", "Dec 10: 1 click"))
+        self.assertEqual(days[-1], ("100", "Dec 18: 5 clicks"))
+        self.assertIn('<p class="days-range" aria-hidden="true"><span>Dec 5</span>'
+                      '<span>Dec 18</span></p>', body)
+        self.assertEqual(body.count("UTC"), 1)
         # The only inline style is the bar length.
         styles = re.findall(r'style="([^"]*)"', body)
         self.assertEqual(len(styles), 23)

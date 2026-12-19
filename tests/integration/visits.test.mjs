@@ -60,8 +60,9 @@ test("a redirect with visitor headers lands in its aggregate, keeping only class
   const countries = group(res.body, "Countries");
   assert.equal(countries.reduce((sum, s) => sum + Number(s.split(" ").at(-1)), 0), 3);
   for (const s of countries) assert.match(s, /^([A-Z][A-Z0-9]|Tor|Unknown) \d+$/);
-  const today = group(res.body, "Last 14 days").at(-1);
-  assert.match(today, / 3$/);
+  const days = [...res.body.matchAll(/<li class="day"[^>]*><span class="visually-hidden">([^<]*)</g)].map((m) => m[1]);
+  assert.equal(days.length, 14);
+  assert.match(days.at(-1), /^[A-Z][a-z]{2} \d{1,2}: 3 clicks$/);
   for (const leak of ["SECRET", "item?id", "iPhone OS", "curl/"]) assert.ok(!res.body.includes(leak), leak);
 });
 
