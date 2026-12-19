@@ -27,10 +27,7 @@ ATTEMPTS = 5
 MAX_URL = 2048
 PORTS = {"http": 80, "https": 443}
 
-ALIAS_RULE = (
-    "Use 3–32 lowercase letters, digits or hyphens for the alias, "
-    "starting and ending with a letter or digit."
-)
+ALIAS_RULE = "Use 3 to 32 letters, digits or hyphens."
 SAVE_FAILED = "Something went wrong saving your link. Try again."
 
 # "localhost:3000/x" parses with scheme "localhost"; a dot before the colon or
@@ -40,12 +37,21 @@ HOST = re.compile(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*")
 
 
 class LinkRow(TypedDict):
-    """A row as LIST selects it and `create` returns it."""
+    """A row as LIST selects it."""
 
     id: int
     code: str
     url: str
     clicks: int
+
+
+class Ticket(TypedDict):
+    """A link as TICKET selects it."""
+
+    code: str
+    url: str
+    clicks: int
+    created_at: str
 
 
 # The parts of a D1 binding Tuck calls. workers-runtime-sdk converts results
@@ -178,10 +184,27 @@ def parse_alias(raw: str) -> str | None:
     if not alias:
         return None
     if not CODE_RE.match(alias):
-        raise Rejected(ALIAS_RULE, field="alias")
+        raise Rejected(f"{_alias_problem(alias)} {ALIAS_RULE}", field="alias")
     if alias in RESERVED:
         raise Rejected("That alias is reserved. Try another.", 409, field="alias")
     return alias
+
+
+def _alias_problem(alias: str) -> str:
+    """Name what is wrong with an alias CODE_RE refused, so the rule that
+    follows reads as the fix."""
+    bad = list(dict.fromkeys(
+        "a space" if c.isspace() else f"a “{c}”"
+        for c in alias if not (c.isascii() and (c.isalnum() or c == "-"))
+    ))
+    if bad:
+        listed = ", ".join(bad[:-1]) + " and " + bad[-1] if len(bad) > 1 else bad[0]
+        return f"That alias has {listed}."
+    if len(alias) < 3:
+        return "That alias is too short."
+    if len(alias) > 32:
+        return "That alias is too long."
+    return "That alias starts or ends with a hyphen."
 
 
 def new_code() -> str:
@@ -199,22 +222,23 @@ INSERT = (
 REDIRECT = "UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url"
 LOOKUP = "SELECT url FROM links WHERE code = ?"
 LIST = "SELECT id, code, url, clicks FROM links ORDER BY created_at DESC, id DESC"
+TICKET = "SELECT code, url, clicks, created_at FROM links WHERE code = ?"
 
 
 async def _first(db: D1Database, sql: str, *args: object) -> dict[str, Any] | None:
     return await db.prepare(sql).bind(*args).first()
 
 
-async def create(db: D1Database, url: str, alias: str | None) -> LinkRow:
-    """Insert a link and return its new row, or raise `Rejected` (409 or 503)."""
+async def create(db: D1Database, url: str, alias: str | None) -> str:
+    """Insert a link and return its code, or raise `Rejected` (409 or 503)."""
     if alias is not None:
-        if (saved := await _first(db, INSERT, alias, url)) is None:
+        if await _first(db, INSERT, alias, url) is None:
             raise Rejected("That alias is taken. Try another.", 409, field="alias")
-        return {"id": saved["id"], "code": alias, "url": url, "clicks": 0}
+        return alias
     for _ in range(ATTEMPTS):
         code = new_code()
-        if code not in RESERVED and (saved := await _first(db, INSERT, code, url)):
-            return {"id": saved["id"], "code": code, "url": url, "clicks": 0}
+        if code not in RESERVED and await _first(db, INSERT, code, url):
+            return code
     # Nothing the user typed is wrong, so no field is marked invalid.
     raise Rejected(SAVE_FAILED, 503, field=None)
 
@@ -228,3 +252,8 @@ async def destination(db: D1Database, code: str, *, count: bool) -> str | None:
 async def all_links(db: D1Database) -> list[LinkRow]:
     # LIST selects exactly LinkRow's columns.
     return cast(list[LinkRow], (await db.prepare(LIST).all()).results)
+
+
+async def ticket(db: D1Database, code: str) -> Ticket | None:
+    # TICKET selects exactly Ticket's columns, and never counts a click.
+    return cast(Ticket | None, await _first(db, TICKET, code))

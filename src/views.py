@@ -1,7 +1,8 @@
 """Pages and fragments. Every id, class and data- name is in contract.html.
 
 Values go through `h`, so they are escaped. The stored destination is only
-text or a `title`; the short URL itself is the link that opens it.
+text or a `title`, never an href; only the ticket's Open icon links to the
+short URL.
 """
 
 from __future__ import annotations
@@ -9,8 +10,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import re
+from datetime import datetime
 
-from links import CODE_RE, RESERVED, LinkRow, Rejected
+from links import LinkRow, Rejected, Ticket
 from markup import Markup, h, join
 
 # Without JS, Copy cannot copy. The CSP in entry.py allows this by hash.
@@ -28,7 +30,7 @@ PAGE = """<!doctype html>
 content="Tuck turns long URLs into short links and counts every click.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#e7f0e3" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#111528" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#131715" media="(prefers-color-scheme: dark)">
 <title>Tuck</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/tuck.css">
@@ -71,36 +73,24 @@ href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></foote
 
 # settle:0ms: htmx applies autofocus when a swap settles, 20 ms later by
 # default, so keys typed after the response would land in the old focus.
+# Each label wraps its field, so a click on the prefix focuses the alias.
 FORM = """<form id="create-form" class="create" action="/links" method="post"
-{state}{oob}hx-post="/links" hx-target="#links"
-hx-swap="outerHTML transition:true settle:0ms" hx-sync="this:drop">
+{state}hx-post="/links" hx-swap="outerHTML settle:0ms" hx-sync="this:drop">
 <div class="composer">
-<div class="field">
-<label class="field-label" for="url">Long URL</label>
+<label class="field" for="url"><span class="field-label">Long URL</span>
 <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
 autocapitalize="none" autocorrect="off" spellcheck="false"
-placeholder="https://" value="{url}"{url_invalid}>
-</div>
-<button class="button button-primary" type="submit" \
-data-pending-label="Shortening…"{submit_focus}>Shorten</button>
-</div>
-<label class="preview" for="alias">
-<span class="preview-label">Your link</span>
-<span class="preview-url">
-<span class="field-prefix"><bdi>{host}/</bdi></span>
-<span class="visually-hidden">custom alias (optional, empty for a random code)</span>
-<span class="slug">
+placeholder="https://" value="{url}"{url_invalid}></label>
+<label class="field" for="alias"><span class="field-label">Alias, optional</span>
+<span class="field-prefix"><bdi>{host}/</bdi></span>\
 <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"
 autocapitalize="none" autocorrect="off" spellcheck="false"
-placeholder="random" value="{alias}"{alias_state}>
-{pencil}
-</span>
-</span>
-</label>
+placeholder="random" value="{alias}"{alias_invalid}></label>
+</div>
 <p id="form-error" class="form-error" data-network-error="Could not reach Tuck. \
 Check your connection and try again.">{message}</p>
-<p id="alias-hint" class="field-hint">Leave empty for a random code, or type \
-3 to 32 letters, digits or hyphens. Saved in lowercase.</p>
+<button class="button button-primary" type="submit" \
+data-pending-label="Shortening…"{submit_focus}>Shorten</button>
 </form>
 """
 
@@ -116,50 +106,38 @@ def icon(box: int, path: str, width: float) -> Markup:
 
 
 ERROR_ICON = icon(16, "M8 1.5l7 13H1z M8 6v4 M8 11.5v1.5", 1.5)
-PENCIL_ICON = icon(16, "M10.5 2.5l3 3L6 13l-3.5.5L3 10z M9 4l3 3", 1.5)
 COPY_ICON = icon(16, "M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3", 1.5)
 SHARE_ICON = icon(16, "M8 10V1.5 M5 4.5l3-3 3 3 M5 7.5H3.5v7h9v-7H11", 1.5)
-QR_ICON = icon(16, "M2.5 2.5h4v4h-4z M9.5 2.5h4v4h-4z M2.5 9.5h4v4h-4z "
-               "M9.5 9.5v4 M13.5 9.5v4 M11.5 11.5v.01", 1.5)
 CLICKS_ICON = icon(16, "M3 2.5l3.6 10 1.7-4.2 4.2-1.7z M9 9l4 4", 1.5)
 REFRESH_ICON = icon(24, "M21 4v6h-6 M19.4 15a8 8 0 1 1-1.74-8.66L21 10", 2)
+CHEVRON_ICON = icon(16, "M6 3.5l4.5 4.5L6 12.5", 1.5)
+BACK_ICON = icon(16, "M10 3.5L5.5 8l4.5 4.5", 1.5)
+MORE_ICON = icon(16, "M3.5 6l4.5 4.5L12.5 6", 1.5)
+PLUS_ICON = icon(16, "M8 3v10 M3 8h10", 1.5)
+OPEN_ICON = icon(16, "M5 11l6-6 M6 5h5v5", 1.5)
+SAVE_ICON = icon(16, "M8 2v8 M4.5 6.5L8 10l3.5-3.5 M2.5 13.5h11", 1.5)
+IMAGE_ICON = icon(16, "M2.5 3.5h11v9h-11z M2.5 10.5l3.5-3.5 3 3 2-2 2.5 2.5", 1.5)
+PRINT_ICON = icon(16, "M4.5 6V2.5h7V6 M4.5 11.5h-2V6h11v5.5h-2 M4.5 9.5h7v4h-7z", 1.5)
 
 # tuck.css lays the table out as blocks and grids, which drops table semantics
 # in some browsers (Safari), so every element states its role.
-ROW = """<tr id="link-{id}" class="link" role="row"{state}{long} \
-style="view-transition-name: link-{id}">
-<td class="link-short" role="cell">{link}{badge}</td>
+ROW = """<tr id="link-{id}" class="link" role="row"{long}>
+<td class="link-short" role="cell">{link}</td>
 <td class="link-dest" role="cell"><span class="link-url" title="{url}">{url}</span></td>
 <td class="link-count" role="cell" title="Clicks">{clicks}\
 <span class="visually-hidden">Clicks </span><span data-count>{count}</span></td>
-<td class="link-actions" role="cell">{copy}
-{more}</td>
+<td class="link-actions" role="cell"><span class="chevron">{chevron}</span>{copy}</td>
 </tr>
 """
-# The short URL is the link that opens it, so opening counts a click. The
-# stored destination is only ever text. The scheme stays in the text for a
-# manual copy but is not shown; the bdi keeps the rest left to right when
-# tuck.css cuts a long host from its start.
-SHORT = """<a class="short" href="{short}" target="_blank" rel="noopener noreferrer" \
-aria-label="{short} (opens in a new tab)"{focus}>\
-<code data-short-url><span class="short-scheme">{scheme}://</span>\
-<bdi>{rest}</bdi></code></a>"""
+# The row's link opens its ticket; tuck.css stretches it over the row. The
+# scheme stays in the text for a manual copy but is not shown; the bdi keeps
+# the rest left to right when tuck.css cuts a long host from its start.
+SHORT_TEXT = """<code data-short-url><span class="short-scheme">{scheme}://</span>\
+<bdi>{rest}</bdi></code>"""
+SHORT = """<a class="short" href="/links/{code}" \
+aria-label="Details for {short}">{text}</a>"""
 COPY = """<button class="button copy" type="button" data-copy="{short}" \
-aria-label="Copy {short}" title="Copy"{focus}>{icon}</button>"""
-# Both need JS: tuck.css shows each only under a flag that app.ts sets.
-MORE = """<button class="button share" type="button" data-share="{short}" \
-aria-label="Share {short}" title="Share">{share}</button>
-<button class="button qr-open" type="button" data-qr="{short}" \
-aria-label="QR code for {short}" title="QR code">{qr}</button>"""
-# app.ts draws the code and opens this as a modal; the form closes it.
-QR_DIALOG = Markup("""<dialog id="qr" class="qr" aria-labelledby="qr-title" \
-closedby="any">
-<h2 id="qr-title" class="qr-title">QR code</h2>
-<svg id="qr-code" class="qr-code" role="img"></svg>
-<code id="qr-url" class="qr-url"></code>
-<form method="dialog"><button class="button">Close</button></form>
-</dialog>
-""")
+aria-label="Copy {short}" title="Copy">{icon}</button>"""
 
 TABLE = """<table class="links-table" role="table">
 <thead role="rowgroup">
@@ -184,17 +162,10 @@ LINKS_HEAD = h(
     icon=REFRESH_ICON,
 )
 
-UNAVAILABLE = """<div class="unavailable">
+UNAVAILABLE = Markup("""<div class="unavailable">
 <p>The full list could not load. Refresh to try again.</p>
-{saved}</div>
-"""
-# The no-JS hand-off when the list cannot be read. ?created= is only a query
-# parameter, so it claims no save; it is shown only as a well-formed code,
-# escaped, so a crafted link can show nothing else.
-SAVED = """<p>Tuck could not confirm this link was saved. Open it to check: \
-{link}
-{copy}</p>
-"""
+</div>
+""")
 
 EMPTY = Markup(
     '<p class="empty">No links yet. The first one you shorten lands here with '
@@ -209,14 +180,57 @@ Check the address, or make a new one.</p>
 </main>
 """)
 
+# The ticket of one link. The destination is text, never an href; Open is the
+# only link to the short URL, so opening it counts a click. Share, the code
+# and its save menu need JS: tuck.css shows each only under a flag that
+# app.ts sets.
+TICKET = """<main class="ticket">
+<div class="ticket-nav">
+<a id="back" class="button" href="/">{back}Links</a>
+<a class="button" href="/">{plus}Shorten another</a>
+</div>
+<div class="ticket-card">
+<div class="ticket-main">
+<div class="ticket-head">
+<h1 class="ticket-title" tabindex="-1"{created}>{text}</h1>
+<a class="button ticket-open" href="{short}" target="_blank" rel="noopener noreferrer" \
+aria-label="Open {short} in a new tab" title="Open {short} in a new tab">{open}</a>
+</div>
+<dl class="ticket-facts">
+<div class="ticket-dest"><dt>Goes to</dt><dd>{url}</dd></div>
+<div><dt>Code</dt><dd>{code}</dd></div>
+<div><dt>Created</dt><dd><time datetime="{iso}">{when}</time></dd></div>
+<div><dt>Clicks</dt><dd data-count>{clicks}</dd></div>
+</dl>
+<div class="ticket-actions">
+<button class="button button-primary copy" type="button" data-copy="{short}">\
+{copy}Copy link</button>
+<button class="button share" type="button" data-share="{short}">{share}\
+<span class="share-label">Share</span></button>
+</div>
+</div>
+<div class="ticket-qr">
+<svg id="qr-code" class="qr-code" role="img" aria-label="QR code for {short}" \
+data-qr="{short}"></svg>
+<div class="save">
+<button id="save-image" class="button" type="button">{save}Save image</button>
+<button class="button save-more" type="button" popovertarget="save-menu" \
+aria-label="Copy image or print" title="Copy image or print">{more}</button>
+<div id="save-menu" class="save-menu" popover>
+<button id="copy-image" class="button" type="button">{image}Copy image</button>
+<button id="print" class="button" type="button">{print}Print</button>
+</div>
+</div>
+</div>
+</div>
+</main>
+<div id="announce" class="visually-hidden" role="status" aria-live="polite"></div>
+"""
+# After a create, the heading takes focus and reads the badge with the link.
+CREATED = (Markup(" autofocus"), Markup('<span class="badge">Created</span> '))
+
 # autofocus moves focus to the field at fault, which reads out its description.
 INVALID = Markup(' aria-invalid="true" aria-describedby="form-error" autofocus')
-JUST_CREATED = (
-    Markup(' data-state="just-created"'),
-    Markup(' <span class="badge">Just created</span>'),
-)
-HINTED = Markup(' aria-describedby="alias-hint"')
-AUTOFOCUS = Markup(" autofocus")
 SUBMIT_FOCUS = Markup(' aria-describedby="form-error" autofocus')
 
 
@@ -229,95 +243,79 @@ def page(main: Markup, cookie: str | None) -> Markup:
 
 
 def form(origin: str, url: str = "", alias: str = "",
-         error: Rejected | None = None, *, oob: bool = False) -> Markup:
+         error: Rejected | None = None) -> Markup:
     field = error.field if error else None
     return h(
         FORM,
         state=Markup('data-state="error" ' if error else ""),
-        oob=Markup('hx-swap-oob="true" ' if oob else ""),
         url=url,
         url_invalid=INVALID if field == "url" else "",
         # A failed save blames no field: Shorten takes focus and reads the error.
         submit_focus=SUBMIT_FOCUS if error and field is None else "",
-        # The label wraps the prefix, so a click on it focuses the input.
         host=origin.partition("://")[2],
         alias=alias,
-        alias_state=INVALID if field == "alias" else HINTED,
-        pencil=PENCIL_ICON,
+        alias_invalid=INVALID if field == "alias" else "",
         message=join([ERROR_ICON, str(error)]) if error else "",
     )
 
 
-def controls(short: str, focus: str) -> dict[str, Markup]:
+def short_text(short: str) -> Markup:
     scheme, _, rest = short.partition("://")
-    return {
-        "link": h(SHORT, short=short, scheme=scheme, rest=rest,
-                  focus=AUTOFOCUS if focus == "link" else ""),
-        "copy": h(COPY, short=short, icon=COPY_ICON,
-                  focus=AUTOFOCUS if focus == "copy" else ""),
-    }
+    return h(SHORT_TEXT, scheme=scheme, rest=rest)
 
 
-def row(origin: str, link: LinkRow, created: str | None, focus: str) -> Markup:
-    is_new = link["code"] == created
-    state, badge = JUST_CREATED if is_new else ("", "")
+def row(origin: str, link: LinkRow) -> Markup:
     short = f"{origin}/{link['code']}"
-    return h(ROW, id=int(link["id"]), state=state, badge=badge,
-             **controls(short, focus if is_new else ""),
-             more=h(MORE, short=short, share=SHARE_ICON, qr=QR_ICON),
-             clicks=CLICKS_ICON,
+    return h(ROW, id=int(link["id"]),
+             link=h(SHORT, code=link["code"], short=short, text=short_text(short)),
+             copy=h(COPY, short=short, icon=COPY_ICON),
+             chevron=CHEVRON_ICON, clicks=CLICKS_ICON,
              # Past this length a phone row has no room for the count beside it.
              long=Markup(" data-long-code" if len(link["code"]) > 28 else ""),
              url=link["url"], count=int(link["clicks"]))
 
 
-def links_section(origin: str, links: list[LinkRow], created: str | None = None,
-                  *, unavailable: bool = False, focus: str = "link") -> Markup:
-    # One autofocus per page: htmx focuses Copy after the swap; a full page
-    # (the no-JS hand-off, where Copy is hidden) focuses the short link.
-    rows = join(row(origin, link, created, focus) for link in links)
+def links_section(origin: str, links: list[LinkRow], *,
+                  unavailable: bool = False) -> Markup:
     state = "unavailable" if unavailable else "list" if links else "empty"
-    saved = not links and created and CODE_RE.match(created) and created not in RESERVED
-    link = h(SAVED, **controls(f"{origin}/{created}", "link")) if saved else ""
-    note = h(UNAVAILABLE, saved=link)
     return h(
         '<section id="links" class="links" data-state="{state}" '
         'aria-labelledby="links-title">\n'
-        '{head}{note}{body}</section>\n',
+        '{head}{body}</section>\n',
         head=LINKS_HEAD,
         state=state,
-        note=note if unavailable else "",
-        body=h(TABLE, rows=rows) if links else "" if unavailable else EMPTY,
+        body=UNAVAILABLE if unavailable else h(
+            TABLE, rows=join(row(origin, link) for link in links)) if links else EMPTY,
     )
 
 
 def home(origin: str, links: list[LinkRow] | None, cookie: str | None,
-         created: str | None = None, form_html: Markup | None = None) -> Markup:
-    # None means the list could not be read: the page still has #links, which
-    # the form targets, in its unavailable state.
+         form_html: Markup | None = None) -> Markup:
+    # None means the list could not be read: the page still has #links, shown
+    # as unavailable.
     main = h(
         '<main class="workspace">\n<h1 class="lede">Tuck a long link into a short '
         'one.</h1>\n{form}{links}</main>\n<div id="announce" '
-        'class="visually-hidden" role="status" aria-live="polite"></div>\n{qr}',
-        qr=QR_DIALOG,
+        'class="visually-hidden" role="status" aria-live="polite"></div>\n',
         form=form_html or form(origin),
-        links=links_section(origin, links or [], created, unavailable=links is None),
+        links=links_section(origin, links or [], unavailable=links is None),
     )
     return page(main, cookie)
 
 
-def created_fragment(origin: str, links: list[LinkRow] | None,
-                     link: LinkRow) -> Markup:
-    # htmx swaps the list; the fresh form and the announcement ride along out of
-    # band.
-    # The link is saved even when the list read after it failed (None), so the
-    # new row is shown on its own and the list says it is unavailable.
-    return join([
-        links_section(origin, links or [link], link["code"],
-                      unavailable=links is None, focus="copy"),
-        form(origin, oob=True),
-        announce("Short link created"),
-    ])
+def ticket(origin: str, link: Ticket, cookie: str | None, created: bool) -> Markup:
+    short = f"{origin}/{link['code']}"
+    # D1 stores UTC as 2026-12-19T10:42:13.000Z; app.ts shows it in local time.
+    at = datetime.fromisoformat(link["created_at"])
+    when = f"{at.day} {at:%b %Y, %H:%M} UTC"
+    focus, badge = CREATED if created else ("", "")
+    return page(h(
+        TICKET, created=focus, text=join([badge, short_text(short)]), short=short,
+        url=link["url"], code=link["code"], iso=link["created_at"], when=when,
+        clicks=int(link["clicks"]), back=BACK_ICON, plus=PLUS_ICON, open=OPEN_ICON,
+        copy=COPY_ICON, share=SHARE_ICON, save=SAVE_ICON, more=MORE_ICON,
+        image=IMAGE_ICON, print=PRINT_ICON,
+    ), cookie)
 
 
 def announce(text: str) -> Markup:
