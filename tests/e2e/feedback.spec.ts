@@ -1,5 +1,6 @@
 // Polish round: where focus and messages land after an alias error, and
 // feedback that used to be missing or to flicker.
+import type { Page } from "@playwright/test";
 import { create, expect, field, formError, aliasField, shorten, test, uniqueUrl } from "./fixtures";
 
 test("an alias error puts focus in the alias field and shows the message under it", async ({ page }, info) => {
@@ -179,4 +180,41 @@ test("the corner folds once per saved link and respects reduced motion", async (
   await page.emulateMedia({ reducedMotion: "reduce" });
   await create(page, uniqueUrl(info));
   expect(await count()).toBe(6);
+});
+
+// htmx applies autofocus when the swap settles, 20 ms after the swap by
+// default. A MutationObserver runs before the next paint, so it sees what
+// has focus on the first frame that shows the change: keys typed from then
+// on must land where the swap puts focus, not where focus was before.
+async function focusOnFirstFrame(page: Page, shown: string) {
+  await page.evaluate((sel) => {
+    const w = window as unknown as { focusSeen?: string };
+    new MutationObserver((_, observer) => {
+      const el = document.querySelector(sel);
+      if (!el?.textContent?.trim()) return;
+      observer.disconnect();
+      const active = document.activeElement;
+      w.focusSeen = active?.id || active?.getAttribute("aria-label") || active?.tagName;
+    }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+  }, shown);
+  return () => page.evaluate(() => (window as unknown as { focusSeen?: string }).focusSeen);
+}
+
+test("focus is on the field at fault on the first frame that shows the error", async ({ page }, info) => {
+  await page.goto("/");
+  await field(page).fill(uniqueUrl(info));
+  await aliasField(page).fill("links");
+  const seen = await focusOnFirstFrame(page, "#form-error");
+  await field(page).press("Enter");
+  await expect(formError(page)).toContainText("reserved");
+  expect(await seen()).toBe("alias");
+});
+
+test("focus is on Copy on the first frame that shows the new row", async ({ page }, info) => {
+  await page.goto("/");
+  await field(page).fill(uniqueUrl(info));
+  const seen = await focusOnFirstFrame(page, ".link[data-state] .badge");
+  await field(page).press("Enter");
+  await expect(page.locator(".link[data-state]")).toHaveCount(1);
+  expect(await seen()).toMatch(/^Copy/);
 });

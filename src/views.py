@@ -69,9 +69,11 @@ href="https://github.com/gudnuf/tuck-link-shortener">Source on GitHub</a></foote
 </html>
 """
 
+# settle:0ms: htmx applies autofocus when a swap settles, 20 ms later by
+# default, so keys typed after the response would land in the old focus.
 FORM = """<form id="create-form" class="create" action="/links" method="post"
-{state}{oob}hx-post="/links" hx-target="#links" hx-swap="outerHTML transition:true"
-hx-sync="this:drop">
+{state}{oob}hx-post="/links" hx-target="#links"
+hx-swap="outerHTML transition:true settle:0ms" hx-sync="this:drop">
 <div class="composer">
 <div class="field">
 <label class="field-label" for="url">Long URL</label>

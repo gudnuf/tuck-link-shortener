@@ -122,21 +122,21 @@ describe("htmx create", () => {
     assert.match(res.body, /https:\/\/example\.com\/htmx/);
   });
 
-  test("422 retargets the form with outerHTML", async () => {
+  test("422 retargets the form with outerHTML, settled at once", async () => {
     const res = await c.post({ url: "example.com/x" }, { "hx-request": "true" });
     assert.equal(res.status, 422);
     assert.equal(res.headers.get("hx-retarget"), "#create-form");
-    assert.equal(res.headers.get("hx-reswap"), "outerHTML");
+    assert.equal(res.headers.get("hx-reswap"), "outerHTML settle:0ms");
     assert.match(res.body, /id="create-form"/);
     assert.equal(formErrorText(res.body), "Add https:// to the start of the link.");
   });
 
-  test("409 retargets the form with outerHTML", async () => {
+  test("409 retargets the form with outerHTML, settled at once", async () => {
     await c.create("https://example.com/first-owner", "htmx-taken");
     const res = await c.post({ url: "https://example.com/second", alias: "htmx-taken" }, { "hx-request": "true" });
     assert.equal(res.status, 409);
     assert.equal(res.headers.get("hx-retarget"), "#create-form");
-    assert.equal(res.headers.get("hx-reswap"), "outerHTML");
+    assert.equal(res.headers.get("hx-reswap"), "outerHTML settle:0ms");
     assert.match(res.body, /id="create-form"/);
     assert.equal(formErrorText(res.body), "That alias is taken. Try another.");
   });
@@ -399,7 +399,7 @@ describe("database failure", () => {
       const hx = await c.post({ url: "https://example.com/while-down" }, { "hx-request": "true" });
       assert.equal(hx.status, 503);
       assert.equal(hx.headers.get("hx-retarget"), "#create-form");
-      assert.equal(hx.headers.get("hx-reswap"), "outerHTML");
+      assert.equal(hx.headers.get("hx-reswap"), "outerHTML settle:0ms");
       assert.match(hx.body, /id="create-form"/);
 
       const redirect = await c.request(`/${code}`);
