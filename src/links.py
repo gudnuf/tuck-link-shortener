@@ -68,7 +68,7 @@ def _is_loopback(host: str) -> bool:
 def _parse(url: str) -> Any:
     try:
         return URL.new(url)
-    except Exception:  # JsException: the browser's parser refused it
+    except Exception:  # a JsException: the WHATWG parser refused it
         return None
 
 
