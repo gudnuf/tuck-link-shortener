@@ -101,12 +101,14 @@ async function syncOnce() {
 
 // Starts `pywrangler dev` on one port and waits until our own wrangler holds
 // it and answers. Resolves either way; the caller decides what a failure means.
-async function launch(stateDir, port, readyTimeoutMs) {
+async function launch(stateDir, port, vars, envFile, readyTimeoutMs) {
   const inspector = await freePort(9700, 9999);
   const child = spawn(
     "uv",
     ["run", "pywrangler", "dev", "--persist-to", stateDir, "--port", String(port),
-      "--inspector-port", String(inspector)],
+      "--inspector-port", String(inspector),
+      ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`]),
+      ...(envFile ? ["--env-file", envFile] : [])],
     { cwd: ROOT, env: ENV, detached: true, stdio: ["ignore", "pipe", "pipe"] },
   );
   live.add(child);
@@ -139,7 +141,9 @@ async function launch(stateDir, port, readyTimeoutMs) {
   return { child, exited, origin, ready, log: () => log };
 }
 
-export async function startTuck({ stateDir, port, readyTimeoutMs = 180_000 } = {}) {
+// `vars` become `--var KEY:VALUE` flags (Worker env bindings), e.g. paid mode.
+// `envFile` is passed as `--env-file`: secrets go there, off the command line.
+export async function startTuck({ stateDir, port, vars = {}, envFile, readyTimeoutMs = 180_000 } = {}) {
   exitOnSignals();
   await syncOnce();
   stateDir = resolve(stateDir ?? tempState());
@@ -159,7 +163,7 @@ export async function startTuck({ stateDir, port, readyTimeoutMs = 180_000 } = {
   let child, exited, origin, log, ready;
   for (let attempt = 1; ; attempt++) {
     const tryPort = pickPort ? await freePort() : port;
-    ({ child, exited, origin, log, ready } = await launch(stateDir, tryPort, readyTimeoutMs));
+    ({ child, exited, origin, log, ready } = await launch(stateDir, tryPort, vars, envFile, readyTimeoutMs));
     if (ready) break;
     killGroup(child, "SIGKILL");
     live.delete(child);

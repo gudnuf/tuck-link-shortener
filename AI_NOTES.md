@@ -24,6 +24,7 @@ Every decision, with its time, owner and reason, is logged in [docs/process/DECI
 - **`no-referrer` broke the no-JS form.** With the common hardening choice `Referrer-Policy: no-referrer`, Chromium sends `Origin: null` on the plain form POST, and Tuck's own cross-site check returns 403. The no-JS E2E variant failed with it; the policy is `strict-origin-when-cross-origin`, and a test now pins it.
 - **A double-submit race.** The test lane found a rapid double click could create two rows: htmx re-enabled the button before the swap finished. The fix (`a90d396`) keeps the form pending until the swap; the repeated test went from 74/80 to 80/80.
 - **A simplification removed a rule it thought was redundant.** The pass dropped the reduced-motion rule for view-transition pseudo-elements, assuming zeroed durations covered it. The reduced-motion E2E then failed about 1 run in 12; the lane traced it, restored the rule and showed 210/210 on repeat.
+- **A wallet timing gap.** The wallet could spend up to 40 s on mint calls before writing the swap record that the Worker's 30 s grace assumed was already there, so a slow mint could take a token for an alias that was reserved again. The PR #4 review caught it; a fake mint that answers 400 ms late now shows the wallet giving up unsent once its budget passes (10 s in production), and the grace is 40 s.
 
 ## How output is verified
 

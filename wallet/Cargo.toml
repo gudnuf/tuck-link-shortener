@@ -1,0 +1,36 @@
+[package]
+name = "wallet"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+# Crash points and a non-Testnut mint URL, for tests only.
+test-hooks = []
+
+# Exact pins: settlement behavior was verified against this CDK source.
+[dependencies]
+axum = "=0.8.9"
+bip39 = "=2.2.2"
+cdk = { version = "=0.18.8", default-features = false, features = ["wallet"] }
+cdk-sqlite = { version = "=0.18.8", default-features = false, features = ["wallet"] }
+# Same version and feature as cdk-sqlite, so one SQLite is linked.
+rusqlite = { version = "=0.31.0", features = ["bundled"] }
+serde = "=1.0.230"
+serde_json = "=1.0.157"
+subtle = "=2.6.1"
+tokio = { version = "=1.54.2", features = ["macros", "rt-multi-thread", "net", "sync", "time"] }
+tracing = "=0.1.45"
+tracing-subscriber = { version = "=0.3.24", default-features = false, features = ["fmt", "std", "registry"] }
+uuid = { version = "=1.29.3", features = ["v4"] }
+wallet-contract = { path = "../contract/rust" }
+
+[dev-dependencies]
+bip39 = { version = "=2.2.2", features = ["rand"] }
+http-body-util = "=0.1.5"
+# The live E2E payer (examples/payer.rs) posts to the Worker; same pin as bot/.
+reqwest = { version = "=0.13.5", default-features = false, features = ["form"] }
+tempfile = "=3.27.0"
+tower = { version = "=0.5.3", features = ["util"] }
+# The tests turn on the crash hooks and the mint URL override.
+wallet = { path = ".", features = ["test-hooks"] }

@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# The local paid stack (PLAN.md §9), Testnut only: the wallet service on
+# loopback and Tuck with PAID_MODE=on; with --bot, also a local
+# nostr-rs-relay and the Nostr bot.
+#   npm run dev:paid            or   scripts/paid-dev [--bot]
+# State lives in TUCK_PAID_STATE (default state/paid, git-ignored). The test
+# mnemonic is created there once (mode 0600) because the wallet's proofs
+# belong to it; the bearer secrets are fresh on every run. Nothing secret is
+# printed or passed on a command line. Ctrl-C stops every process group.
+# Ports: TUCK_PORT (8787), TUCK_WALLET_PORT (8790), TUCK_RELAY_PORT (7777).
+set -euo pipefail
+
+log() { printf 'paid-dev: %s\n' "$*" >&2; }
+die() { log "error: $*"; exit 1; }
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+BOT=0
+for arg in "$@"; do
+  case "$arg" in
+    --bot) BOT=1 ;;
+    -h | --help) sed -n '2,10p' "$0"; exit 0 ;;
+    *) die "unknown argument '$arg' (expected --bot)" ;;
+  esac
+done
+
+# Rust and nostr-rs-relay come from the flake's dev shell.
+if ! command -v cargo >/dev/null 2>&1 || ! command -v nostr-rs-relay >/dev/null 2>&1; then
+  [ -z "${TUCK_PAID_DEV_NIX:-}" ] || die "cargo or nostr-rs-relay missing in the dev shell"
+  command -v nix >/dev/null 2>&1 || die "needs cargo and nostr-rs-relay, or nix for the dev shell"
+  TUCK_PAID_DEV_NIX=1 exec nix develop -c "$0" "$@"
+fi
+
+umask 077
+STATE="${TUCK_PAID_STATE:-state/paid}"
+mkdir -p "$STATE"
+chmod 700 "$STATE"
+STATE="$(cd "$STATE" && pwd -P)"
+PORT="${TUCK_PORT:-8787}"
+WALLET_PORT="${TUCK_WALLET_PORT:-8790}"
+RELAY_PORT="${TUCK_RELAY_PORT:-7777}"
+
+port_in_use() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+for p in "$WALLET_PORT" "$PORT" $([ "$BOT" = 1 ] && echo "$RELAY_PORT"); do
+  if port_in_use "$p"; then die "port $p is already in use"; fi
+done
+
+packages=(-p wallet)
+if [ "$BOT" = 1 ]; then packages+=(-p bot); fi
+log "building ${packages[*]} (release)"
+cargo build --release --locked "${packages[@]}" >&2
+
+MNEMONIC_FILE="$STATE/wallet.mnemonic"
+if [ ! -f "$MNEMONIC_FILE" ]; then
+  target/release/wallet new-test-mnemonic "$MNEMONIC_FILE"
+  log "created a test mnemonic in $MNEMONIC_FILE (0600)"
+fi
+random_hex() { od -An -tx1 -N32 /dev/urandom | tr -d ' \n'; }
+WALLET_SECRET="$(random_hex)"
+BOT_SECRET="$(random_hex)"
+# Read by wrangler through --env-file; rewritten on every run.
+rm -f "$STATE/worker.env"
+printf 'PAID_MODE=on\nWALLET_URL=http://127.0.0.1:%s\nWALLET_SECRET=%s\nBOT_SECRET=%s\n' \
+  "$WALLET_PORT" "$WALLET_SECRET" "$BOT_SECRET" >"$STATE/worker.env"
+
+# Each child runs in its own process group (job control on), so one signal
+# per group reaches everything it started (bootstrap stops its own server).
+groups=()
+start() { set -m; "$@" </dev/null & groups+=($!); set +m; }
+
+stop() {
+  trap - INT TERM EXIT
+  log "stopping ${#groups[@]} process group(s)"
+  for g in "${groups[@]}"; do kill -TERM -- "-$g" 2>/dev/null || true; done
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    alive=0
+    for g in "${groups[@]}"; do kill -0 -- "-$g" 2>/dev/null && alive=1; done
+    [ "$alive" = 0 ] && break
+    sleep 0.5
+  done
+  for g in "${groups[@]}"; do kill -KILL -- "-$g" 2>/dev/null || true; done
+}
+trap 'stop; exit 130' INT
+trap 'stop; exit 143' TERM
+trap stop EXIT
+
+wait_port() {
+  local what=$1 port=$2 group=$3
+  for _ in $(seq 1 600); do
+    port_in_use "$port" && return 0
+    kill -0 "$group" 2>/dev/null || die "$what exited before listening on $port"
+    sleep 0.25
+  done
+  die "$what did not listen on $port"
+}
+
+# The secrets reach the children through the environment only.
+export TUCK_WALLET_TEST_MNEMONIC
+TUCK_WALLET_TEST_MNEMONIC="$(cat "$MNEMONIC_FILE")"
+
+log "starting the wallet on 127.0.0.1:$WALLET_PORT (Testnut)"
+TUCK_WALLET_SECRET="$WALLET_SECRET" TUCK_WALLET_STATE="$STATE/wallet" \
+  TUCK_WALLET_ADDR="127.0.0.1:$WALLET_PORT" start target/release/wallet
+wait_port wallet "$WALLET_PORT" "${groups[0]}"
+
+log "starting Tuck in paid mode on port $PORT"
+TUCK_STATE="$STATE/d1" TUCK_PORT="$PORT" TUCK_ENV_FILE="$STATE/worker.env" start scripts/bootstrap
+wait_port Tuck "$PORT" "${groups[1]}"
+
+if [ "$BOT" = 1 ]; then
+  mkdir -p "$STATE/relay"
+  printf '[info]\nrelay_url = "ws://127.0.0.1:%s/"\n[database]\ndata_directory = "%s"\n[network]\naddress = "127.0.0.1"\nport = %s\n' \
+    "$RELAY_PORT" "$STATE/relay" "$RELAY_PORT" >"$STATE/relay/config.toml"
+  log "starting nostr-rs-relay on ws://127.0.0.1:$RELAY_PORT"
+  start nostr-rs-relay --config "$STATE/relay/config.toml"
+  wait_port relay "$RELAY_PORT" "${groups[2]}"
+  log "starting the bot"
+  TUCK_BOT_RELAYS="ws://127.0.0.1:$RELAY_PORT" TUCK_BOT_WORKER="http://localhost:$PORT" \
+    TUCK_BOT_DB="$STATE/bot.sqlite" TUCK_BOT_SECRET="$BOT_SECRET" start target/release/bot
+fi
+
+printf '\n  Paid Tuck: http://localhost:%s/  (wallet 127.0.0.1:%s, Testnut only)\n' "$PORT" "$WALLET_PORT" >&2
+[ "$BOT" = 1 ] && printf '  Relay: ws://127.0.0.1:%s  (the bot prints its npub)\n' "$RELAY_PORT" >&2
+printf '  State: %s\n  Press Ctrl-C to stop.\n\n' "$STATE" >&2
+
+# Stop everything when any part exits (bash 3.2 has no `wait -n`).
+while :; do
+  for g in "${groups[@]}"; do
+    kill -0 -- "-$g" 2>/dev/null || { log "a process group ($g) exited"; exit 1; }
+  done
+  sleep 1
+done

@@ -79,7 +79,11 @@ done_step
 # detached because a background group may not read the terminal.
 step "starting dev server"
 set -m
-uv run pywrangler dev --persist-to "$STATE" --port "$PORT" </dev/null &
+# scripts/paid-dev passes the paid-mode settings in an env file, so its
+# secrets never appear on a command line.
+extra=()
+if [ -n "${TUCK_ENV_FILE:-}" ]; then extra=(--env-file "$TUCK_ENV_FILE"); fi
+uv run pywrangler dev --persist-to "$STATE" --port "$PORT" ${extra[@]+"${extra[@]}"} </dev/null &
 server=$!
 set +m
 

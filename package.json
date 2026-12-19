@@ -11,10 +11,17 @@
     "typecheck": "tsc --noEmit && uv run pyright",
     "lint": "uv run ruff check src",
     "dev": "./dev",
+    "dev:paid": "scripts/paid-dev",
     "test:integration": "node --test 'tests/integration/*.test.mjs'",
+    "test:orders": "PYTHONDONTWRITEBYTECODE=1 uv run --locked python -m unittest tests/unit/test_orders.py",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium webkit",
-    "check:contract": "node tests/contract-check.mjs"
+    "check:contract": "node tests/contract-check.mjs",
+    "contract:gen": "contract/contract.sh gen",
+    "contract:check": "contract/contract.sh check",
+    "contract:test": "contract/contract.sh test",
+    "test:nostr": "node tests/support/nostr.mjs",
+    "test:paid-live": "node --test --test-concurrency=1 'tests/live/*.test.mjs'"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

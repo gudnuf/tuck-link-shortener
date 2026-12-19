@@ -21,6 +21,19 @@ uv run pywrangler d1 migrations apply DB --local --persist-to ./state
 uv run pywrangler dev --persist-to ./state --port 8787
 ```
 
+### Paid mode (Phase 2, Testnut only)
+
+```sh
+npm run dev:paid                  # wallet service + Tuck with PAID_MODE=on
+scripts/paid-dev --bot            # also a local nostr-rs-relay and the Nostr bot
+nix develop -c npm run test:paid-live   # opt-in live E2E against Testnut
+nix develop -c npm run test:nostr       # bot on a local relay; pays a DM checkout on Testnut
+nix develop -c cargo test               # Rust workspace, offline
+nix develop -c cargo test -- --ignored  # opt-in: the wallet tests that call Testnut
+```
+
+`scripts/paid-dev` keeps state in `TUCK_PAID_STATE` (default `state/paid`, git-ignored). It creates the test mnemonic there once, with mode 0600, and generates fresh bearer secrets on every run. Secrets reach the processes through the environment or a 0600 env file. They are never printed and never passed as arguments. Ports are `TUCK_PORT` (8787), `TUCK_WALLET_PORT` (8790) and `TUCK_RELAY_PORT` (7777). Ctrl-C stops every process group.
+
 ## Test it
 
 ```sh
@@ -56,5 +69,6 @@ The full spec, routes and validation table are in [PLAN.md](PLAN.md).
 - Without JS, a fast double submit can create two rows; the fix is client-side.
 - IDN hosts show as punycode on purpose, to defeat look-alike hosts.
 - The Nix launch and `./dev` have not been tried on a Linux desktop; CI covers the npm scripts on Ubuntu.
+- Paid mode runs only locally. The wallet listens on loopback only (`wallet/src/main.rs`), so a deployed Worker cannot reach it, and deployed builds keep `PAID_MODE` off. Where the wallet would run when deployed is open ([PLAN.md](PLAN.md) §9, Hosting).
 
 How AI was used: [AI_NOTES.md](AI_NOTES.md). Agents start with [AGENTS.md](AGENTS.md).

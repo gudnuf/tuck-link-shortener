@@ -10,11 +10,12 @@ export interface OwnServer {
   stop(): Promise<void>;
 }
 
-export async function startOwnServer(): Promise<OwnServer> {
+// `vars` are Worker env bindings, e.g. paid mode and its wallet URL.
+export async function startOwnServer(vars: Record<string, string> = {}): Promise<OwnServer> {
   // No TUCK_PORT: the harness picks the port, and picks again if it was taken.
   const { TUCK_PORT: _, ...env } = process.env;
   const child: ChildProcess = spawn(process.execPath, ["tests/support/serve.mjs"], {
-    env: { ...env, TUCK_EXIT_WITH_STDIN: "1" },
+    env: { ...env, TUCK_EXIT_WITH_STDIN: "1", TUCK_VARS: JSON.stringify(vars) },
     stdio: ["pipe", "pipe", "pipe"],
   });
   let log = "";

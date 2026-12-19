@@ -1,0 +1,23 @@
+[package]
+name = "bot"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Exact pins. nostr 0.45.11 provides NIP-06 (`Keys::from_mnemonic`) and NIP-17
+# gift wraps (`PrivateDirectMessageBuilder`) behind the features below.
+[dependencies]
+nostr-sdk = "=0.45.7"
+nostr = { version = "=0.45.11", default-features = false, features = ["std", "nip06", "nip59"] }
+# TLS through rustls with ring, the provider cdk and nostr-sdk already link;
+# reqwest's `rustls` feature would add aws-lc-rs. No native-tls.
+reqwest = { version = "=0.13.5", default-features = false, features = ["form", "rustls-no-provider"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std"] }
+# The version cdk-sqlite links: one workspace resolve allows one sqlite3.
+rusqlite = { version = "=0.31.0", features = ["bundled"] }
+tokio = { version = "=1.54.2", features = ["macros", "rt-multi-thread", "signal", "time"] }
+url = "=2.5.9"
+
+[dev-dependencies]
+bip39 = { version = "=2.2.2", features = ["rand"] }
+tempfile = "=3.27.0"
