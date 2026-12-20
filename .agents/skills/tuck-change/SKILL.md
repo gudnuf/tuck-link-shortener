@@ -9,8 +9,8 @@ In this repo the process is the product. A change is done when it is built test-
 
 ## 1. Before
 
-- [ ] Read the behavior in `PLAN.md` (§4 holds routes, validation and click rules). If the change alters behavior, change PLAN.md in the same branch.
-- [ ] UI or design: work through `.agents/skills/impeccable` with `PRODUCT.md` as its context.
+- [ ] Read the behavior in `docs/PLAN.md` (§4 holds routes, validation and click rules). If the change alters behavior, change docs/PLAN.md in the same branch.
+- [ ] UI or design: work through `.agents/skills/impeccable` with `docs/PRODUCT.md` as its context.
 - [ ] New or renamed ids, classes or `data-` names: edit `tests/fixtures/contract.html` first.
 - [ ] Re-read the AGENTS.md Rules and Gotchas that touch your files.
 
@@ -45,8 +45,8 @@ If you changed the left column, update the right one in the same branch.
 
 | Changed | Update |
 |---|---|
-| Behavior, routes, validation | `PLAN.md` §4; README Decisions or Known limits |
-| UI markup or states | `tests/fixtures/contract.html`; `PRODUCT.md`; README Known limits |
+| Behavior, routes, validation | `docs/PLAN.md` §4; README Decisions or Known limits |
+| UI markup or states | `tests/fixtures/contract.html`; `docs/PRODUCT.md`; README Known limits |
 | A new non-obvious file or folder | The "Non-obvious places" line in AGENTS.md |
 | Commands, scripts, dependencies | AGENTS.md Commands; README Run it and Test it; `flake.nix`; `uv.lock` or `package-lock.json` |
 | Tests or their results | README Test it, refilled from CI on the pushed SHA with the command and short SHA; else `_(pending: what)_` |

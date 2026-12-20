@@ -161,7 +161,7 @@ Every 422 inserts no row and preserves the input. The format rule (`CODE_RE`) an
 
 ## 6. Acceptance
 
-Results by command and commit are in the [README](README.md#test-it).
+Results by command and commit are in the [README](../README.md#test-it).
 
 | Observable result | Check |
 |---|---|
@@ -217,7 +217,7 @@ Results by command and commit are in the [README](README.md#test-it).
 - [ ] **Escaping beyond the form.** A row opens its ticket. The ticket's Open control links to the short URL. Rows and tickets render the destination as escaped text. The smoke tests check that the ticket and 404 page omit hostile inputs such as `?created=<script>` and `/<svg onload=x>`.
 - [ ] **Cross-site POST rejected.** `POST /links` with a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) returns 403.
 - [ ] **Single counter writer.** A grep shows `clicks` is changed only by the one `UPDATE … RETURNING` statement.
-- [ ] **Stack rules.** The runtime traps in [AGENTS.md Gotchas](AGENTS.md#gotchas) hold.
+- [ ] **Stack rules.** The runtime traps in [AGENTS.md Gotchas](../AGENTS.md#gotchas) hold.
 
 **Hands-on computer-use pass** (a clean browser session and the mission only; no source, test scripts, DOM inspection, API calls or database edits)
 - [ ] The mission, paraphrased: you need a memorable link for a talk. Make one, paste it into a new tab, confirm where it lands, come back and check the count. Make a mistake, hit a taken alias, open a missing link, and recover without help. Redo the main flow at phone width and with the keyboard only. Report where you hesitated.
@@ -234,7 +234,7 @@ Results by command and commit are in the [README](README.md#test-it).
 
 **Handoff**
 - [ ] The README covers setup with and without Nix, the alias, verification by command and commit, and known limits.
-- [ ] [AI_NOTES.md](AI_NOTES.md) records how AI agents contributed and how their work was checked.
+- [ ] [AI_NOTES.md](../AI_NOTES.md) records how AI agents contributed and how their work was checked.
 
 ## 7. Verification and gaps
 
@@ -244,4 +244,4 @@ The pre-build macOS arm64 probe exercised D1's `UPDATE … RETURNING` through th
 
 - The All links page refreshes the entire unpaginated list every 15 s.
 - Over plain HTTP on a LAN address, copying falls back to selected text.
-- The [known limits](README.md#known-limits) cover the refresh's missing pause control, untested platforms, the shared list and duplicate submissions without JavaScript.
+- The [known limits](../README.md#known-limits) cover the refresh's missing pause control, untested platforms, the shared list and duplicate submissions without JavaScript.

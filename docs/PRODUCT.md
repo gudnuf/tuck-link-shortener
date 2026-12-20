@@ -2,7 +2,7 @@
 
 <!-- impeccable:product-schema 1 -->
 
-> Source: [README.md](README.md) and [PLAN.md](PLAN.md). Update this file when either changes what Tuck does or who it serves.
+> Source: [README.md](../README.md) and [PLAN.md](PLAN.md). Update this file when either changes what Tuck does or who it serves.
 
 ## Platform
 
