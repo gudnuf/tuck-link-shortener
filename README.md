@@ -20,7 +20,7 @@
 
 - **Public preview** · Everyone can see every destination. Use public URLs only.
 - **Working time** · I estimate about five active hours in the loop. I started planning around 1:50 pm on December 18, 2026 (Pacific). The app merged at 3:16 pm on December 19. I packaged the first videos around 7:15 pm, then kept refining the docs, development video and NixOS setup. I finished my review around 9:10 pm.
-- **Breaks** · I took a long afternoon break on December 18 and stopped overnight. I excluded time when the agents ran unattended. Codex and I definitely overengineered the tests, and I spent more time than I wanted waiting for tokens and CI.
+- **Breaks** · I took a long afternoon break on December 18 and stopped overnight. I excluded time when the agents ran unattended. Codex and I definitely overengineered the tests, and I spent more time than I wanted waiting for tokens to generate and CI.
 
 ## Run it
 
@@ -51,7 +51,7 @@ Both commands install dependencies, build the client, apply local D1 migrations 
 
 ## How I checked the core flow
 
-I used a browser recording and automated tests against local D1.
+I manually tested the flows on my phone and laptop browsers as well as having codex manually test form time to time. Also I had the plan be written to describe what the app should do and make sure there were tests to prove that it did that.
 
 - **Create** · I checked that a new link shows its code, destination, QR code and zero clicks. Try `https://example.org/page?source=tuck#intro` or paste `example.org/page` to let Tuck add `https://`.
 - **Redirect** · I opened the short link with the arrow and checked that the destination kept the query and fragment.
