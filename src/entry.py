@@ -180,30 +180,29 @@ async def route(request: Request, db: D1Database) -> Response:
     key = (path if path in ALLOW else "code" if code
            else "ticket" if ticket else "qr" if qr else None)
 
+    head = method == "HEAD"
+
     if key and method not in ALLOW[key]:
         return plain("Method not allowed\n", 405, {"allow": ", ".join(ALLOW[key])})
-    if key == "/" and method == "GET" and is_htmx:
-        # The home page's own list, for its Refresh and its poll.
-        return html(views.links_section(origin, await links.all_links(db, RECENT)))
-    if key == "/":
-        rows = await rows_or_none(db)
-        page = views.home(origin, rows, cookie)
-        return html(page, 200 if rows is not None else 503, head=method == "HEAD")
+    if key in ("/", "/links") and method != "POST":
+        every = key == "/links"
+        limit = None if every else RECENT
+        if is_htmx and method == "GET":
+            # The page's own list, for its Refresh and its poll.
+            rows = await links.all_links(db, limit)
+            return html(views.links_section(origin, rows, every=every))
+        rows = await rows_or_none(db, limit)
+        page = (views.all_links if every else views.home)(origin, rows, cookie)
+        return html(page, 200 if rows is not None else 503, head=head)
     if ticket and (link := await links.ticket(db, ticket)):
         # ?created= only adds the badge to a link that exists.
         created = "created" in parse_qs(parts.query)
-        return html(views.ticket(origin, link, cookie, created), head=method == "HEAD")
+        return html(views.ticket(origin, link, cookie, created), head=head)
     if qr and await links.ticket(db, qr[0]):
         image = views.qr_code(f"{origin}/{qr[0]}", qr[1])
-        return Response("" if method == "HEAD" else image, headers={
+        return Response("" if head else image, headers={
             "content-type": QR_TYPES[qr[1]], "cache-control": IMMUTABLE,
             "x-content-type-options": "nosniff"})
-    if key == "/links" and method == "GET" and is_htmx:
-        return html(views.links_section(origin, await links.all_links(db), every=True))
-    if key == "/links" and method != "POST":
-        rows = await rows_or_none(db, None)
-        page = views.all_links(origin, rows, cookie)
-        return html(page, 200 if rows is not None else 503, head=method == "HEAD")
     if key == "/links":
         if cross_site(request, origin):
             return plain("Cross-site request refused\n", 403)
@@ -213,7 +212,7 @@ async def route(request: Request, db: D1Database) -> Response:
         url = await links.destination(db, code, count=method == "GET")
         if url is not None:
             return redirect(url, 302)
-    return html(views.page(views.NOT_FOUND, cookie), 404, head=method == "HEAD")
+    return html(views.page(views.NOT_FOUND, cookie), 404, head=head)
 
 
 class Default(WorkerEntrypoint):
