@@ -212,7 +212,7 @@ Results by command and commit are in the [README](README.md#test-it).
 **AI-risk guardrails**
 - [ ] **Tests can fail.** `npm run test:mutations` plants one bug at a time in a temporary copy, including bugs in the increment, the redirect status and the scheme check. Each must turn its named test red.
 - [ ] **Tests before code.** The validation table is literal fixtures (`tests/fixtures/validation.json`), written before `normalize_url`. Expected values are never produced by running the code under test. A check counts only after its test was seen red, then green.
-- [ ] **Small enough to explain.** Use the source size budget in [AGENTS.md](AGENTS.md#conventions) when reviewing new behavior. Use comments for reasoning the code cannot show.
+- [ ] **Small enough to explain.** `src/` and `client/app.ts` grow only for new behavior. Comments explain only reasoning the code cannot show.
 - [ ] **No dead code.** `tsc` with `noUnusedLocals`/`noUnusedParameters`, and `ruff check`, both clean.
 - [ ] **Escaping beyond the form.** A row opens its ticket. The ticket's Open control links to the short URL. Rows and tickets render the destination as escaped text. The smoke tests check that the ticket and 404 page omit hostile inputs such as `?created=<script>` and `/<svg onload=x>`.
 - [ ] **Cross-site POST rejected.** `POST /links` with a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) returns 403.
