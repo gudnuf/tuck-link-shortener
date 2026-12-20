@@ -24,10 +24,32 @@
 
 ## Run it
 
-- **Nix with flakes** · Run `nix run github:gudnuf/tuck-link-shortener` from any directory. Tested on Ubuntu and macOS. On NixOS, the Linux launcher can fail at `uv sync` because the system cannot run uv’s prebuilt Python.
-- **From a checkout** · Run `./dev` with uv and Node.js 22 or newer. Use WSL2 on Windows.
-- Both commands install dependencies, build the client, migrate local D1 and start Wrangler at [localhost:8787](http://localhost:8787).
-- Set `TUCK_PORT` to change the port or `TUCK_STATE` to choose a data directory. The default is `~/.local/state/tuck` unless `XDG_STATE_HOME` is set.
+### With Nix (recommended)
+
+Enable flakes, then run from any directory.
+
+```sh
+nix run github:gudnuf/tuck-link-shortener
+```
+
+Tested on [NixOS 26.11, Ubuntu and macOS](https://github.com/gudnuf/tuck-link-shortener/pull/13). On Linux, the flake supplies Python and sets the loader for its cached copies of uv and workerd. NixOS needs no system-wide `nix-ld`.
+
+### Without Nix
+
+From the repository root, use [uv](https://docs.astral.sh/uv/) and Node.js 22 or newer. On Windows, use WSL2.
+
+```sh
+./dev
+```
+
+### Open Tuck
+
+Both commands install dependencies, build the client, apply local D1 migrations and start Wrangler. Open **[localhost:8787](http://localhost:8787)** when the server is ready.
+
+| Optional setting | Purpose | Default |
+| --- | --- | --- |
+| `TUCK_PORT` | Local server port | `8787` |
+| `TUCK_STATE` | Persistent data directory | `$XDG_STATE_HOME/tuck` if set, otherwise `~/.local/state/tuck` |
 
 ## Check the core flow
 
