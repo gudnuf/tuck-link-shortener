@@ -55,7 +55,7 @@ describe("redirect", () => {
     assert.equal(page.status, 200);
     assert.match(page.body, /<span class="badge">Created<\/span>/);
     assert.match(page.body, /<dt>Clicks<\/dt><dd data-count>0<\/dd>/);
-    const row = (await c.rows()).find((r) => r.short === `${tuck.origin}/${code}`);
+    const row = await c.row(code);
     assert.ok(row, `row for ${code} is listed with its absolute short URL`);
     assert.equal(row.count, 0);
   });
@@ -204,7 +204,7 @@ describe("htmx create", () => {
 
   test("a row links only to its ticket; Copy names the short link", async () => {
     const code = await c.create("https://example.com/named");
-    const row = (await c.rows()).find((r) => r.short === `${tuck.origin}/${code}`);
+    const row = await c.row(code);
     assert.match(row.html, new RegExp(`<button [^>]*aria-label="Copy ${tuck.origin}/${code}"`));
     assert.match(row.html, new RegExp(`<button [^>]*title="Copy"`));
     assert.deepEqual(row.html.match(/<a [^>]*>/g), [

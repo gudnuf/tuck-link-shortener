@@ -19,14 +19,25 @@ SHORT_TEXT = ('<code data-short-url><span class="short-scheme">https://</span>'
               '<bdi>tuck.test/<wbr>abc234</bdi></code>')
 
 
-def post(db, body, headers):
-    request = Request("POST", f"{ORIGIN}/links", body, {"origin": ORIGIN, **headers})
+def call(db, method, path, body="", headers=None):
+    return asyncio.run(entry.route(Request(method, f"{ORIGIN}{path}", body, headers), db))
+
+
+def post(db, body, headers, path="/links"):
     with mock.patch.object(links, "new_code", side_effect=["abc234"]):
-        return asyncio.run(entry.route(request, db))
+        return call(db, "POST", path, body, {"origin": ORIGIN, **headers})
 
 
 def get(db, path):
-    return asyncio.run(entry.route(Request("GET", f"{ORIGIN}{path}"), db))
+    return call(db, "GET", path)
+
+
+def stored(url="https://example.com/x?q=1#f"):
+    """One saved link, abc234, with seven clicks."""
+    db = FakeDB()
+    db.rows.append({"id": 1, "code": "abc234", "url": url, "clicks": 7,
+                    "created_at": "2026-12-19T10:42:13.000Z"})
+    return db
 
 
 def links_state(body):
@@ -59,14 +70,8 @@ IMMUTABLE = "public, max-age=31536000, immutable"
 class QRCodes(unittest.TestCase):
     """The QR code for a code never changes, so it is cached for a year."""
 
-    def stored(self):
-        db = FakeDB()
-        db.rows.append({"id": 1, "code": "abc234", "url": "https://example.com/x", "clicks": 7,
-                        "created_at": "2026-12-19T10:42:13.000Z"})
-        return db
-
     def test_the_svg_is_black_on_white_and_scales(self):
-        db = self.stored()
+        db = stored()
         res = get(db, "/links/abc234/qr.svg")
         self.assertEqual(res.status, 200)
         self.assertEqual(res.headers["content-type"], "image/svg+xml")
@@ -83,7 +88,7 @@ class QRCodes(unittest.TestCase):
         self.assertNotIn("style", res.body)
 
     def test_the_png_is_16_pixels_a_module(self):
-        res = get(self.stored(), "/links/ABC234/qr.png")
+        res = get(stored(), "/links/ABC234/qr.png")
         self.assertEqual(res.status, 200)
         self.assertEqual(res.headers["content-type"], "image/png")
         self.assertEqual(res.headers["cache-control"], IMMUTABLE)
@@ -93,21 +98,21 @@ class QRCodes(unittest.TestCase):
 
     def test_an_unknown_code_or_format_is_the_404_page(self):
         for path in ["/links/nope42/qr.svg", "/links/nope42/qr.png"]:
-            res = get(self.stored(), path)
+            res = get(stored(), path)
             self.assertEqual(res.status, 404, path)
             self.assertIn("Nothing is tucked here", res.body, path)
         for path in ["/links/abc234/qr.gif", "/links/abc234/qr", "/links/abc234/x/qr.png",
                      "/abc234/qr.png", "/links/links/qr.png"]:
-            db = self.stored()
+            db = stored()
             self.assertEqual(get(db, path).status, 404, path)
             self.assertEqual(db.ran, [], path)
 
     def test_head_answers_without_a_body(self):
-        res = asyncio.run(entry.route(Request("HEAD", f"{ORIGIN}/links/abc234/qr.png"), self.stored()))
+        res = call(stored(), "HEAD", "/links/abc234/qr.png")
         self.assertEqual((res.status, res.body, res.headers["content-type"]), (200, "", "image/png"))
 
     def test_other_methods_are_405(self):
-        res = asyncio.run(entry.route(Request("POST", f"{ORIGIN}/links/abc234/qr.svg"), self.stored()))
+        res = call(stored(), "POST", "/links/abc234/qr.svg")
         self.assertEqual((res.status, res.headers["allow"]), (405, "GET, HEAD"))
 
 
@@ -152,7 +157,7 @@ class Lists(unittest.TestCase):
     def test_each_list_answers_htmx_with_its_own_fragment(self):
         for path, ids in [("/", ["link-7", "link-6", "link-5", "link-4", "link-3"]),
                           ("/links", [f"link-{n}" for n in range(7, 0, -1)])]:
-            res = asyncio.run(entry.route(Request("GET", f"{ORIGIN}{path}", headers=HX), seven()))
+            res = call(seven(), "GET", path, headers=HX)
             self.assertEqual(res.status, 200, path)
             self.assertTrue(res.body.startswith('<section id="links"'), path)
             self.assertEqual(row_ids(res.body), ids, path)
@@ -175,28 +180,19 @@ class Lists(unittest.TestCase):
         self.assertEqual(res.status, 200)
         self.assertEqual(row_ids(res.body), [f"link-{n}" for n in range(7, 0, -1)])
         self.assertIn('<h1 id="links-title" class="links-title">All links</h1>', res.body)
-        res = asyncio.run(entry.route(Request("DELETE", f"{ORIGIN}/links/"), seven()))
+        res = call(seven(), "DELETE", "/links/")
         self.assertEqual((res.status, res.headers["allow"]), (405, "GET, HEAD, POST"))
-        request = Request("POST", f"{ORIGIN}/links/", "url=https%3A%2F%2Fexample.com%2F&alias=",
-                          {"origin": ORIGIN})
-        with mock.patch.object(links, "new_code", side_effect=["abc234"]):
-            res = asyncio.run(entry.route(request, FakeDB()))
+        res = post(FakeDB(), "url=https%3A%2F%2Fexample.com%2F&alias=", {}, path="/links/")
         self.assertEqual((res.status, res.headers["location"]), (303, "/links/abc234?created=1"))
 
     def test_head_of_all_links_has_no_body(self):
-        res = asyncio.run(entry.route(Request("HEAD", f"{ORIGIN}/links"), seven()))
+        res = call(seven(), "HEAD", "/links")
         self.assertEqual((res.status, res.body), (200, ""))
 
 
 class Tickets(unittest.TestCase):
-    def stored(self, url="https://example.com/x?q=1#f"):
-        db = FakeDB()
-        db.rows.append({"id": 1, "code": "abc234", "url": url, "clicks": 7,
-                        "created_at": "2026-12-19T10:42:13.000Z"})
-        return db
-
     def test_a_ticket_shows_the_link_and_counts_nothing(self):
-        db = self.stored()
+        db = stored()
         res = get(db, "/links/abc234")
         self.assertEqual(res.status, 200)
         self.assertEqual(db.ran, ["ticket"])
@@ -229,36 +225,36 @@ class Tickets(unittest.TestCase):
         self.assertNotIn("data-qr", res.body)
 
     def test_only_a_ticket_after_a_create_has_the_badge_and_focuses_its_heading(self):
-        created = get(self.stored(), "/links/abc234?created=1").body
+        created = get(stored(), "/links/abc234?created=1").body
         self.assertIn('<h1 class="ticket-title" tabindex="-1" autofocus>'
                       '<span class="badge">Created</span> ' + SHORT_TEXT + "</h1>", created)
         self.assertEqual(created.count(" autofocus"), 1)
-        reopened = get(self.stored(), "/links/abc234").body
+        reopened = get(stored(), "/links/abc234").body
         self.assertIn('<h1 class="ticket-title" tabindex="-1">' + SHORT_TEXT + "</h1>", reopened)
         self.assertNotIn("autofocus", reopened)
 
     def test_the_destination_is_escaped_text_and_never_a_link(self):
-        body = get(self.stored("https://example.com/<b>x</b>\"onmouseover=\""), "/links/abc234").body
+        body = get(stored("https://example.com/<b>x</b>\"onmouseover=\""), "/links/abc234").body
         self.assertIn("<dd>https://example.com/&lt;b&gt;x&lt;/b&gt;&quot;onmouseover=&quot;</dd>", body)
         self.assertNotIn('href="https://example.com', body)
 
     def test_the_code_is_matched_like_a_redirect(self):
-        self.assertEqual(get(self.stored(), "/links/ABC234/").status, 200)
+        self.assertEqual(get(stored(), "/links/ABC234/").status, 200)
 
     def test_an_unknown_or_malformed_code_is_the_404_page(self):
         for path in ["/links/nope42", "/links/links", "/links/a", "/links/abc234/x", "/links//"]:
-            db = self.stored()
+            db = stored()
             res = get(db, path)
             self.assertEqual(res.status, 404, path)
             self.assertIn("Nothing is tucked here", res.body, path)
         self.assertEqual(db.ran, [])
 
     def test_head_answers_without_a_body(self):
-        res = asyncio.run(entry.route(Request("HEAD", f"{ORIGIN}/links/abc234"), self.stored()))
+        res = call(stored(), "HEAD", "/links/abc234")
         self.assertEqual((res.status, res.body), (200, ""))
 
     def test_other_methods_are_405(self):
-        res = asyncio.run(entry.route(Request("POST", f"{ORIGIN}/links/abc234"), self.stored()))
+        res = call(stored(), "POST", "/links/abc234")
         self.assertEqual((res.status, res.headers["allow"]), (405, "GET, HEAD"))
 
 
@@ -316,15 +312,8 @@ class Outages(unittest.TestCase):
 
 
 class Redirects(unittest.TestCase):
-    DEST = "https://example.com/x?q=1#f"
-
-    def stored(self):
-        db = FakeDB()
-        db.rows.append({"id": 1, "code": "abc234", "url": self.DEST, "clicks": 0})
-        return db
-
     def test_get_is_an_uncached_302_to_the_stored_url_and_counts(self):
-        db = self.stored()
+        db = stored()
         res = get(db, "/abc234")
         self.assertEqual(res.status, 302)
         self.assertEqual(res.headers["location"], "https://example.com/x?q=1#f")
@@ -332,8 +321,8 @@ class Redirects(unittest.TestCase):
         self.assertEqual(db.ran, ["redirect"])
 
     def test_head_looks_the_code_up_without_counting(self):
-        db = self.stored()
-        res = asyncio.run(entry.route(Request("HEAD", f"{ORIGIN}/abc234"), db))
+        db = stored()
+        res = call(db, "HEAD", "/abc234")
         self.assertEqual(res.status, 302)
         self.assertEqual(db.ran, ["lookup"])
 
