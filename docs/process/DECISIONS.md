@@ -242,3 +242,4 @@ Format: time · decision · why · who decided · alternatives rejected.
 - 19:57 · CI drops the explicit client build in the tests job and installs browsers through test:e2e:install · pretest:e2e already builds, and integration passed 127/127 with no app.js present · lead
 - 20:11 · PLAN drops the lanes, time budget, milestone ids and Gate 1 list and reads as a spec; cross-references become the statement · a new reader should not need the build history to read the plan · human
 - 20:11 · AGENTS.md keeps only commands, hard rules and verified gotchas (1379 to 586 words) · every agent loads it on every task · human
+- 20:19 · CI and Nix skip prose-only pushes and PRs (Markdown, docs/, .agents/, .claude/, .codex/); Playwright browsers are cached by version · main has no branch protection, so skipped checks block nothing, and no test reads those paths · human
