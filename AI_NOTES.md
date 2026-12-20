@@ -1,6 +1,6 @@
 # AI notes
 
-AI agents built Tuck and wrote these notes. The human steered: direction, review gates, taste and every merge. Agents made most technical decisions.
+AI agents wrote the code and these notes. The developer chose the scope, tested the interface and approved the release.
 
 ## How AI built Tuck
 
@@ -8,8 +8,11 @@ AI agents built Tuck and wrote these notes. The human steered: direction, review
 - **Build:** Claude Code led. It split the work among parallel subagents, reviewed every diff, reran checks and committed; it wrote no feature code.
 - **Review:** the plan and the release candidate each went to four independent reviewers, each on a different model and none seeing another's review. One of the four also redesigned the UI.
 - **Hands-on pass:** a computer-use agent without source access used the app at phone width and by keyboard.
+- **Handoff.** Skydive checked the build status and coordinated the recording and evidence. Codex verified the merge and preview before recording a local demo.
 
-Each decision's time, owner and reason: [docs/process/DECISIONS.md](docs/process/DECISIONS.md).
+## An exchange that changed the design
+
+Trying the first form exposed a problem the plan missed. Opening the alias field moved the list, and the developer expected to type straight after the domain. The revised form keeps the alias visible beside the host. See the [decision log](docs/process/DECISIONS.md) and §4 of `docs/SESSION_EVIDENCE.md` in the separate `Tuck-session-evidence.zip` bundle.
 
 ## What the human decided
 

@@ -231,3 +231,8 @@ Format: time · decision · why · who decided · alternatives rejected.
 - 14:48 · The 2,000-character overflow test in interaction.spec.ts fails locally on chromium-desktop with parallel workers (scrollWidth 13,849 while ?created= is still in the URL), also with app.js built from e196a12, before the read-only change; it passes with one worker and in CI. Recorded, not fixed here · outside this change; a candidate flake for the human to weigh · lead
 - 15:09 · Merge p1/final-fixes (03ff20b) and release: CI green at the head; leave the two test-timing flakes (preview.spec.ts:274 on WebKit, the 2,000-character overflow test under local parallel workers) and PLAN §8/§10-11 leftovers for the human's Codex polish pass · Opus review said ship; Codex's findings are fixed; the rest is test timing and wording · lead
 - 15:09 · Add the preview link to the README and redeploy the preview from main after the merge · per the human's 13:38 call and the release authorization · lead
+
+## Local submission review (December 19, 2026 PST)
+
+- 15:28 · Wait for ticket load before measuring overflow. Keep the WebKit focus checks unchanged. · Only the overflow reproduced locally, before CSS loaded. Both checks detected broken styles. · lead
+- 18:58 · Report about five hours of active work separately from elapsed time. · The developer estimated the hours and identified repeated UI changes and slow test feedback as the main costs. · human

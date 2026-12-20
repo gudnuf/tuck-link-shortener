@@ -101,9 +101,19 @@ The human asked for all their feedback and UI polish in Phase 1, the docs rewrit
 - README: unchecked domains as a known limit; Wrangler kept over `cf` 1.0, which does not cover Python Workers.
 - Two independent reviews of c976cdf (Opus, Codex): no high findings; 4 overlapping. One lane (p1/review-fixes) fixes them, sweeps stale text and takes the human's UI review: whole no-JS controls, theme toggle and About in the footer, and the ticket notches restored with an outline that traces them.
 
-## Open
+## Phase 1 release
 
-- Submission: land p1/review-fixes and check its screenshots; the human checks the UI; README results from CI at the final head; the deck refresh and audit. The human merges PR #8.
-- Human: final working time, demo video, AI session evidence; a real-phone check; the preview host in history at aada70e; preview redeploy approval.
-- dev: PR #4 waits on its blockers. Notes and clicks wait for main to merge into dev; notes later gain encrypted bodies. No Phase 2 work until the human says so.
-- Open with the human: whether Phase 2 moves out of PLAN.md.
+[PR #8](https://github.com/gudnuf/tuck-link-shortener/pull/8) merged into main on December 19 at 15:16 PST. The reviewed head `f5eb707` and merge `504f429` have the same Git tree. The separate [release log](https://github.com/gudnuf/tuck-link-shortener/commit/0c254442d038dd2b019311e0c7e8e2c41a13f0fe) on `phase-1/polish` records the preview deployment. Phase 2 remains separate in PR #4.
+
+The deployment used a clean checkout of main. The preview CSS and compiled JavaScript matched the release build. The product demo used a fresh local database and a local destination assembled from the design mockups. The [README](../../README.md) names the recording and session evidence files.
+
+## Local submission checks
+
+An isolated worktree based on `504f429` used the installed Playwright browsers and local Wrangler with fresh D1 state. The commands below use the repository’s test selectors. The local runner supplied the server and ports separately to avoid dependency sync.
+
+- **Overflow.** `playwright test tests/e2e/interaction.spec.ts:14 --project=chromium-desktop --workers=4 --repeat-each=16` failed six times before the change. A separate 24-run diagnostic found five early overflows. Each occurred before the stylesheet was attached. All 24 fit after page load. The revised test waits for load, checks the stylesheet and retains the strict width comparison. With `--workers=4 --repeat-each=12` across all four projects, 48 of 48 passed.
+- **Focus ring.** `playwright test tests/e2e/preview.spec.ts:274 --project=webkit-mobile --workers=3 --repeat-each=36` passed 36 of 36. The earlier CI failure remains unexplained. The assertions are unchanged.
+- **Regression checks.** `playwright test tests/e2e/interaction.spec.ts tests/e2e/preview.spec.ts --workers=4` passed 84 of 84. Forcing the destination onto one line and removing the error ring in a disposable copy made both tests fail on Chromium desktop and WebKit mobile.
+- **Separate page error.** The intermittent page error has not been reproduced. `8a4ebd6` added stack logging so a recurrence can be traced.
+
+The developer supplied the active-time estimate in the [README](../../README.md). The build log includes overlapping work and unattended runs. A physical-phone check and the refresh accessibility limitation remain open.

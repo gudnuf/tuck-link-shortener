@@ -210,7 +210,7 @@ Human review waits and reviewer queue time are logged separately. Any overrun is
 
 ## 8. Phase 1 milestones and acceptance
 
-The checkboxes in this plan are the Gate 1 acceptance criteria, left as approved; results are in the [README](README.md#test-it).
+These checklists describe the acceptance criteria. See the [README](README.md#test-it) for results by command and commit, and the [process log](docs/process/STATE.md) for the hands-on and release reviews.
 
 | # | Observable result | Check |
 |---|---|---|
@@ -219,15 +219,16 @@ The checkboxes in this plan are the Gate 1 acceptance criteria, left as approved
 | M2 | Create, redirect and count work. | `npm run test:integration` (suite created in M2–M3) |
 | M3 | The list renders newest first, and data survives a restart. | Integration restart test |
 | M4 | The validation table, 404, 405 and namespace rules pass. | Integration validation and route tests |
-| M5 | htmx enhancement, the success hand-off, in-place error swaps and the count-only refresh work. | `npm run test:e2e` (created in M5) |
+| M5 | htmx enhancement, the success hand-off, in-place error swaps and live list refresh work. | `npm run test:e2e` (created in M5) |
 | M6 | Every state is designed, and the signature motion runs. | E2E plus Impeccable critique screenshots at 360px and desktop |
 | M7 | Aliases work: create, 409 on a taken or reserved alias, case-insensitive lookup. | Integration and E2E alias specs |
-| M8 | All suites are green on one SHA, the guardrails pass (including the break-it check), and the hands-on pass is complete. | `npm run typecheck && npm run test:integration && npm run test:e2e` |
-| M9 | The release reviews are folded in, the docs are written, and the Gate 2 PR is marked ready. | PR shows the reviewed and final SHAs |
+| M8 | All suites are green on one SHA, the guardrails pass (including the break-it check), and the hands-on pass is complete. | [CI checks in the README](README.md#test-it) and the [hands-on pass](docs/process/STATE.md) |
+| M9 | The release reviews are folded in, the docs are written, and Phase 1 lands on `main`. | [PR #8](https://github.com/gudnuf/tuck-link-shortener/pull/8) and [review decisions](docs/process/DECISIONS.md) |
 
-**Shared contract checks.** There are none in Phase 1: no structured data crosses a language boundary, because the browser receives HTML only.
+**Contract checks.** Browser routes exchange HTML and share the frozen UI contract in §4.
 - [ ] `npm run typecheck` exits 0. Python view models carry type hints.
-- [ ] No route returns `application/json`. The smoke suite asserts content types.
+- [ ] `npm run check:contract` checks CSS and TypeScript names against the UI contract.
+- [ ] Dynamic routes return HTML, image data or plain text as specified in §4. The smoke suite verifies the static manifest's `application/manifest+json` content type.
 
 **API and integration smoke** (`npm run test:integration`. The harness owns the server process and uses an absolute temporary state directory, a free port, and requests that never follow redirects.)
 - [ ] A create returns a link with 0 clicks.
@@ -242,28 +243,28 @@ The checkboxes in this plan are the Gate 1 acceptance criteria, left as approved
 - [ ] `GET /links` without `HX-Request` returns the page of every link. With the header it returns the `#links` fragment of every link, with `Vary` and `no-store`; `GET /` with the header returns the five newest.
 - [ ] A destination of `https://a.com/?q="><script>x</script>` and a reflected alias error both render escaped.
 - [ ] After a stop and restart on the same state directory, the count and destination are identical. A second state directory does not contain the code. Reopening the first directory shows its data intact.
-- [ ] The same smoke suite passes once through `./dev` and once through `nix run .`.
+- [ ] The bootstrap test starts `scripts/bootstrap` in a terminal and checks that it migrates a fresh database without prompting. The Nix workflow checks create, redirect, count, shutdown and restart through `nix run .`.
 
-**Automated browser E2E** (Playwright 1.66.1. Projects: Chromium desktop and Chromium at 360px, plus WebKit if installed; actual coverage is stated. Uses real local Wrangler with migrated D1 and the destination fixture on `:8788`. Install with `npm run test:e2e:install`. Traces are kept only on failure and are git-ignored.)
-- [ ] Main flow from an empty state: create → the ticket with 0 clicks and its heading focused → Copy link puts `http://localhost:8787/<code>` on the clipboard → Open shows the fixture's exact path, query and fragment → Links → the row's count reads 1 → the row opens the ticket without the badge → Links returns to the form.
+**Automated browser E2E.** Playwright runs Chromium desktop and Chromium at 360px, plus WebKit desktop and iPhone 15 emulation when WebKit is installed. The runner starts a real local Worker with migrated D1 and a destination fixture on two free ports. Install browsers with `npm run test:e2e:install`.
+- [ ] Create a link from an empty list. The ticket has 0 clicks and its heading has focus. Copy link reports success. Chromium reads the absolute short URL from the clipboard.
+- [ ] Open follows the redirect with the fixture’s exact path, query and fragment. Return through Links to see 1 click. The row reopens the ticket without the creation badge. Links returns to the form.
 - [ ] Invalid input shows the server's message with the input preserved. After every response there is exactly one form and one list, and existing rows are intact.
 - [ ] A taken alias shows a 409 message with the input preserved. Fixing the alias then succeeds without a reload.
 - [ ] Alias creation works, and the ticket shows `/<alias>`.
 - [ ] An unknown code shows the 404 page, and its home link returns to the workspace.
 - [ ] A long URL causes no overflow at 360px. Keyboard-only submission works. A rapid double submit creates exactly one row.
 - [ ] A slow create shows the pending control. When a request fails (route aborted), the pending control is restored, an error is shown, no row appears, and a retry succeeds.
-- [ ] Returning to the tab after clicking a link elsewhere shows the new count without a reload or focus loss.
-- [ ] No page errors or console errors occur in any test.
+- [ ] The live-list tests check new rows, count updates and removal from the five newest while preserving focus, scroll and selection. They exercise manual Refresh, polling and return to a visible tab.
+- [ ] The E2E fixtures fail on unexpected page or console errors.
 - [ ] Variant, JS disabled: the POST redirects to `/links/<code>?created=1` with the badge and the heading focused. Loading `/links` after an error answers 200 with the All links page.
 - [ ] Variant, reduced motion: no animations run, and the result is the same.
-- [ ] ~~Variant, View Transitions removed~~ Superseded: Tuck has no View Transitions since `bf2503a`.
 
 **AI-risk guardrails** (from a pre-build pitfall review; every worker gets these as rules)
-- [ ] **Tests can fail.** Before M8, the lead breaks the increment, the `Location` header and the scheme check one at a time; each must turn a test red.
+- [ ] **Tests can fail.** `npm run test:mutations` plants one bug at a time in a temporary copy, including bugs in the increment, the redirect status and the scheme check. Each must turn its named test red.
 - [ ] **Tests before code.** Lane D commits the validation table as literal fixtures before Lane B writes `normalize_url`. Expected values are never produced by running the code under test. A milestone counts only after the lead sees its suite red, then green.
-- [ ] **Small enough to explain.** `src/` stays near 912 lines and `client/app.ts` near 282 logic lines (912 and 282 with the final fixes; 917 and 281 with the review fixes and the footer tools; 913 and 252 with the all-links page, the QR modal and the GitHub mark; 854 and 232 with the ticket page and the server QR code; revised from 550 and 110 after the alias preview, Share, the QR code, the in-place list update, the Python types and the ticket). Comments explain why, not what.
+- [ ] **Small enough to explain.** Use the source size budget in [AGENTS.md](AGENTS.md#conventions) when reviewing new behavior. Use comments for reasoning the code cannot show.
 - [ ] **No dead code.** `tsc` with `noUnusedLocals`/`noUnusedParameters`, and `ruff check`, both clean.
-- [ ] **Escaping beyond the form.** The short URL in a row is the link that opens it, and the stored destination is shown as escaped text, never rendered as an `href`, in rows and on the ticket; the 404 page does not echo the path. Tests send `?created=<script>` and `/<svg onload=x>`.
+- [ ] **Escaping beyond the form.** A row opens its ticket. The ticket's Open control links to the short URL. Rows and tickets render the destination as escaped text. The smoke tests check that the ticket and 404 page omit hostile inputs such as `?created=<script>` and `/<svg onload=x>`.
 - [ ] **Cross-site POST rejected.** `POST /links` with a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) returns 403.
 - [ ] **Single counter writer.** A grep shows `clicks` is changed only by the one `UPDATE … RETURNING` statement.
 - [ ] **Stack rules:** never pass Python `None` to `.bind()` (it becomes JS `undefined`); keep assets `not_found_handling` at its default so slugs reach the Worker; use htmx 2.x docs only (htmx.org, not four.htmx.org); no randomness at import time (snapshots freeze it); `npm run typecheck` (tsc, then pyright strict) is the only type check (esbuild does not type-check).
@@ -285,45 +286,29 @@ The checkboxes in this plan are the Gate 1 acceptance criteria, left as approved
 - [ ] Each finding is verified against code or behavior. Material fixes are retested, and the delta is rechecked. The reviewed and final SHAs are both recorded, and coverage gaps are labeled.
 
 **Handoff**
-- [ ] The README starts with actual start and end times, timezone, active time and breaks (including planning and review). It covers setup with and without Nix, the alias and who benefits from it, verification commands and results, limitations and next steps, and the security points (open redirect by design, what is escaped, no rate limit, cross-site POST rejected). The separate **Security notes** section was superseded by the docs trim: the open redirect and missing rate limit sit in the README's Known limits; escaping and the cross-site 403 are specified in this plan. Every "verified" claim names its command and SHA.
+- [ ] The README covers setup with and without Nix, the alias, verification by command and commit, and known limits. It tracks final working time and the demo as separate evidence.
 - [ ] The lead gives the human a one-page walkthrough of the four most-asked areas: the redirect statement, `normalize_url`, the in-place error swap, and the bootstrap.
-- [ ] AI_NOTES.md is written. The 90-second demo script follows the challenge's order. The demo is rehearsed once on the final SHA with a fresh `TUCK_STATE` and a warm cache. The bootstrap fails fast with a clear message if the port is taken. The app is left running at `http://localhost:8787`.
+- [ ] [AI_NOTES.md](AI_NOTES.md) records how AI agents contributed and how their work was checked. `tests/integration/bootstrap.test.mjs` checks that the bootstrap reports a busy port and suggests how to change it.
 
 ## 9. Phase 2
 
 Phase 2 (paid custom aliases with Cashu test sats, and a Nostr bot) is not on `main`. Its spec, review log and code live on the `phase-2/nostr-cashu` branch, in PR #4 into `dev`.
 
-## 10. Verified facts vs assumptions
+## 10. Verification and gaps
 
-**Verified** locally on macOS arm64 with a throwaway probe (workers-py 1.17.10, compatibility date 2026-12-17, `python_workers` flag):
-- D1 `UPDATE … RETURNING url` via `.bind(code).first()` returns the row as a Python dict (the SDK wrapper converts it; no `.to_py()` needed). A missing row returns `None`.
-- The redirect is a 302 with the exact `Location` (query and fragment preserved) and `Cache-Control: no-store`.
-- A HEAD can be handled as a lookup with no increment. An unknown code returns 404. `public/` assets are served before the Worker by default.
-- 1 + 20 concurrent + 1 GETs leave exactly 22 clicks. A restart on the same `--persist-to` directory continues at 23.
-- `pywrangler d1 migrations apply DB --local --persist-to <dir>` is idempotent. A warm dev start takes about 7 s.
-- pywrangler proxies non-`sync` commands to Wrangler and runs `sync` before `dev`.
-- Host toolchain: uv 0.11.3, Node 22.23.1, Nix 2.24.10. Current pins: htmx 2.0.11, @playwright/test 1.66.1, wrangler 4.176.0.
+The pre-build macOS arm64 probe recorded a warm start of about seven seconds (§5). It exercised D1's `UPDATE … RETURNING`, concurrent GETs, HEAD and restart persistence. The shipping implementation reads the returned Python dict through `.first()` in `src/links.py`. [Decision log](docs/process/DECISIONS.md)
 
-**Verified later in CI** (once listed as assumptions)
-- Linux: `nix run` passes create, redirect, count and restart on x86_64 Ubuntu in `nix.yml` (`bfe6f81`), and CI runs the npm scripts on Ubuntu.
-- WebKit installs for Playwright; CI runs the WebKit projects (README, Known limits).
-- htmx 2.0.11 `responseHandling` swaps 422, 409 and 503 in place (`errors.spec.ts`, `failure.spec.ts`). `HX-Retarget` and `transition:true` were dropped from the design.
+- `npm run test:integration` at `b09ca69` exercised random-code creation and WHATWG host normalization under the Worker, including the conversion of `faß.example` to `xn--fa-hia.example`. The smoke suite checks 302 headers and concurrent counts. The restart test checks persistence and isolation between state directories.
+- `npm run test:e2e` at `b09ca69` covered in-place htmx handling for 422, 409 and 503. The run included the two WebKit projects.
+- The `nix run` smoke workflow at `b09ca69` covered create, redirect, count and restart on x86_64 Ubuntu and macOS arm64. See the [README](README.md#test-it) for the CI runs.
 
-**Assumptions (unproven)**
-- Cold-start time under Nix is acceptable.
-- `secrets.choice` and IDNA encoding behave normally under Pyodide.
-- A computer-use surface is available for the hands-on pass.
-- Phase 2: the pinned CDK's receive/send and split-swap APIs; Testnut availability, keysets and input fees; NUT-09 restore of in-flight outputs; container storage durability; NIP-17 support in the requester's client.
+_(pending: cold-start measurement for `nix run`)_
 
-## 11. Open risks (ranked)
+## 11. Open risks
 
-1. **Phase 1 time.** The full scope depends on lane parallelism. Any overrun is reported in real time, never hidden.
-2. **Nix cold start** is unmeasured, and Linux is proven only on x86_64 Ubuntu (§10). A slow first `nix run` would hurt the reviewer's first impression.
-3. **Counts include unfurlers and prefetch.** Chat link previews and browser prefetch send a GET and count; the README says so.
-4. **The list is global and unbounded** because there are no accounts. That is fine locally but not if deployed.
-5. **Phone coverage is emulation.** On a LAN the page is a non-secure context, so phones always get the clipboard fallback.
-6. **A double submit without JS** can create two rows, by design.
-7. **Phase 2:** CDK settlement shape; Testnut fees and uptime; durability of wallet state when hosted; custodial change until claimed; key management for stored change encryption; reservation squatting (limited by TTL, per-requester cap and rate limit); no fallback if NIP-17 fails beyond the authenticated web claim.
+- The 15 s list refresh has no pause control, a gap against WCAG 2.2.2. The All links page refreshes the entire unpaginated list.
+- Phone coverage uses browser emulation. Over plain HTTP on a LAN address, copying can fall back to selected text (§4). _(pending: physical-phone run)_
+- Link previews and prefetch can increase the count ([click rules](README.md#decisions)). The [known limits](README.md#known-limits) cover the shared list, duplicate submissions without JavaScript and untested platforms.
 
 ## 12. Gate 1 questions: answers
 
