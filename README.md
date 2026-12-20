@@ -20,7 +20,7 @@ Tuck shortens URLs, redirects visitors and counts clicks for each link.
 
 - **Create** · Shorten `https://example.org/page?source=tuck#intro`. The detail page shows a generated code, the destination, a QR code and zero clicks. You can also paste `example.org/page` and Tuck will add `https://`.
 - **Redirect** · Click the arrow beside the short link. The destination opens in a new tab with the query and fragment intact.
-- **Count** · Return to the list and select Refresh. The count should be one. Opening the detail page again should leave it at one.
+- **Count** · Return to the list. The count should be one. Opening the detail page again should leave it at one.
 - **List** · Create a second link. Check both destinations, codes and independent counts under [All links](http://localhost:8787/links). Home shows the five newest.
 - **Restart** · Stop Wrangler and rerun the same command with the same state directory. Both links and their counts should survive.
 - **Errors** · Submit `not a url` for a validation message. Visit an unused path such as `/missing-example` for the 404 page.
