@@ -1,4 +1,4 @@
-"""Pages and fragments. Every id, class and data- name is in contract.html.
+"""Pages and fragments.
 
 Values go through `h`, so they are escaped. The stored destination is only
 text or a `title`, never an href; only the ticket's Open icon links to the

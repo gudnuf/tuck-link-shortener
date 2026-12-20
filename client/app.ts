@@ -23,8 +23,8 @@ interface HxDetail {
 
 // 422 (invalid), 409 (taken or reserved) and 503 (no free code, try again)
 // carry the re-rendered form, so they must swap. They are marked non-errors
-// because htmx logs error responses to the console, and the E2E suite fails on
-// any console error. They go first because htmx uses the first matching rule.
+// because htmx logs error responses to the console. They go first because htmx
+// uses the first matching rule.
 const FORM_STATUSES = [422, 409, 503];
 htmx.config.responseHandling = [
   ...FORM_STATUSES.map((code) => ({ code: String(code), swap: true, error: false })),
@@ -54,9 +54,9 @@ const icon = (d: string, w: number) =>
   ` stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 // Clearing first makes a repeated message a change, so screen readers say it again.
 // A failure is also shown: data-state="error" turns the region into a toast,
-// which a timer takes down after 6 s. Failures never animate (PLAN.md §3).
-// The state is set with the text: WebKit kept an empty toast hidden when the
-// text arrived a frame after the state.
+// which a timer takes down after 6 s, without motion. The state is set with
+// the text: WebKit keeps an empty toast hidden if the text arrives a frame
+// after the state.
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 const announce = (text: string, failed = false) => {
   const region = $("#announce")!;
@@ -278,7 +278,7 @@ if (qr && qrLink) {
 }
 
 // One update for the Refresh button, the 15 s poll and returning to the tab.
-// Counts change in place without motion (PLAN.md §3) and missing rows are
+// Counts change in place without motion and missing rows are
 // inserted where the server lists them, so focus, scroll and selection stay
 // put; hx-trigger="every 15s" with a swap would replace the rows and lose all
 // three. Returns the number of new rows, null when the request failed, or
@@ -290,7 +290,7 @@ if (qr && qrLink) {
 // polls: longer than one, so a server slower than the poll still lands one.
 const POLL = 15_000;
 const update = async (auto = false): Promise<number | null | undefined> => {
-  // A create is about to swap the list itself.
+  // A pending create is about to leave the page for its ticket.
   if ($("#create-form")?.dataset.state === "pending") return undefined;
   // Offline, a fetch would only fail and log a console error.
   if (!navigator.onLine) return null;

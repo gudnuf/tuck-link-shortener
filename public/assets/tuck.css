@@ -1,8 +1,7 @@
-/* Tuck: "Shorthand".
-   A steno pad's palette: eye-ease green paper, blue-black ink, ballpoint
+/* A steno pad's palette: eye-ease green paper, blue-black ink, ballpoint
    cobalt for the one live action, and the margin rule's red for errors and
-   the folded corner. Dark is a green-black ground with pale green ink. Pills and hairlines; the one
-   card is a link's ticket. */
+   the folded corner. Dark is a green-black ground with pale green ink.
+   Pills and hairlines; the one card is a link's ticket. */
 :root {
   color-scheme: light dark;
 
@@ -524,8 +523,8 @@ html:not([data-can-copy-image]) #copy-image {
 
 /* The error has a slot of its own: the space between the form and the list,
    two lines on a phone and one where the form is wide. Empty, it is simply
-   that space, so an error never moves the list. Every message fits it (see
-   tests/e2e/preview.spec.ts). On a phone it sits under Shorten. */
+   that space, so an error never moves the list. Every message is written to
+   fit it. On a phone it sits under Shorten. */
 .form-error {
   display: flex;
   align-items: baseline;
@@ -888,7 +887,7 @@ html:not([data-can-copy-image]) #copy-image {
   cursor: zoom-in;
 }
 
-/* Focus returned after a pointer click (see app.ts). */
+/* Focus that app.ts returns to the link after a pointer click shows no ring. */
 .qr-link[data-quiet-focus]:focus-visible {
   outline: none;
 }
@@ -1054,8 +1053,8 @@ html:not([data-can-copy-image]) #copy-image {
 
 /* ---------------------------------------------------------------- narrow */
 @media (max-width: 39.99rem) {
-  /* A code this long fills a phone's line, so it takes the row's first line
-     alone. */
+  /* A code over 28 characters fills a phone's line, so it takes the row's
+     first line alone. */
   .link[data-long-code] {
     grid-template-areas: "short short short" "dest count act";
   }

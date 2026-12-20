@@ -104,8 +104,8 @@ def _parse(url: str) -> URL | None:
 def normalize_url(raw: str, *, own_origin: str) -> str:
     """Return the destination to store and emit verbatim as `Location`.
 
-    Follows the fixed order in PLAN.md §4 Validation and raises `Rejected`
-    with the user-facing message. The host goes through the runtime's WHATWG
+    Checks run in a fixed order and raise `Rejected` with the user-facing
+    message for the first fault. The host goes through the runtime's WHATWG
     URL parser, so it is the host a browser would visit (UTS-46 IDNA, numeric
     IPv4 forms, IPv6 literals); the path, query and fragment are kept as typed.
     Destinations are never fetched.

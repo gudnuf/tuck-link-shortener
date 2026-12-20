@@ -32,7 +32,7 @@ NO_STORE = {"cache-control": "no-store", "vary": "HX-Request"}
 # Scripts, styles and images come only from Tuck. The one inline <style>
 # (hiding Copy without JS) is allowed by its hash.
 # no-referrer makes Chromium send `Origin: null` on the no-JS form POST, which
-# cross_site() refuses (variants.spec.ts fails with it).
+# cross_site() refuses.
 SECURITY = {
     "x-content-type-options": "nosniff",
     "referrer-policy": "strict-origin-when-cross-origin",
@@ -208,7 +208,6 @@ async def route(request: Request, db: D1Database) -> Response:
             return plain("Cross-site request refused\n", 403)
         return await post_link(request, db, origin, cookie, is_htmx)
     if code:
-        # Only a GET counts; HEAD looks the code up without changing it.
         url = await links.destination(db, code, count=method == "GET")
         if url is not None:
             return redirect(url, 302)
