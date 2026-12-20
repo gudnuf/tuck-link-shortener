@@ -240,3 +240,5 @@ Format: time · decision · why · who decided · alternatives rejected.
 - 19:16 · Accept a link without a scheme as https · users should not have to type https:// · human
 - 19:57 · Simplify the docs: PLAN drops its Phase 2 scope, schema note, price question, model names and marketplace jobs, and links AGENTS.md for the file list and stack rules and the README for results and limits; AGENTS.md links tuck-writing instead of restating it · say it once; Phase 2 lives in PR #4 · lead
 - 19:57 · CI drops the explicit client build in the tests job and installs browsers through test:e2e:install · pretest:e2e already builds, and integration passed 127/127 with no app.js present · lead
+- 20:11 · PLAN drops the lanes, time budget, milestone ids and Gate 1 list and reads as a spec; cross-references become the statement · a new reader should not need the build history to read the plan · human
+- 20:11 · AGENTS.md keeps only commands, hard rules and verified gotchas (1379 to 586 words) · every agent loads it on every task · human
