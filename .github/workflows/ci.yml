@@ -1,8 +1,22 @@
 name: CI
 
+# Prose-only changes skip this workflow; nothing under these paths is read by
+# a test (public/llms.txt and tests/fixtures/ are not ignored).
 on:
   push:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - ".agents/**"
+      - ".claude/**"
+      - ".codex/**"
   pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - ".agents/**"
+      - ".claude/**"
+      - ".codex/**"
 
 permissions:
   contents: read
@@ -62,17 +76,25 @@ jobs:
           cache: npm
       - run: uv sync --locked
       - run: npm ci --no-audit --no-fund
-      # public/assets/app.js is git-ignored; the Worker serves the built file.
-      - run: npm run build
       # The helpers sync the Worker's Python once under a lock, then start
       # pywrangler dev with a temp D1 state on free ports.
       - run: npm run test:integration
+      - name: Read the Playwright version
+        id: pw
+        run: echo "version=$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)" >>"$GITHUB_OUTPUT"
+      # Browsers come from the cache when the Playwright version is unchanged;
+      # the install step then only adds the system libraries.
+      - name: Restore Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
       # Linux runners need the browsers' system libraries too. With WebKit
       # installed, playwright.config.ts adds the webkit-desktop and
       # webkit-mobile projects.
-      - run: npx playwright install --with-deps chromium webkit
-      # The config only has a list reporter; add html here so a failure leaves
-      # a report to upload. playwright.config.ts belongs to the E2E lane.
+      - run: npm run test:e2e:install -- --with-deps
+      # The config has only a list reporter; html here leaves a report to
+      # upload on failure. pretest:e2e builds public/assets/app.js first.
       - run: npm run test:e2e -- --reporter=list,html
         env:
           PLAYWRIGHT_HTML_OPEN: never

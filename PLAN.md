@@ -1,9 +1,8 @@
 # Tuck: plan
 
-Tuck turns a long URL into a short link, redirects visitors, counts each redirect and lists every link on one page (`/links`; the home page shows the five newest). It is a calm, single-surface utility: one field, one action, one honest list. The memorable moment is the long URL being tucked into a short link. Phase 1 is the complete standalone challenge: a Python Cloudflare Worker with local D1 and server-rendered HTML enhanced by htmx. Phase 2 is a separate, later extension. It adds paid custom aliases (Cashu test sats via CDK) and a Nostr bot.
+Tuck turns a long URL into a short link, redirects visitors, counts each redirect and lists every link on one page (`/links`; the home page shows the five newest). It is a calm, single-surface utility: one field, one action, one honest list. Phase 1, built for a coding challenge, is a Python Cloudflare Worker with local D1 and server-rendered HTML enhanced by htmx.
 
-**Status:** Phase 1 shipped on `main`. Phase 2 is not part of it; it is on the `dev` track in PR #4 (§9).
-**Clock:** times are America/Los_Angeles. Planning started at 13:50 PST in an earlier Codex session. This build session started at 14:30:49 PST. Review waits are recorded separately from active work. Phase 2 never counts toward the one-hour Phase 1 target.
+**Status:** Phase 1 shipped on `main` ([PR #8](https://github.com/gudnuf/tuck-link-shortener/pull/8)). Phase 2 (paid aliases and a Nostr bot) is not part of this plan; it is in PR #4 into `dev`.
 
 ---
 
@@ -11,26 +10,25 @@ Tuck turns a long URL into a short link, redirects visitors, counts each redirec
 
 | Decision | Choice | Why |
 |---|---|---|
-| Runtime | Python Worker via `pywrangler`, local D1 binding `DB` | The challenge prefers Python. A probe ran the critical D1 path end to end (§10). |
-| Rendering | Standard-library Python functions plus a small escape-by-default helper, `markup.py` | No template engine. The one Python runtime dependency is `segno`, which draws the QR code (README, Decisions). Every interpolation is escaped and every attribute is quoted. |
+| Runtime | Python Worker via `pywrangler`, local D1 binding `DB` | The challenge prefers Python. A pre-build probe proved the risky D1 path first. |
+| Rendering | Standard-library Python functions plus a small escape-by-default helper, `markup.py` | No template engine. The one Python runtime dependency is `segno`, which draws the QR code. Every interpolation is escaped and every attribute is quoted. |
 | Interactivity | htmx 2.0.11, vendored and served locally | Progressive enhancement of the same routes. No CDN and no SPA. |
-| Client code | Real TypeScript in `client/app.ts`, strict `tsc --noEmit` (`npm run typecheck`), bundled by pinned esbuild to `public/assets/app.js` (`npm run build`) | Decided at Gate 1. esbuild over Vite: one build command, no second dev server competing with Wrangler. The build output is git-ignored and produced by the bootstrap, so it cannot drift. |
-| JSON API / codegen | None in Phase 1 | The browser consumes only HTML, so Phase 1 has no structured cross-language boundary. Schema codegen starts with Phase 2's Python↔Rust wallet contract. |
-| Extra feature | Optional custom alias (`/demo-day`) | Helps links that are spoken aloud or shown on slides. Built only after core checks pass. |
+| Client code | Real TypeScript in `client/app.ts`, strict `tsc --noEmit` (`npm run typecheck`), bundled by pinned esbuild to `public/assets/app.js` (`npm run build`) | The human chose real TypeScript over `@ts-check` JavaScript. esbuild over Vite: one build command, no second dev server competing with Wrangler. The build output is git-ignored and produced by the bootstrap, so it cannot drift. |
+| JSON API / codegen | None | The browser consumes only HTML, so there is no structured cross-language boundary to generate. |
+| Extra feature | Optional custom alias (`/demo-day`) | Helps links that are spoken aloud or shown on slides. |
 | Launch | Nix flake (app + devShell) and `./dev`, sharing one `scripts/bootstrap` | One code path, pinned toolchain, same behavior with and without Nix. |
-| Delivery | Parallel Claude worker lanes with disjoint write scopes; the lead integrates | Holds the one-hour target without cutting scope (§6). |
+| Non-ASCII URLs | Encoded, not rejected | Hosts go through the runtime's WHATWG URL parser and are stored as punycode, so the stored host is the one a browser visits. |
+| Clicks | Every GET redirect counts, including repeats, chat unfurlers and prefetch; HEAD does not | Filtering bots is guesswork, and skipping prefetch undercounts when the prefetched redirect is used. The human approved counting prefetch. |
 
 ## 2. Scope
 
-| | Phase 1 (required checkpoint) | Phase 2 (only on "Start Phase 2") |
-|---|---|---|
-| In | Create (random code or alias), 302 redirect with atomic count, newest-first list, D1 persistence across restarts, server validation, designed 404, every UI state, Nix and `./dev` launch, integration and E2E suites, hands-on agent pass, cross-model review, README and AI_NOTES | Paid new aliases (10 test sats, Testnut only) from the web and from Nostr, a private Rust CDK wallet service, a Python↔Rust schema contract, a Nostr bot on a local relay, change recovery, Phase 1 regressions |
-| Out | Accounts, wallet or Nostr code, JSON API, deployment (except the review-only preview, §5), Docker, Rust | Accounts, real funds, public broadcasts or deployment without approval, a rewrite of the web app |
-| Never | AI in the product, RMP or native apps, analytics beyond the click count, fake stats or marketing hero | Same |
+| | Phase 1 |
+|---|---|
+| In | Create (random code or alias), 302 redirect with atomic count, newest-first list, D1 persistence across restarts, server validation, designed 404, every UI state, Nix and `./dev` launch, integration and E2E suites |
+| Out | Accounts, payments, JSON API, deployment beyond a review-only preview, Docker |
+| Never | AI in the product, native apps, analytics beyond the click count, fake stats or marketing hero |
 
 ## 3. Visual direction: "Shorthand"
-
-The direction was set with Impeccable. It replaced the first direction, "Folded paper", after the human found that one too boxy and stacked.
 
 **Rationale.** Tuck is a quick tool used many times a day, so it should read like a steno pad. The page is calm, the one live action is obvious, and the list is easy to scan.
 - **Palette.** An eye-ease green ground and blue-black ink in light mode; a green-black ground (`#131715`) and pale green ink (`#e4eddf`) in dark mode.
@@ -57,30 +55,12 @@ The direction was set with Impeccable. It replaced the first direction, "Folded 
 - [ ] Controls transition in 140–220 ms, the Refresh arrow turns in 500 ms and logo motion finishes in about a second. Reduced motion disables all three. Check: the reduced-motion E2E finds `document.getAnimations()` empty after a create.
 - [ ] Every interactive element shows visible focus. Check: a keyboard-only E2E and the hands-on pass.
 
-## 4. Phase 1 map
+## 4. Behavior
 
-### Files (minimal)
-```
-flake.nix  flake.lock  dev            # launch (Lane A)
-scripts/bootstrap                    # the one shared bootstrap
-wrangler.toml  pyproject.toml  uv.lock  package.json  package-lock.json  tsconfig.json
-client/app.ts     # TypeScript source → public/assets/app.js (esbuild, git-ignored)
-migrations/0001_links.sql
-src/entry.py      # fetch handler, explicit dispatch, HTTP only
-src/links.py      # normalize_url, code/alias rules, SQL
-src/views.py      # pages and fragments
-src/markup.py     # escape-by-default helper (not html.py: it would shadow the stdlib)
-public/assets/    # htmx.min.js (2.0.11), app.js (built), tuck.css
-public/favicon.svg        # shared with the header
-public/llms.txt           # the create and read calls for AI agents
-tests/integration/  tests/e2e/  tests/fixtures/destination/   # second-origin page on :8788
-playwright.config.ts  README.md  AI_NOTES.md
-```
-
-### Frozen UI contract (Lane 0)
+### UI contract
 Form `#create-form` contains a "Long URL" field `#url` and an optional alias field `#alias` (accessible name "Alias, optional <host>/"), both with `inputmode`, `autocapitalize="none"`, `autocorrect="off"` and `spellcheck="false"`. It also has a "Shorten" button and an error region `#form-error`. The list is `#links`, with rows `#link-<id>`, count cells `[data-count]`, the row's link to `/links/<code>`, and an icon "Copy" control. The ticket is `main.ticket` with `#back`, `#qr-code`, `#save-image`, `#save-menu`, `#copy-image` and `#print`. The polite live region is `#announce`. The input is `type="text"` so the server's messages are the only validation messages.
 
-Lane 0 also commits `tests/fixtures/contract.html`: one static page showing every state (empty, list, copied, pending, error, unavailable, ticket, 404) with a fixed `data-state` vocabulary. Lane C styles against it and clones no server markup into TypeScript. A check fails if CSS or TS uses a class, id or `data-` name absent from that file.
+`tests/fixtures/contract.html` is one static page showing every state (empty, list, copied, pending, error, unavailable, ticket, 404) with a fixed `data-state` vocabulary. CSS is written against it, and TypeScript clones no server markup. `npm run check:contract` fails if CSS or TS uses a class, id or `data-` name absent from that file.
 
 ### Routes
 | Method | Path | Without `HX-Request` | With `HX-Request` | Notes |
@@ -90,7 +70,7 @@ Lane 0 also commits `tests/fixtures/contract.html`: one static page showing ever
 | POST | `/links` | Success: 303 to `/links/<code>?created=1`. Error: 422 (invalid), 409 (taken or reserved) or 503 (no free code, or D1 failed) re-renders the full page with the input preserved. | Success: 200, empty body, `HX-Redirect: /links/<code>?created=1`. 422/409/503 send the form fragment, which replaces the form; a 503 also announces its message out of band in `#announce`. | `htmx.config.responseHandling` swaps 422, 409 and 503, ahead of the defaults. A 422, 409 or 503 that is not Tuck's `#create-form` fragment (the outer handler's plain text, a proxy's HTML page) is not swapped and shows the form's own error. |
 | GET, HEAD | `/links/<code>` | 200, the ticket; reading it never counts. `?created=1` adds the "Created" badge and autofocuses the heading. Unknown code: the 404 page. D1 failure: 503. | Same | One trailing slash tolerated, like `/:code` |
 | GET, HEAD | `/links/<code>/qr.svg`, `/links/<code>/qr.png` | 200, the QR code for the short URL (segno, black on white, PNG at 16 px a module) with `Cache-Control: public, max-age=31536000, immutable`; never counts. Unknown code: the 404 page. | Same | |
-| GET | `/:code` | 302 with `Location: <stored url>` and `Cache-Control: no-store`. Unknown code: designed HTML 404 with a home link. | Same | Prefetch is not special-cased (§4 Clicks) |
+| GET | `/:code` | 302 with `Location: <stored url>` and `Cache-Control: no-store`. Unknown code: designed HTML 404 with a home link. | Same | Prefetch is not special-cased |
 | HEAD | `/:code` | Lookup only: 302 or 404, empty body, **no increment** | Same | |
 | any other | known path | 405 with `Allow` (`/`: GET, HEAD; `/links`: GET, HEAD, POST; `/links/<code>` and its QR codes, `/:code`: GET, HEAD) | Same | |
 | static | `/assets/*`, `/favicon.svg`, `/llms.txt`, `/manifest.webmanifest`, `/apple-touch-icon.png` | Served by Wrangler assets before the Worker runs; `/llms.txt` is `text/plain; charset=utf-8` and `/manifest.webmanifest` is `application/manifest+json`. Their dots keep them out of `CODE_RE`. A missing asset falls through to a 404 because it is multi-segment, and never reaches code lookup. | | |
@@ -109,7 +89,6 @@ CREATE TABLE links (
 );
 ```
 - The redirect is one statement: `UPDATE links SET clicks = clicks + 1 WHERE code = ? RETURNING url`. Every SQL parameter is bound.
-- Phase 2 adds `status TEXT NOT NULL DEFAULT 'active'`, and the redirect adds `AND status = 'active'`. It stays one statement.
 
 ### Validation: `normalize_url(raw)` (fixed order)
 1. Trim surrounding whitespace.
@@ -157,7 +136,7 @@ Every 422 inserts no row and preserves the input. The format rule (`CODE_RE`) an
 - **Duplicates.** The same destination submitted twice creates two links, which is documented. There is no server-side dedupe.
 
 ### Clicks, success hand-off, refresh
-- **Click definition.** Every GET redirect counts, including repeat visits and browser prefetch (skipping prefetch would undercount when the prefetched redirect is later used). HEAD, static files and unknown codes do not. Chat unfurlers that send a GET will count, and the README says so. The column is labeled "Clicks".
+- **Click definition.** Every GET redirect counts, including repeat visits and browser prefetch (skipping prefetch would undercount when the prefetched redirect is later used). HEAD, static files and unknown codes do not. Chat unfurlers that send a GET count. The column is labeled "Clicks".
 - **Success hand-off.** A create lands on the new link's ticket, through `HX-Redirect` with htmx or a 303 without JS; both carry `?created=1`, which the page drops from the address with `history.replaceState`. The ticket's heading takes focus (no ring) and reads "Created <short URL>". "Links" goes back with `history.back()` when a list (`/` or `/links`) was the previous page, so it keeps its scroll; otherwise it links to `/`. Rows and tickets copy, share and encode the **absolute** short URL, built from the request origin. While a create is in flight, the form shows a pending control: the button reads "Shortening…", is disabled, the form is `aria-busy` and its fields are read-only (still sent), so a 422 or 409 cannot overwrite an edit made meanwhile; it is restored on failure and when Back restores the page from the bfcache.
 - **Without JS.** A control either works fully or is not shown; none asks for JavaScript. Copy, Share, the save menu and the theme toggle are hidden, the QR code links to the full-size SVG, and Save image is one whole pill that downloads the PNG.
 - **Clipboard fallback.** If copying fails, the full URL is shown as selected text. This is a first-class path because phones on a LAN address are in a non-secure context.
@@ -168,68 +147,38 @@ Every 422 inserts no row and preserves the input. The format rule (`CODE_RE`) an
 
 | Entry point | Behavior |
 |---|---|
-| `nix run github:gudnuf/tuck-link-shortener` | The recommended launch after publication. If the repository is private, Nix needs authenticated GitHub access (an `access-tokens` entry or a `git+ssh://` URL). |
-| `nix run .` and `nix run /abs/path/to/checkout` (from another directory) | Both are tested before publication. |
+| `nix run github:gudnuf/tuck-link-shortener` | The recommended launch, from any directory. |
+| `nix run .` | The same launcher from a checkout. |
 | `./dev` | Non-Nix path. Prerequisites: `uv` and Node 22. It runs the same `scripts/bootstrap`. |
 
-- **One bootstrap.** Both entry points run `scripts/bootstrap`: `uv sync --locked` → `npm ci` (pinned Wrangler, TypeScript, esbuild and Playwright test library; **no browser downloads**) → `npm run build` (esbuild, under a second) → `pywrangler d1 migrations apply DB --local --persist-to "$STATE"` (idempotent) → `pywrangler dev --persist-to "$STATE" --port "${TUCK_PORT:-8787}"`.
+- **One bootstrap.** Both entry points run `scripts/bootstrap`: refuse a busy port → `uv sync --locked` → `npm ci` (pinned Wrangler, TypeScript, esbuild and Playwright test library; **no browser downloads**) → `npm run build` (esbuild, under a second) → `pywrangler d1 migrations apply DB --local --persist-to "$STATE" --force` (idempotent; `--force` skips Wrangler's terminal prompt) → `pywrangler dev --persist-to "$STATE" --port "${TUCK_PORT:-8787}"`. A stamp of the lockfiles, tool versions and checkout path skips `uv sync` and `npm ci` when nothing changed.
 - **Pinned toolchain.** `uv.lock` and `package-lock.json` are committed. The Nix app provides its own `uv` and `node` from `flake.lock`, plus Python on macOS (on Linux, uv installs its own pinned CPython), independent of the devShell and of anything installed globally. Wrangler arrives through pywrangler and is still pinned in `package.json`.
-- **Writable source cache (Nix).** The store source is copied to a temporary directory, made writable with `chmod -R u+rwX`, then atomically renamed to `${XDG_CACHE_HOME:-~/.cache}/tuck/src-<source-hash>`. An interrupted copy is never mistaken for a complete one. A lockfile-hash stamp skips `uv sync` and `npm ci` when nothing changed.
+- **Writable source cache (Nix).** The store source is copied to a temporary directory, made writable with `chmod -R u+rwX`, then atomically renamed to `${XDG_CACHE_HOME:-~/.cache}/tuck/src-<source-hash>`. An interrupted copy is never mistaken for a complete one.
 - **State.** Data lives at `${XDG_STATE_HOME:-~/.local/state}/tuck`, outside both the source cache and the store. `TUCK_STATE` overrides it and is normalized to an absolute path before any `cd`. Upgrading the source keeps the data.
 - **Shutdown.** Ctrl-C or SIGTERM stops the whole process group. No `workerd` is left orphaned, and the next start reuses the same state.
-- **Timing.** Superseded by the docs trim: the README reports no start timings. A warm dev start took about 7 s in the probe (§10); cold starts are unmeasured.
-- **Not required in Phase 1:** Docker, Rust, CDK, a wallet, a relay, a mint or cloud credentials. The local app needs no deploy. A review-only preview, `tuck-preview`, is deployed by hand with `--env preview` (`[env.preview]` in `wrangler.toml`, its own D1).
+- **Timing.** A warm dev start took about 7 s in the pre-build probe. _(pending: cold-start measurement for `nix run`)_
+- **Deployment.** The local app needs no deploy, Docker or cloud credentials. A review-only preview, `tuck-preview`, is deployed by hand with `--env preview` (`[env.preview]` in `wrangler.toml`, its own D1).
 
-## 6. Execution model: parallel lanes
+## 6. Acceptance
 
-The lead acts as a meta-agent. It owns PLAN.md, reviews every diff, integrates, runs checks, commits and owns the PRs. It writes no feature code. At most 4 Claude workers run at once, with disjoint write scopes and no nested delegation.
+Results by command and commit are in the [README](README.md#test-it).
 
-| Lane | Writes | Starts | Hands off |
-|---|---|---|---|
-| **0 · Contract freeze** (short; the lead reviews it) | `wrangler.toml`, `pyproject.toml`/`uv.lock`, `package.json` with **all** npm scripts as stubs, `tsconfig.json`, migration 0001, `src/entry.py` route stubs, vendored htmx, `tuck.css` token names, the UI contract and `contract.html` in §4 | Right after the Gate 1 merge | M0: the frozen interfaces |
-| **A · Launch** | `flake.nix`, `flake.lock`, `dev`, `scripts/bootstrap`, `.gitignore` | After M0 | M1 |
-| **B · Core** (sole owner of server, SQL and markup) | `src/**`, `migrations/**` | After M0 | M2–M5, then M7 (alias) |
-| **C · Design** | `public/assets/tuck.css`, `client/app.ts`, `public/favicon.svg` | After M0 | M6. Markup changes go to Lane B as requests. |
-| **D · Verification** | `tests/**`, `playwright.config.ts` | After M0. Installs browsers early (outside the launch path). | Destination fixture and smoke suite by M3. E2E specs run once M5 labels are stable. |
+| Observable result | Check |
+|---|---|
+| The skeleton boots. `GET /` returns 200, and `/assets/htmx.min.js` is served with a JS content type. | `./dev`, then `curl -sI localhost:8787/assets/htmx.min.js` |
+| Every entry point starts on a clean cache. State is at the default path or at `TUCK_STATE`. Ctrl-C leaves no process behind. | `nix run .`, `nix run <abs path>` from `/tmp`, `./dev`, then `pgrep workerd` returns nothing |
+| Create, redirect and count work. | `npm run test:integration` |
+| The list renders newest first, and data survives a restart. | Integration restart test |
+| The validation table, 404, 405 and namespace rules pass. | Integration validation and route tests |
+| htmx enhancement, the success hand-off, in-place error swaps and live list refresh work. | `npm run test:e2e` |
+| Every state is designed, and the signature motion runs. | E2E plus Impeccable critique screenshots at 360px and desktop |
+| Aliases work: create, 409 on a taken or reserved alias, case-insensitive lookup. | Integration and E2E alias specs |
+| All suites and guardrails pass on one SHA. | CI (`ci.yml`, `nix.yml`) on the release commit |
 
-**Protect order.** This is the sequence for getting checks green, not a list of cuts: create → redirect and count → list → persistence across restart → validation and 404 → alias. Polish lanes run in parallel but never block these.
-
-After the lanes: a hands-on computer-use agent in a clean session, the Impeccable critique/polish/audit, then three fresh release reviews (§8).
-
-## 7. Time budget (Phase 1, minutes from build start)
-
-| Window | Target | Lanes in this window |
-|---|---|---|
-| 0–7 | Audit, Impeccable init, plan | Gate 1 (this PR). Actual time is recorded in the README. |
-| 7–15 | Launch and D1 | Lane 0 freeze (about 5 min) → A starts, B migrates, D installs browsers |
-| 15–30 | Core flow | B: create, redirect, list, validation, 404. C: tokens, mark, states. D: fixture and smoke. |
-| 30–39 | Polish and alias | B: htmx hand-off and alias (after M4 is green). C: motion. A: cold/warm timings. |
-| 39–52 | Verification and review | E2E run, hands-on pass, Impeccable loop, release reviews start, fixes |
-| 52–60 | Docs and demo | README, AI_NOTES, demo script, Gate 2 |
-
-Human review waits and reviewer queue time are logged separately. Any overrun is reported with actual times.
-
-## 8. Phase 1 milestones and acceptance
-
-These checklists describe the acceptance criteria. See the [README](README.md#test-it) for results by command and commit, and the [process log](docs/process/STATE.md) for the hands-on and release reviews.
-
-| # | Observable result | Check |
-|---|---|---|
-| M0 | The skeleton boots. `GET /` returns 200, and `/assets/htmx.min.js` is served with a JS content type. | `./dev`, then `curl -sI localhost:8787/assets/htmx.min.js` |
-| M1 | Every entry point starts on a clean cache. State is at the default path or at `TUCK_STATE`. Ctrl-C leaves no process behind. | `nix run .`, `nix run <abs path>` from `/tmp`, `./dev`, then `pgrep workerd` returns nothing |
-| M2 | Create, redirect and count work. | `npm run test:integration` (suite created in M2–M3) |
-| M3 | The list renders newest first, and data survives a restart. | Integration restart test |
-| M4 | The validation table, 404, 405 and namespace rules pass. | Integration validation and route tests |
-| M5 | htmx enhancement, the success hand-off, in-place error swaps and live list refresh work. | `npm run test:e2e` (created in M5) |
-| M6 | Every state is designed, and the signature motion runs. | E2E plus Impeccable critique screenshots at 360px and desktop |
-| M7 | Aliases work: create, 409 on a taken or reserved alias, case-insensitive lookup. | Integration and E2E alias specs |
-| M8 | All suites are green on one SHA, the guardrails pass (including the break-it check), and the hands-on pass is complete. | [CI checks in the README](README.md#test-it) and the [hands-on pass](docs/process/STATE.md) |
-| M9 | The release reviews are folded in, the docs are written, and Phase 1 lands on `main`. | [PR #8](https://github.com/gudnuf/tuck-link-shortener/pull/8) and [review decisions](docs/process/DECISIONS.md) |
-
-**Contract checks.** Browser routes exchange HTML and share the frozen UI contract in §4.
+**Contract checks.** Browser routes exchange HTML and share the UI contract.
 - [ ] `npm run typecheck` exits 0. Python view models carry type hints.
 - [ ] `npm run check:contract` checks CSS and TypeScript names against the UI contract.
-- [ ] Dynamic routes return HTML, image data or plain text as specified in §4. The smoke suite verifies the static manifest's `application/manifest+json` content type.
+- [ ] Dynamic routes return HTML, image data or plain text as specified in the routes table. The smoke suite verifies the static manifest's `application/manifest+json` content type.
 
 **API and integration smoke** (`npm run test:integration`. The harness owns the server process and uses an absolute temporary state directory, a free port, and requests that never follow redirects.)
 - [ ] A create returns a link with 0 clicks.
@@ -244,7 +193,7 @@ These checklists describe the acceptance criteria. See the [README](README.md#te
 - [ ] `GET /links` without `HX-Request` returns the page of every link. With the header it returns the `#links` fragment of every link, with `Vary` and `no-store`; `GET /` with the header returns the five newest.
 - [ ] A destination of `https://a.com/?q="><script>x</script>` and a reflected alias error both render escaped.
 - [ ] After a stop and restart on the same state directory, the count and destination are identical. A second state directory does not contain the code. Reopening the first directory shows its data intact.
-- [ ] The bootstrap test starts `scripts/bootstrap` in a terminal and checks that it migrates a fresh database without prompting. The Nix workflow checks create, redirect, count, shutdown and restart through `nix run .`.
+- [ ] The bootstrap test starts `scripts/bootstrap` in a terminal and checks that it migrates a fresh database without prompting, and that it refuses a busy port and suggests another. The Nix workflow checks create, redirect, count, shutdown and restart through `nix run .`.
 
 **Automated browser E2E.** Playwright runs Chromium desktop and Chromium at 360px, plus WebKit desktop and iPhone 15 emulation when WebKit is installed. The runner starts a real local Worker with migrated D1 and a destination fixture on two free ports. Install browsers with `npm run test:e2e:install`.
 - [ ] Create a link from an empty list. The ticket has 0 clicks and its heading has focus. Copy link reports success. Chromium reads the absolute short URL from the clipboard.
@@ -260,62 +209,39 @@ These checklists describe the acceptance criteria. See the [README](README.md#te
 - [ ] Variant, JS disabled: the POST redirects to `/links/<code>?created=1` with the badge and the heading focused. Loading `/links` after an error answers 200 with the All links page.
 - [ ] Variant, reduced motion: no animations run, and the result is the same.
 
-**AI-risk guardrails** (from a pre-build pitfall review; every worker gets these as rules)
+**AI-risk guardrails**
 - [ ] **Tests can fail.** `npm run test:mutations` plants one bug at a time in a temporary copy, including bugs in the increment, the redirect status and the scheme check. Each must turn its named test red.
-- [ ] **Tests before code.** Lane D commits the validation table as literal fixtures before Lane B writes `normalize_url`. Expected values are never produced by running the code under test. A milestone counts only after the lead sees its suite red, then green.
-- [ ] **Small enough to explain.** Use the source size budget in [AGENTS.md](AGENTS.md#conventions) when reviewing new behavior. Use comments for reasoning the code cannot show.
+- [ ] **Tests before code.** The validation table is literal fixtures (`tests/fixtures/validation.json`), written before `normalize_url`. Expected values are never produced by running the code under test. A check counts only after its test was seen red, then green.
+- [ ] **Small enough to explain.** `src/` and `client/app.ts` grow only for new behavior. Comments explain only reasoning the code cannot show.
 - [ ] **No dead code.** `tsc` with `noUnusedLocals`/`noUnusedParameters`, and `ruff check`, both clean.
 - [ ] **Escaping beyond the form.** A row opens its ticket. The ticket's Open control links to the short URL. Rows and tickets render the destination as escaped text. The smoke tests check that the ticket and 404 page omit hostile inputs such as `?created=<script>` and `/<svg onload=x>`.
 - [ ] **Cross-site POST rejected.** `POST /links` with a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) returns 403.
 - [ ] **Single counter writer.** A grep shows `clicks` is changed only by the one `UPDATE … RETURNING` statement.
-- [ ] **Stack rules:** never pass Python `None` to `.bind()` (it becomes JS `undefined`); keep assets `not_found_handling` at its default so slugs reach the Worker; use htmx 2.x docs only (htmx.org, not four.htmx.org); no randomness at import time (snapshots freeze it); `npm run typecheck` (tsc, then pyright strict) is the only type check (esbuild does not type-check).
+- [ ] **Stack rules.** The runtime traps in [AGENTS.md Gotchas](AGENTS.md#gotchas) hold.
 
 **Hands-on computer-use pass** (a clean browser session and the mission only; no source, test scripts, DOM inspection, API calls or database edits)
 - [ ] The mission, paraphrased: you need a memorable link for a talk. Make one, paste it into a new tab, confirm where it lands, come back and check the count. Make a mistake, hit a taken alias, open a missing link, and recover without help. Redo the main flow at phone width and with the keyboard only. Report where you hesitated.
 - [ ] The report lists the browser and viewport, the observed outcomes, and defects with severity. Confirmed defects are fixed, regression-tested where valuable, and retested on the final SHA. If no computer-use surface works, the pass is marked **unverified** and a manual script is provided.
 
 **Impeccable loop**
-- [ ] The critique runs on the working flow, and its highest-impact issues are fixed. The fixes are listed in the PR.
+- [ ] The critique runs on the working flow, and its highest-impact issues are fixed.
 - [ ] Polish and audit run on the finished flow at desktop and 360px. Contrast, focus and overflow findings are resolved or listed as limitations.
 - [ ] The motion is watched at normal speed, with normal and reduced motion. No clipping, flicker, layout jump or lost focus is seen.
 
-**Cross-model release review** (on a committed candidate SHA; fresh reviewers; the plan audit does not count)
-- [ ] Fresh Claude (independent of the implementation) walks the result as an interviewer: design, accessibility, motion, demo flow, docs and code clarity.
-- [ ] Codex (gpt-6.3-astra, high effort, read-only) traces the code against the tests: failure paths, D1 concurrency, both launch paths, and tests that could pass despite broken behavior.
-- [ ] Neon and Fable each review through a private, free MaxPlayer job (0 sats).
-- [ ] Privacy for all reviewers: public repo artifacts at the candidate SHA or a sanitized reproduction with observed outcomes only. No brief, transcripts, local paths or secrets.
+**Cross-model release review**
+- [ ] Fresh reviewers on different models, none of which wrote the code, read one committed candidate SHA with one shared prompt and cover two angles: an interviewer's walk through design, accessibility, motion, demo flow, docs and code clarity; and a read-only trace of the code against the tests (failure paths, D1 concurrency, both launch paths, tests that could pass despite broken behavior).
 - [ ] Each finding is verified against code or behavior. Material fixes are retested, and the delta is rechecked. The reviewed and final SHAs are both recorded, and coverage gaps are labeled.
 
 **Handoff**
-- [ ] The README covers setup with and without Nix, the alias, verification by command and commit, and known limits. It tracks final working time and the demo as separate evidence.
-- [ ] The lead gives the human a one-page walkthrough of the four most-asked areas: the redirect statement, `normalize_url`, the in-place error swap, and the bootstrap.
-- [ ] [AI_NOTES.md](AI_NOTES.md) records how AI agents contributed and how their work was checked. `tests/integration/bootstrap.test.mjs` checks that the bootstrap reports a busy port and suggests how to change it.
+- [ ] The README covers setup with and without Nix, the alias, verification by command and commit, and known limits.
+- [ ] [AI_NOTES.md](AI_NOTES.md) records how AI agents contributed and how their work was checked.
 
-## 9. Phase 2
+## 7. Verification and gaps
 
-Phase 2 (paid custom aliases with Cashu test sats, and a Nostr bot) is not on `main`. Its spec, review log and code live on the `phase-2/nostr-cashu` branch, in PR #4 into `dev`.
+The pre-build macOS arm64 probe exercised D1's `UPDATE … RETURNING` through the Python Worker, concurrent GETs, HEAD and restart persistence. The shipping code reads the returned row through `.first()` in `src/links.py`.
 
-## 10. Verification and gaps
+## 8. Open risks
 
-The pre-build macOS arm64 probe recorded a warm start of about seven seconds (§5). It exercised D1's `UPDATE … RETURNING`, concurrent GETs, HEAD and restart persistence. The shipping implementation reads the returned Python dict through `.first()` in `src/links.py`. [Decision log](docs/process/DECISIONS.md)
-
-- `npm run test:integration` at `b09ca69` exercised random-code creation and WHATWG host normalization under the Worker, including the conversion of `faß.example` to `xn--fa-hia.example`. The smoke suite checks 302 headers and concurrent counts. The restart test checks persistence and isolation between state directories.
-- `npm run test:e2e` at `b09ca69` covered in-place htmx handling for 422, 409 and 503. The run included the two WebKit projects.
-- The `nix run` smoke workflow at `b09ca69` covered create, redirect, count and restart on x86_64 Ubuntu and macOS arm64. See the [README](README.md#test-it) for the CI runs.
-
-_(pending: cold-start measurement for `nix run`)_
-
-## 11. Open risks
-
-- The 15 s list refresh has no pause control, a gap against WCAG 2.2.2. The All links page refreshes the entire unpaginated list.
-- Phone coverage uses browser emulation. Over plain HTTP on a LAN address, copying can fall back to selected text (§4). _(pending: physical-phone run)_
-- Link previews and prefetch can increase the count ([click rules](README.md#decisions)). The [known limits](README.md#known-limits) cover the shared list, duplicate submissions without JavaScript and untested platforms.
-
-## 12. Gate 1 questions: answers
-
-1. **Client language.** Real TypeScript, built by pinned esbuild in the bootstrap (output git-ignored). Human decision at Gate 1.
-2. **Non-ASCII URLs.** Encoded, not rejected. Hosts go through the runtime's WHATWG URL parser and show as punycode (README, Known limits).
-3. **Aliases.** 3 to 32 characters, lowercase letters, digits and inner hyphens (`CODE_RE` in `src/links.py`), with case-insensitive lookup.
-4. **Visual direction.** "Folded paper" was replaced by "Shorthand" (§3) after the human found it boxy and stacked.
-5. **Click definition.** Every GET redirect counts, including repeats, chat unfurlers and prefetch; HEAD does not. Human approved.
-6. **Phase 2 price.** Open: whether 10 sats is net or gross of the mint fee.
+- The All links page refreshes the entire unpaginated list every 15 s.
+- Over plain HTTP on a LAN address, copying falls back to selected text.
+- The [known limits](README.md#known-limits) cover the refresh's missing pause control, untested platforms, the shared list and duplicate submissions without JavaScript.
