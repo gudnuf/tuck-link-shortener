@@ -247,3 +247,5 @@ Format: time · decision · why · who decided · alternatives rejected.
 - 20:05 · Keep the one-line writing reminder in AGENTS.md and leave STATE.md's model names as history · every agent loads AGENTS.md; STATE.md is a build record, not a reader-facing doc · lead
 - 20:14 · Skip CI and Nix on docs-only changes and cache npm, uv and Playwright browsers · docs edits should not rerun the full suite; repeated downloads slow every run · human
 - 20:34 · Merge the three simplify lanes (app e054a34, tests 44e2c1f, docs 71f26ea) and main into one PR; resolve the PLAN §5 conflict by keeping the lane's bootstrap text with main's Python 3.14 line · one review for the human, no lost change from either side · lead
+- 20:36 · Merge PR #15 (simplify) before its CI finished; CI and Nix on the merged head 91cdfd9 passed afterward · each lane had passed CI and the local checks passed on the merge · human
+- 09:48 · Clear the preview database and seed three links (an alias, a random code with a long URL, a hyphenated alias), created through the live app · a clean list for the demo; the app's validation runs on each seed · human
