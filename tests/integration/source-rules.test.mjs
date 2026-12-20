@@ -1,4 +1,4 @@
-// Source guardrails that need no server (PLAN.md §8 "AI-risk guardrails").
+// Source rules that need no server.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

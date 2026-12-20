@@ -1,6 +1,5 @@
-// The "Your link" preview line (the alias input in place), the icon controls,
-// the short link as the link, the 404 mark, and what an error does to the
-// highlight and the focus ring.
+// The alias field and its host prefix, where form errors show, the Refresh
+// icon, the 404 mark, the focus ring on a field in error, and a row's Copy.
 import type { Locator, Page } from "@playwright/test";
 import { aliasField, create, createRow, expect, field, fits, formError, seed, settled, shorten, test, ticketShort, uniqueAlias, uniqueUrl } from "./fixtures";
 
@@ -125,7 +124,7 @@ test.describe("alias field", () => {
   const adjustments: Record<string, (page: Page) => Promise<unknown>> = {
     "0.12em letter spacing": (page) => formError(page).evaluate((el) => (el.style.letterSpacing = "0.12em")),
     // Verdana on macOS and DejaVu Sans on Linux are wider than either
-    // system UI font; Linux CI overflowed where macOS fit.
+    // system UI font, so the check holds on both.
     "a 150% default font size and a wide font": (page) => page.evaluate(() => {
       document.documentElement.style.fontSize = "150%";
       document.documentElement.style.setProperty("--font-ui", "Verdana, \"DejaVu Sans\", sans-serif");
@@ -204,8 +203,8 @@ test.describe("Refresh icon", () => {
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
     expect(box.width).toBe(box.height);
-    // Focus that follows a key press shows the ring; Tab order is checked in
-    // main-flow.spec.ts (WebKit skips links on Tab by default).
+    // Focus that follows a key press shows the ring. focus() moves it here
+    // directly because WebKit skips links on Tab by default.
     await page.keyboard.press("Tab");
     await refresh.focus();
     await expect(refresh).toBeFocused();
@@ -284,7 +283,7 @@ test("a focused field in error shows one ring, in the error colour", async ({ pa
     await expect(input).toBeFocused();
     await expect(input).toHaveAttribute("aria-invalid", "true");
     // Focused: the ring is the only red edge, so there is one indicator.
-    // The ring can draw a frame after focus lands (seen on WebKit): wait for it.
+    // The ring can draw a frame after focus lands; toHaveCSS waits for it.
     await expect(ringed).toHaveCSS("outline-style", "solid");
     await expect(ringed).toHaveCSS("outline-color", red);
     expect(await ringed.evaluate((el) => getComputedStyle(el).boxShadow)).not.toContain(red);

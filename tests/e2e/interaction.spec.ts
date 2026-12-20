@@ -1,5 +1,5 @@
-// PLAN.md §3 visual goals and §8 E2E: layout, keyboard, double submit, pending
-// control, failed request recovery, the alias prefix.
+// Layout, keyboard, double submit, the pending control, recovery from a failed
+// request, and the alias prefix.
 import { aliasField, create, expect, field, fits, formError, serverRowsFor, shorten, tabKey, test, ticketDest, uniqueUrl } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
@@ -23,7 +23,6 @@ test("a 2,000-character URL causes no horizontal overflow", async ({ page }, inf
 
 test("keyboard only: Tab reaches Shorten, Enter opens the ticket with its heading focused", async ({ page }, info) => {
   const destination = uniqueUrl(info);
-  // Tab from the top of the page to the URL field, then to Shorten.
   for (let i = 0; i < 10 && !(await field(page).evaluate((el) => el === document.activeElement)); i++) {
     await page.keyboard.press(tabKey(page));
   }
@@ -89,7 +88,6 @@ test("a slow create shows a pending control readable from its first frame; Back 
 
   release();
   await expect(ticketDest(page)).toHaveText(destination);
-  // Back from the ticket, the form is ready again, not left pending.
   await page.goBack();
   await expect(shorten(page)).toHaveText("Shorten");
   await expect(shorten(page)).toBeEnabled();

@@ -1,5 +1,5 @@
-// API and integration smoke (PLAN.md §8), plus the AI-risk guardrails that
-// need a running server. One real Tuck process with its own temp state.
+// Every route over HTTP against one real Tuck process with its own temp state,
+// plus the guardrails that need a running server.
 // Expected values are literals or come from tests/fixtures/validation.json.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";

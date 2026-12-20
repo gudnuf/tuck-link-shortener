@@ -1,4 +1,4 @@
-// Theme toggle (contract.html "theme"): the cookie carries an explicit choice,
+// Theme toggle: the cookie carries an explicit choice,
 // the server sets the <html> class from it, and the toggle's label never
 // changes; aria-pressed alone says whether dark is on.
 import { expect, rgbAt, seed, test, uniqueUrl } from "./fixtures";

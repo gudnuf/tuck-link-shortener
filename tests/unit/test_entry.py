@@ -1,4 +1,4 @@
-"""Responses when D1 fails at a specific step, using the in-memory D1."""
+"""entry.route on the in-memory D1: every route, and a D1 failure at each step."""
 
 import asyncio
 import contextlib

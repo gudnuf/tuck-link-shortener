@@ -1,6 +1,6 @@
-// Release review fixes: responses the form did not expect, a link saved while
-// the list read failed, list updates that arrive out of order or race a
-// create, pages without a list, the clipboard fallback, and quiet motion.
+// Responses the form did not expect, list updates that arrive out of order or
+// race a create, pages without a list, the offline toast, the clipboard
+// fallback, and htmx refusing scripts from a response.
 import type { Page, Route } from "@playwright/test";
 import { expect, field, formError, frames, rowFor, seed, settled, shorten, test, ticketDest, uniqueUrl } from "./fixtures";
 
@@ -212,7 +212,7 @@ test.describe("list updates", () => {
 
 test.describe("offline toast", () => {
   for (const motion of ["reduce", "no-preference"] as const) {
-    // PLAN.md §3: failures never animate, with or without reduced motion.
+    // Failures never animate, with or without reduced motion.
     test(`with ${motion} motion the toast shows without animating, gives way to a refresh, and hides after 6 s`, async ({ page, context }) => {
       await page.emulateMedia({ reducedMotion: motion });
       await page.clock.install();

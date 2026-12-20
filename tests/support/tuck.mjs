@@ -14,7 +14,7 @@ export const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const ENV = { ...process.env, WRANGLER_SEND_METRICS: "false", NO_COLOR: "1", FORCE_COLOR: "0" };
 const live = new Set();
 
-// Ports 8787-8799 belong to other lanes; Lane D stays at 8800 and above.
+// 8800 and above, clear of the 8787 default that `npm run dev` uses.
 function portIsFree(port) {
   return new Promise((ok) => {
     const s = createServer();
@@ -120,7 +120,7 @@ async function launch(stateDir, port, readyTimeoutMs) {
   let ready = false;
   while (!ready && Date.now() < deadline) {
     if (child.exitCode !== null) break;
-    // Other lanes run Tuck on ports in this range too. Until our own wrangler
+    // Other processes may run Tuck on ports in this range. Until our own wrangler
     // says it holds the port, an answer there may come from someone else's
     // server and its database.
     if (!log.includes(`Ready on ${origin}`)) {
@@ -153,7 +153,7 @@ export async function startTuck({ stateDir, port, readyTimeoutMs = 180_000 } = {
   }
 
   // freePort() can only say a port was free a moment ago; a parallel test file
-  // or another lane may bind it before wrangler does. Wrangler then exits with
+  // or another process may bind it before wrangler does. Wrangler then exits with
   // "Address already in use", and a port we picked ourselves can be re-picked.
   const pickPort = port === undefined;
   let child, exited, origin, log, ready;

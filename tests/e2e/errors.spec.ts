@@ -1,4 +1,4 @@
-// PLAN.md §8 E2E: invalid input, taken alias, alias creation, 404 page.
+// Invalid input, a taken alias, alias creation and the 404 page.
 import type { Page } from "@playwright/test";
 import { aliasField, create, expect, field, formError, rowFor, seed, shorten, test, ticketShort, uniqueAlias, uniqueUrl } from "./fixtures";
 

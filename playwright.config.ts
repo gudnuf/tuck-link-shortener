@@ -1,4 +1,4 @@
-// E2E config (PLAN.md §8 "Automated browser E2E"). Boots a real local Tuck on
+// Boots a real local Tuck on
 // its own free port with a fresh temp state, plus the destination fixture.
 import { defineConfig, devices, webkit } from "@playwright/test";
 import { execFileSync } from "node:child_process";

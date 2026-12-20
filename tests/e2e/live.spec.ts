@@ -1,9 +1,8 @@
-// Live list updates (PR review): a Refresh button and a 15 s poll while the tab
-// is visible. Updates change counts in place and add new rows at the top; they
+// Live list updates: a Refresh button and a 15 s poll while the tab is
+// visible. Updates change counts in place and add new rows at the top; they
 // never reorder rows and never move focus or scroll. On the home page, rows
-// past the five newest leave. The button
-// announces; poll ticks are silent. Runs on its own server so "N new links"
-// counts only this file's rows.
+// past the five newest leave. The button announces; poll ticks are silent.
+// Runs on its own server so "N new links" counts only this file's rows.
 import type { Browser, Page, TestInfo } from "@playwright/test";
 import { expect, field, frames, rowFor, seed, test, uniqueUrl } from "./fixtures";
 import { useOwnServer } from "./own-server";
@@ -181,7 +180,7 @@ test("no request goes out while the page is hidden; polling resumes when visible
   await frames(page);
   expect(requests, "no requests while hidden").toBe(0);
 
-  // Becoming visible refreshes at once (the older return-to-tab behaviour)...
+  // Becoming visible refreshes at once...
   await setHidden(false);
   await expect.poll(() => requests, { message: "refresh on becoming visible" }).toBeGreaterThan(0);
   await page.waitForLoadState("networkidle");

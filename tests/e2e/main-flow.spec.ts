@@ -1,6 +1,6 @@
-// PLAN.md §8 E2E: the main flow from an empty state, through the ticket. It
-// needs a database no other test touches, so it boots its own Tuck with a
-// fresh state directory.
+// The main flow from an empty state, through the ticket, and every keyboard
+// stop. It needs a database no other test touches, so it boots its own Tuck
+// with a fresh state directory.
 import type { Page } from "@playwright/test";
 import { DEST_ORIGIN, expect, field, seed, shorten, tabKey, test } from "./fixtures";
 import { useOwnServer } from "./own-server";
@@ -48,7 +48,6 @@ test("create, copy, open, return: the ticket, then the list with the count", asy
   await popup.close();
   await page.bringToFront();
 
-  // Links goes back to the list, which shows the click.
   await page.getByRole("link", { name: "Links" }).click();
   await expect(page).toHaveURL(`${tuck.origin}/`);
   const row = page.locator("#links tbody").getByRole("row");

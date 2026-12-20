@@ -1,4 +1,4 @@
-// Persistence across restarts (PLAN.md §8 M3): stop and restart on the same
+// Persistence across restarts: stop and restart on the same
 // state directory keeps the count and destination; a second directory does
 // not contain the code; reopening the first directory still has its data.
 import assert from "node:assert/strict";

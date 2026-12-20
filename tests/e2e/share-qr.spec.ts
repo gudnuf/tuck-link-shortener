@@ -408,7 +408,6 @@ test.describe("JS disabled", () => {
     await expect(qr).toBeVisible();
     expect(await qr.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     for (const hidden of [".copy", ".share", ".save-more"]) await expect(page.locator(hidden), hidden).toBeHidden();
-    // The code is a link to the full-size SVG.
     await expect(page.getByRole("link", { name: `Show the QR code for ${short} full size` }))
       .toHaveAttribute("href", `/links/${code}/qr.svg`);
     await expect(page.getByRole("dialog")).toHaveCount(0);
