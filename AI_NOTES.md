@@ -1,6 +1,7 @@
 # How I built Tuck with AI
 
 - I used Codex to plan and review the work. I had Claude Code open the [plan as a PR](https://github.com/gudnuf/tuck-link-shortener/pull/1) for my approval, then coordinate implementation and testing.
+- I used [MaxPlayer](https://www.maxplayer.ai/) to get a free, private review from Neon and [compare its findings](https://github.com/gudnuf/tuck-link-shortener/blob/09c584974a2ff6ea567eca86a1aae34647f80137/docs/process/DECISIONS.md#L101) with three other reviews of the same code.
 - The agents wrote the code and helped me write the docs. I used Skydive to coordinate the final checks and recording. Tuck itself makes no AI calls.
 
 ## The design decision that mattered most
