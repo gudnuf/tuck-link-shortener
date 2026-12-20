@@ -9,7 +9,7 @@
 
 I started by giving Codex the challenge brief directly and talking through how to write a one-shot prompt for Claude. I thought I could get a decent UI for something this simple with little direction. I ended up spending most of my time iterating on the UI.
 
-From the beginning, I asked for the “best link shortener.” That led to excessive testing, but it gave me confidence that Tuck was normalizing URLs correctly. Having the tests in place from the start meant very few regressions, if any. I should’ve been more intentional about when they ran. I spent too much time waiting for CI.
+From the beginning, I asked for the “best link shortener.” Thorough testing gave me confidence that Tuck was normalizing URLs correctly. Next time I’d run the tests that cover the code I changed more often and rerun unrelated tests less often.
 
 Between the prompt, Claude’s plan and the cross-model review, I got a working app right away. It was just ugly. 
 
