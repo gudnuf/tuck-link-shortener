@@ -19,7 +19,7 @@ The [development video](https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@a
 
 - **Live counts** · I considered WebSockets. Adding a Durable Object to broadcast counts felt excessive, so I went with a [15-second poll and a refresh button](https://github.com/gudnuf/tuck-link-shortener/commit/d43fd1e).
 - **Browser dependencies** · Tuck originally used a QR code library in the browser. I moved QR generation to the server to keep the client small.
-- **Scope** · I moved my encrypted notes experiment, click metadata tracking and the Nostr bot to separate branches so I could finish the shortener.
+- **Scope** · I moved my [encrypted notes experiment](https://github.com/gudnuf/tuck-link-shortener/tree/feature/notes), [click metadata tracking](https://github.com/gudnuf/tuck-link-shortener/tree/feature/clicks) and the [Nostr bot](https://github.com/gudnuf/tuck-link-shortener/tree/phase-2/nostr-cashu) to separate branches so I could finish the shortener.
 
 ## What AI got wrong
 
