@@ -7,7 +7,7 @@ AI agents wrote the code and documentation. The developer used Codex to plan the
 The developer expected the agents to design a good link shortener with little direction. Trying successive versions exposed problems the tests missed.
 
 - **Where do I type the alias?** The developer clicked the grey domain expecting to type an alias after the slash. Nothing happened. Revealing the optional field also pushed the list down. The revised form keeps the alias visible and makes the domain part of its label. Clicking either focuses the input.
-- **How do I put this QR code on a slide?** The first QR control could display a code. The developer wanted to take it away, reviewed four mockups and questioned why a separate panel was needed. The chosen design gives each link a detail page called a ticket. A row opens the ticket, where the user can save the image. Only following the short URL counts a visit. A [browser test](tests/e2e/share-qr.spec.ts) downloads the PNG and decodes it to check the exact URL.
+- **How do I put this QR code on a slide?** The first QR control could display a code. The developer wanted to save it for a presentation, reviewed four mockups and questioned why a separate panel was needed. The chosen design gives each link a detail page called a ticket. A row opens the ticket, where the user can save the image. Only following the short URL counts a visit. A [browser test](tests/e2e/share-qr.spec.ts) downloads the PNG and decodes it to check the exact URL.
 
 ## What else needed direction
 
