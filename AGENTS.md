@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Tuck is a link shortener: a Python Cloudflare Worker with local D1, server-rendered HTML enhanced by htmx 2 and strict TypeScript. `PLAN.md` is the spec; change it with any behavior change. `CLAUDE.md` and `GEMINI.md` are symlinks; edit only this file.
+Tuck is a link shortener: a Python Cloudflare Worker with local D1, server-rendered HTML enhanced by htmx 2 and strict TypeScript. Update [the plan](docs/PLAN.md) when behavior changes. Read [the product brief](docs/PRODUCT.md) for design context. `CLAUDE.md` and `GEMINI.md` are symlinks; edit only this file.
 
 Non-obvious places: `scripts/bootstrap` (the one launch path for `./dev` and `nix run`), `tests/fixtures/contract.html` (UI contract), `tests/fixtures/validation.json` (validation table), `tests/mutations.json` (planted bugs), `typings/js.pyi` (stub for the Worker-only `js` module), `.agents/skills/` (process, writing and design skills; `.claude/skills` links here).
 
