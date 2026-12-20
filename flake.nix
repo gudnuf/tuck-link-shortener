@@ -18,6 +18,8 @@
       '' + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
         # Pyodide queries its own sysconfig. Never pass the host module to it.
         unset _PYTHON_SYSCONFIGDATA_NAME
+        # Workers also asks uv for python3.14 by name when building its venv.
+        export UV_PYTHON_PREFERENCE=system
         # Native Python wheels (pyjson5) need libstdc++ even on a bare NixOS host.
         export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.zlib ]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
         export TUCK_NIX_LOADER=${pkgs.stdenv.cc.bintools.dynamicLinker}
