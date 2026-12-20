@@ -13,13 +13,13 @@ From the beginning, I asked for the “best link shortener.” That led to exces
 
 Between the prompt, Claude’s plan and the cross-model review, I got a working app right away. It was just ugly.
 
-The [development video](https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@a25a821a9f828f17f58da783f59623eaf9a31ed9/docs/videos/Tuck-Development-504f429.mp4) shows the builds and mockups at **0:55**. The original exchanges are in sections 1, 4 and 10 of my session export.
+The [development video](https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@a25a821a9f828f17f58da783f59623eaf9a31ed9/docs/videos/Tuck-Development-504f429.mp4) shows the builds and mockups at **0:55**. The [session excerpts](docs/evidence/SESSION_EVIDENCE.md) cover [the opening prompt](docs/evidence/SESSION_EVIDENCE.md#1-planning-and-approval), [the alias field](docs/evidence/SESSION_EVIDENCE.md#4-reviewing-the-alias-field) and [the ticket redesign](docs/evidence/SESSION_EVIDENCE.md#10-the-next-design-review). See the [four design mockups (PDF)](docs/evidence/Tuck-design-process.pdf).
 
 ## Where I changed direction
 
 - **Live counts** · I considered WebSockets. Adding a Durable Object to broadcast counts felt excessive, so I went with a [15-second poll and a refresh button](https://github.com/gudnuf/tuck-link-shortener/commit/d43fd1e).
 - **Browser dependencies** · Tuck originally used a QR code library in the browser. I moved QR generation to the server to keep the client small.
-- **Scope** · I moved my encrypted notes experiment, click metadata tracking and the Nostr bot to separate branches so I could finish the shortener.
+- **Scope** · I moved my [encrypted notes experiment](https://github.com/gudnuf/tuck-link-shortener/tree/feature/notes), [click metadata tracking](https://github.com/gudnuf/tuck-link-shortener/tree/feature/clicks) and the [Nostr bot](https://github.com/gudnuf/tuck-link-shortener/tree/phase-2/nostr-cashu) to separate branches so I could finish the shortener.
 
 ## What AI got wrong
 
