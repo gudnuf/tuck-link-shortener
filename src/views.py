@@ -1,4 +1,4 @@
-"""Pages and fragments. Every id, class and data- name is in contract.html.
+"""Pages and fragments.
 
 Values go through `h`, so they are escaped. The stored destination is only
 text or a `title`, never an href; only the ticket's Open icon links to the
@@ -247,8 +247,11 @@ aria-label="Copy image or print" title="Copy image or print">{more}</button>
 <p class="qr-caption">{caption}</p>
 <form method="dialog"><button class="button qr-close">Close</button></form>
 </dialog>
-<div id="announce" class="visually-hidden" role="status" aria-live="polite"></div>
-"""
+{announce}"""
+# The live region app.ts and announce() speak through, one per page.
+ANNOUNCE = Markup('<div id="announce" class="visually-hidden" role="status" '
+                  'aria-live="polite"></div>\n')
+
 # After a create, the heading takes focus and reads the badge with the link.
 CREATED = (Markup(" autofocus"), Markup('<span class="badge">Created</span> '))
 
@@ -303,10 +306,13 @@ def row(origin: str, link: LinkRow) -> Markup:
              url=link["url"], count=int(link["clicks"]))
 
 
-def links_section(origin: str, links: list[LinkRow], *,
-                  unavailable: bool = False, every: bool = False) -> Markup:
-    """The home page's recent links, or with `every` the page of all links."""
-    state = "unavailable" if unavailable else "list" if links else "empty"
+def links_section(origin: str, links: list[LinkRow] | None, *,
+                  every: bool = False) -> Markup:
+    """The home page's recent links, or with `every` the page of all links.
+
+    None means the list could not be read: the section shows it as unavailable.
+    """
+    state = "unavailable" if links is None else "list" if links else "empty"
     head = h(LINKS_HEAD, title=EVERY_TITLE if every else RECENT_TITLE,
              all="" if every else ALL_LINKS, page="/links" if every else "/",
              icon=REFRESH_ICON)
@@ -316,31 +322,25 @@ def links_section(origin: str, links: list[LinkRow], *,
         '{head}{body}</section>\n',
         head=head,
         state=state,
-        body=UNAVAILABLE if unavailable else h(
+        body=UNAVAILABLE if links is None else h(
             TABLE, rows=join(row(origin, link) for link in links)) if links else EMPTY,
     )
 
 
+def workspace(content: Markup, cookie: str | None) -> Markup:
+    return page(h('<main class="workspace">\n{content}</main>\n{announce}',
+                  content=content, announce=ANNOUNCE), cookie)
+
+
 def home(origin: str, links: list[LinkRow] | None, cookie: str | None,
          form_html: Markup | None = None) -> Markup:
-    # None means the list could not be read: the page still has #links, shown
-    # as unavailable.
-    main = h(
-        '<main class="workspace">\n<h1 class="lede">Tuck a long link into a short '
-        'one.</h1>\n{form}{links}</main>\n<div id="announce" '
-        'class="visually-hidden" role="status" aria-live="polite"></div>\n',
-        form=form_html or form(origin),
-        links=links_section(origin, links or [], unavailable=links is None),
-    )
-    return page(main, cookie)
+    return workspace(join([
+        Markup('<h1 class="lede">Tuck a long link into a short one.</h1>\n'),
+        form_html or form(origin), links_section(origin, links)]), cookie)
 
 
 def all_links(origin: str, links: list[LinkRow] | None, cookie: str | None) -> Markup:
-    main = h('<main class="workspace">\n{links}</main>\n<div id="announce" '
-             'class="visually-hidden" role="status" aria-live="polite"></div>\n',
-             links=links_section(origin, links or [], unavailable=links is None,
-                                 every=True))
-    return page(main, cookie)
+    return workspace(links_section(origin, links, every=True), cookie)
 
 
 def ticket(origin: str, link: Ticket, cookie: str | None, created: bool) -> Markup:
@@ -356,7 +356,7 @@ def ticket(origin: str, link: Ticket, cookie: str | None, created: bool) -> Mark
         clicks=int(link["clicks"]), back=BACK_ICON, open=OPEN_ICON,
         caption=text,
         copy=COPY_ICON, share=SHARE_ICON, save=SAVE_ICON, more=MORE_ICON,
-        image=IMAGE_ICON, print=PRINT_ICON,
+        image=IMAGE_ICON, print=PRINT_ICON, announce=ANNOUNCE,
     ), cookie)
 
 
