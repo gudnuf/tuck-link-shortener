@@ -1,4 +1,4 @@
-"""Code rules and the random-code retry loop, with the generator injected."""
+"""Codes, destinations, aliases and the click counter, with the generator injected."""
 
 import asyncio
 import sqlite3

@@ -1,4 +1,4 @@
-// Second-origin destination page for redirect tests (PLAN.md §4 files, §8 E2E).
+// Second-origin destination page for the E2E redirect tests.
 // Echoes the exact request path and query; a tiny inline script shows the
 // fragment, which browsers never send to servers. No dependencies.
 //   node tests/fixtures/destination/server.mjs [port]   (default 8788)

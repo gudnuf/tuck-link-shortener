@@ -1,6 +1,6 @@
 // Fails if public/assets/tuck.css or client/app.ts uses a class, id or data-
 // attribute name (or a data-state value) that tests/fixtures/contract.html
-// does not define (PLAN.md §4 "Frozen UI contract").
+// does not define.
 //   node tests/contract-check.mjs
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

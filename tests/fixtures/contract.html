@@ -1,14 +1,9 @@
 <!doctype html>
 <!--
-  Tuck UI contract (frozen in Lane 0, PLAN.md §4 "Frozen UI contract").
-  The create-flow redesign added the ticket page (GET /links/<code>) and
-  removed the QR dialog, the row Share and QR buttons, the alias hint and the
-  just-created row.
-
-  Lane B renders exactly these ids, classes and data- attributes. Lane C styles
-  and scripts only names that appear in this file. Lane D's check:contract fails
-  if CSS or TS uses a class, id or data- name absent from here. To add a name,
-  ask the lead to change this file first.
+  Tuck UI contract: the server renders exactly these ids, classes and data-
+  attributes, and tuck.css and client/app.ts use only names from this file.
+  npm run check:contract fails if CSS or TS uses a class, id or data- name
+  absent from here, so a new name goes in this file first.
 
   Each <section data-contract="..."> is an independent snapshot of the page
   body, so ids repeat across snapshots here. The real page has each id once.

@@ -1,5 +1,5 @@
 {
-  "$comment": "PLAN.md §4 validation table as literal fixtures. Expected values were derived independently (Node new URL / url.domainToASCII, which follow the WHATWG URL Standard browsers use), never by running Tuck. {origin} and {port} are replaced with the app under test (its own free port). status \"created\" means POST /links answers 303 (no HX-Request) and GET /<code> returns 302 with Location === stored. A 422 row inserts no row; message is the exact visible text of #form-error, and the response preserves the input.",
+  "$comment": "The destination URL validation table as literal fixtures. Expected values were derived independently (Node new URL / url.domainToASCII, which follow the WHATWG URL Standard browsers use), never by running Tuck. {origin} and {port} are replaced with the app under test (its own free port). status \"created\" means POST /links answers 303 (no HX-Request) and GET /<code> returns 302 with Location === stored. A 422 row inserts no row; message is the exact visible text of #form-error, and the response preserves the input.",
   "rows": [
     {
       "input": "  https://example.com/x?q=1#f \n",
@@ -287,13 +287,13 @@
       "input": "http://127.9.9.9:{port}/x",
       "status": 422,
       "message": "That link points back to Tuck. Use a link to another site.",
-      "note": "anywhere in 127.0.0.0/8 (PLAN step 8)"
+      "note": "anywhere in 127.0.0.0/8"
     },
     {
       "input": "http://0.0.0.0:{port}/x",
       "status": 422,
       "message": "That link points back to Tuck. Use a link to another site.",
-      "note": "0.0.0.0 (PLAN step 8)"
+      "note": "0.0.0.0"
     },
     {
       "input": "http://[::ffff:127.0.0.1]:{port}/x",

@@ -2,7 +2,7 @@
 // its menu, and what works without JS. Rows carry Copy only.
 import type { Locator, Page } from "@playwright/test";
 import jsQR from "jsqr";
-import { expect, rowFor, seed, test, uniqueUrl } from "./fixtures";
+import { expect, fits, frames, pngPixels, rgbAt, rowFor, seed, test, uniqueUrl } from "./fixtures";
 
 type ShareMode = "ok" | "AbortError" | "NotAllowedError";
 // navigator.share records what it was handed; canShare accepts a URL, and
@@ -24,8 +24,6 @@ const stubShare = (page: Page, mode: ShareMode, files = false) =>
     });
   }, [mode, files] as const);
 const shareCalls = (page: Page) => page.evaluate(() => (window as unknown as { shareCalls: unknown[] }).shareCalls);
-const twoFrames = (page: Page) =>
-  page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
 // A saved link's ticket, opened from its address, and the short URL.
 async function ticket(page: Page, info: Parameters<typeof uniqueUrl>[0]) {
@@ -35,19 +33,9 @@ async function ticket(page: Page, info: Parameters<typeof uniqueUrl>[0]) {
   return { code, destination, short: `${new URL(page.url()).origin}/${code}` };
 }
 
-// Decode a PNG with jsQR in a blank page.
+// The text a PNG's QR code holds.
 async function decodePng(page: Page, png: Buffer): Promise<string | undefined> {
-  const blank = await page.context().newPage();
-  const { width, height, data } = await blank.evaluate(async (src) => {
-    const img = new Image();
-    img.src = src;
-    await img.decode();
-    const canvas = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height });
-    const ctx = canvas.getContext("2d")!;
-    ctx.drawImage(img, 0, 0);
-    return { width: img.width, height: img.height, data: [...ctx.getImageData(0, 0, img.width, img.height).data] };
-  }, `data:image/png;base64,${png.toString("base64")}`);
-  await blank.close();
+  const { width, height, data } = await pngPixels(page, png);
   return jsQR(Uint8ClampedArray.from(data), width, height)?.data;
 }
 const decode = async (page: Page, code: Locator) => decodePng(page, await code.screenshot({ scale: "css" }));
@@ -60,7 +48,7 @@ test.describe("Share", () => {
     await expect(share).toBeVisible();
     await share.click();
     expect(await shareCalls(page)).toEqual([{ title: "Tuck link", url: short }]);
-    await twoFrames(page);
+    await frames(page);
     await expect(page.locator("#announce")).not.toHaveAttribute("data-state", /.*/);
   });
 
@@ -86,7 +74,7 @@ test.describe("Share", () => {
     const share = page.getByRole("button", { name: "Share", exact: true });
     await share.click();
     expect(await shareCalls(page)).toHaveLength(1);
-    await twoFrames(page);
+    await frames(page);
     await expect(page.locator("#announce")).toHaveText("");
 
     const failing = await page.context().newPage();
@@ -112,7 +100,7 @@ test.describe("QR code", () => {
       const code = page.getByRole("img", { name: `QR code for ${short}`, exact: true });
       await expect(code).toBeVisible();
       expect(await decode(page, code)).toBe(short);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      expect(await fits(page)).toBe(true);
     });
   }
 });
@@ -143,7 +131,7 @@ test.describe("QR code full size", () => {
       expect(closeBox.y + closeBox.height, "Close shows without scrolling").toBeLessThanOrEqual(view.height);
       await expect(dialog(page)).toContainText(short.replace(/^https?:\/\//, ""));
       expect(await decode(page, large)).toBe(short);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      expect(await fits(page)).toBe(true);
     });
   }
 
@@ -156,7 +144,7 @@ test.describe("QR code full size", () => {
     await dialog(page).getByRole("button", { name: "Close" }).click();
     await expect(dialog(page)).toBeHidden();
     await expect(opener).toBeFocused();
-    await twoFrames(page);
+    await frames(page);
     expect(await opener.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
 
     await opener.click();
@@ -171,7 +159,7 @@ test.describe("QR code full size", () => {
     const { short } = await ticket(page, info);
     const opener = link(page, short);
     const ring = async () => {
-      await twoFrames(page);
+      await frames(page);
       return opener.evaluate((el) => getComputedStyle(el).outlineStyle);
     };
     await opener.click();
@@ -243,22 +231,6 @@ test.describe("QR code full size", () => {
     await expect(page.locator(".ticket-nav").getByRole("link")).toHaveText(["Links"]);
   });
 });
-
-// One pixel of the page, as [r, g, b].
-async function rgbAt(page: Page, x: number, y: number) {
-  const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
-  const blank = await page.context().newPage();
-  const rgb = await blank.evaluate(async (src) => {
-    const img = new Image();
-    img.src = src;
-    await img.decode();
-    const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d")!;
-    ctx.drawImage(img, 0, 0);
-    return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
-  }, `data:image/png;base64,${png.toString("base64")}`);
-  await blank.close();
-  return rgb;
-}
 
 test.describe("ticket shape", () => {
   test.use({ allowedConsoleErrors: /^Refused to apply a stylesheet\b/ });
@@ -333,7 +305,7 @@ test.describe("Save image", () => {
       const { code } = await ticket(page, info);
       test.skip(!(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)), "this browser reports a fine pointer");
       await fetched;
-      await twoFrames(page);
+      await frames(page);
       await page.getByRole("link", { name: "Save image" }).click();
       await expect.poll(() => shareCalls(page)).toEqual([{ files: [`tuck-${code}.png image/png true`] }]);
     });
@@ -390,7 +362,7 @@ test.describe("Save image", () => {
       expect(menu.right, "the menu half ends inside the stub").toBeLessThanOrEqual(stub.right + 0.5);
       expect(menu.width).toBeGreaterThanOrEqual(40);
       expect(code.left).toBeGreaterThanOrEqual(stub.left - 0.5);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      expect(await fits(page)).toBe(true);
     });
   });
 
@@ -436,7 +408,6 @@ test.describe("JS disabled", () => {
     await expect(qr).toBeVisible();
     expect(await qr.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     for (const hidden of [".copy", ".share", ".save-more"]) await expect(page.locator(hidden), hidden).toBeHidden();
-    // The code is a link to the full-size SVG.
     await expect(page.getByRole("link", { name: `Show the QR code for ${short} full size` }))
       .toHaveAttribute("href", `/links/${code}/qr.svg`);
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -463,7 +434,7 @@ for (const javaScriptEnabled of [true, false]) {
         dts.slice(1).map((dt) => `${dt.textContent} ${Math.round(dt.getBoundingClientRect().top)}`));
       expect(tops.map((t) => t.split(" ")[0])).toEqual(["Code", "Created", "Clicks"]);
       expect(new Set(tops.map((t) => t.split(" ")[1])).size, tops.join(", ")).toBe(1);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      expect(await fits(page)).toBe(true);
     });
   });
 }
