@@ -231,9 +231,19 @@ Format: time · decision · why · who decided · alternatives rejected.
 - 14:48 · The 2,000-character overflow test in interaction.spec.ts fails locally on chromium-desktop with parallel workers (scrollWidth 13,849 while ?created= is still in the URL), also with app.js built from e196a12, before the read-only change; it passes with one worker and in CI. Recorded, not fixed here · outside this change; a candidate flake for the human to weigh · lead
 - 15:09 · Merge p1/final-fixes (03ff20b) and release: CI green at the head; leave the two test-timing flakes (preview.spec.ts:274 on WebKit, the 2,000-character overflow test under local parallel workers) and PLAN §8/§10-11 leftovers for the human's Codex polish pass · Opus review said ship; Codex's findings are fixed; the rest is test timing and wording · lead
 - 15:09 · Add the preview link to the README and redeploy the preview from main after the merge · per the human's 13:38 call and the release authorization · lead
+- 15:17 · Merge PR #8 into main (504f429) after CI and Nix passed on f5eb707, and redeploy the preview from main; smoke-checked create, 302, click count, QR, llms.txt, the manifest, the cross-site 403 and the Kelvin-sign 422 · the human authorized the release once the lead was satisfied · lead
 
 ## Local submission review (December 19, 2026 PST)
 
 - 15:28 · Wait for ticket load before measuring overflow. Keep the WebKit focus checks unchanged. · Only the overflow reproduced locally, before CSS loaded. Both checks detected broken styles. · lead
 - 18:58 · Report about five hours of active work separately from elapsed time. · The developer estimated the hours and identified repeated UI changes and slow test feedback as the main costs. · human
 - 19:16 · Accept a link without a scheme as https · users should not have to type https:// · human
+- 19:57 · Simplify the docs: PLAN drops its Phase 2 scope, schema note, price question, model names and marketplace jobs, and links AGENTS.md for the file list and stack rules and the README for results and limits; AGENTS.md links tuck-writing instead of restating it · say it once; Phase 2 lives in PR #4 · lead
+- 19:57 · CI drops the explicit client build in the tests job and installs browsers through test:e2e:install · pretest:e2e already builds, and integration passed 127/127 with no app.js present · lead
+- 20:11 · PLAN drops the lanes, time budget, milestone ids and Gate 1 list and reads as a spec; cross-references become the statement · a new reader should not need the build history to read the plan · human
+- 20:11 · AGENTS.md keeps only commands, hard rules and verified gotchas (1379 to 586 words) · every agent loads it on every task · human
+- 20:19 · CI and Nix skip prose-only pushes and PRs (Markdown, docs/, .agents/, .claude/, .codex/); Playwright browsers are cached by version · main has no branch protection, so skipped checks block nothing, and no test reads those paths · human
+- 19:53 · The human rewrites README.md and AI_NOTES.md; agents stop editing both · the human owns the submission's front-facing docs · human
+- 20:05 · Keep the one-line writing reminder in AGENTS.md and leave STATE.md's model names as history · every agent loads AGENTS.md; STATE.md is a build record, not a reader-facing doc · lead
+- 20:14 · Skip CI and Nix on docs-only changes and cache npm, uv and Playwright browsers · docs edits should not rerun the full suite; repeated downloads slow every run · human
+- 20:34 · Merge the three simplify lanes (app e054a34, tests 44e2c1f, docs 71f26ea) and main into one PR; resolve the PLAN §5 conflict by keeping the lane's bootstrap text with main's Python 3.14 line · one review for the human, no lost change from either side · lead

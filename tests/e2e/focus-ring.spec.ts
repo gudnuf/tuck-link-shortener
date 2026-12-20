@@ -1,7 +1,7 @@
 // A pointer click or a page hand-off never draws a focus ring; a keyboard
 // user still sees one on the same controls.
 import type { Locator, Page } from "@playwright/test";
-import { create, expect, field, rowFor, seed, shorten, tabKey, test, uniqueUrl } from "./fixtures";
+import { create, expect, field, frames, rowFor, seed, shorten, tabKey, test, uniqueUrl } from "./fixtures";
 
 // The outline the control draws right now, and whether it is the focused one.
 // A row's link draws its ring on ::after, which covers the row.
@@ -11,8 +11,6 @@ const ring = (target: Locator, pseudo: "::after" | null = null) =>
 // Save image and the QR code are links; the others are buttons.
 const control = (page: Page, name: string) =>
   page.getByRole(/^(Save image|Show the QR)/.test(name) ? "link" : "button", { name, exact: name === "Save image" || !name.startsWith("Show") });
-const twoFrames = (page: Page) =>
-  page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
 test.beforeEach(async ({ page }) => {
   // Zero-length transitions, so the outline reads final at once.
@@ -28,7 +26,7 @@ test("a mouse submit lands on the ticket with its heading focused and no ring", 
   await create(page, uniqueUrl(info));
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toBeFocused();
-  await twoFrames(page);
+  await frames(page);
   expect(await ring(heading)).toBe("focused none");
 });
 
@@ -39,13 +37,13 @@ test("clicking the ticket's buttons and a row's Copy shows no ring", async ({ pa
   for (const name of ["Copy link", "Share", "Save image"]) {
     const button = control(page, name);
     await button.click();
-    await twoFrames(page);
+    await frames(page);
     expect(await ring(button), name).toMatch(/ none$/);
   }
   await page.goto("/links");
   const copy = rowFor(page, destination).getByRole("button", { name: /^Copy / });
   await copy.click();
-  await twoFrames(page);
+  await frames(page);
   expect(await ring(copy)).toMatch(/ none$/);
 });
 
@@ -79,7 +77,7 @@ test("a keyboard submit focuses the ticket heading without a ring; Tab rings Ope
   await page.keyboard.press("Enter");
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toBeFocused();
-  await twoFrames(page);
+  await frames(page);
   expect(await ring(heading)).toBe("focused none");
   await page.keyboard.press(tabKey(page));
   const open = page.locator(".ticket-open");

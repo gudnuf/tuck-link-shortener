@@ -1,4 +1,4 @@
-"""The preview line and a row on the deployed preview host: the markup lets
+"""The alias prefix and a row on the deployed preview host: the markup lets
 tuck.css cut the host from its start, and every control keeps the full URL."""
 
 import unittest
@@ -14,7 +14,7 @@ class LongHost(unittest.TestCase):
     def setUp(self):
         self.body = page()
 
-    def test_the_preview_line_isolates_the_host_so_its_slash_stays_last(self):
+    def test_the_alias_prefix_isolates_the_host_so_its_slash_stays_last(self):
         self.assertIn(
             '<span class="field-prefix">'
             "<bdi>tuck-preview.example-account42.workers.dev/</bdi></span>",

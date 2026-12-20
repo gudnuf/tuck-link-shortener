@@ -1,7 +1,7 @@
-// Polish round: where focus and messages land after an alias error, and
-// feedback that used to be missing or to flicker.
+// Where focus and messages land after an alias error, what the first frame
+// shows, and the header and footer controls.
 import type { Page } from "@playwright/test";
-import { create, expect, field, formError, aliasField, shorten, tabKey, test, uniqueUrl } from "./fixtures";
+import { aliasField, create, expect, field, fits, formError, shorten, tabKey, test, uniqueUrl } from "./fixtures";
 
 test("an alias error puts focus in the alias field and describes it with the message", async ({ page }, info) => {
   await page.goto("/");
@@ -123,7 +123,7 @@ test("focus is on the field at fault on the first frame that shows the error", a
 
 // The footer: the theme toggle, then the GitHub mark, whose icon ends at the
 // column's right edge on a phone and a desktop. Without JS the toggle stays
-// hidden and the mark stands alone in the same place. There is no About.
+// hidden and the mark stands alone in the same place.
 for (const javaScriptEnabled of [true, false]) {
   test.describe(`${javaScriptEnabled ? "with" : "without"} JS`, () => {
     test.use({ javaScriptEnabled });
@@ -145,7 +145,7 @@ for (const javaScriptEnabled of [true, false]) {
           const toggle = (await page.locator("#theme-toggle").boundingBox())!;
           expect(toggle.x + toggle.width).toBeLessThanOrEqual(mark.x);
         }
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+        expect(await fits(page)).toBe(true);
       });
     }
   });

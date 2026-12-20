@@ -1,8 +1,7 @@
-/* Tuck: "Shorthand".
-   A steno pad's palette: eye-ease green paper, blue-black ink, ballpoint
+/* A steno pad's palette: eye-ease green paper, blue-black ink, ballpoint
    cobalt for the one live action, and the margin rule's red for errors and
-   the folded corner. Dark is a green-black ground with pale green ink. Pills and hairlines; the one
-   card is a link's ticket. */
+   the folded corner. Dark is a green-black ground with pale green ink.
+   Pills and hairlines; the one card is a link's ticket. */
 :root {
   color-scheme: light dark;
 
@@ -133,17 +132,15 @@ a {
   text-underline-offset: 0.2em;
 }
 
-:focus-visible,
-/* A field shows the ring for its input. */
-.field:has(input:focus-visible) {
+:focus-visible {
   outline: var(--focus-ring);
   outline-offset: 2px;
 }
 
-/* A text field shows focus as a flat 2px edge inside its own box: an offset
-   ring around a wide field read as a glow in dark. */
+/* A field shows the ring for its input, as a flat 2px edge inside its own
+   box: an offset ring around a wide field read as a glow in dark. */
 .field:has(input:focus-visible) {
-  outline-width: 2px;
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
@@ -197,18 +194,13 @@ a {
   align-items: center;
 }
 
-.links-head,
-.ticket-nav {
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
 /* At a large text size the controls wrap under the heading, still on the
    right, instead of squeezing Refresh below its 44px target or past the
    column. The heading's margin pushes the rest of its line right. */
 .links-head {
   flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 0.75rem;
 }
 
 .links-head .links-title {
@@ -408,13 +400,19 @@ html:not([data-can-copy-image]) #copy-image {
   margin-top: 1.25rem;
 }
 
+/* Raised surfaces: the form's card, the save menu and the QR modal. */
+.composer,
+.save-menu,
+.qr-dialog[open] {
+  background: var(--paper-raised);
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow);
+}
+
 .composer {
   display: grid;
   min-width: 0;
   padding: 0.25rem;
   border-radius: var(--radius);
-  background: var(--paper-raised);
-  box-shadow: 0 0 0 1px var(--rule), var(--shadow);
 }
 
 /* Each label is the whole field, so a tap anywhere on it, the alias prefix
@@ -525,8 +523,8 @@ html:not([data-can-copy-image]) #copy-image {
 
 /* The error has a slot of its own: the space between the form and the list,
    two lines on a phone and one where the form is wide. Empty, it is simply
-   that space, so an error never moves the list. Every message fits it (see
-   tests/e2e/preview.spec.ts). On a phone it sits under Shorten. */
+   that space, so an error never moves the list. Every message is written to
+   fit it. On a phone it sits under Shorten. */
 .form-error {
   display: flex;
   align-items: baseline;
@@ -553,10 +551,6 @@ html:not([data-can-copy-image]) #copy-image {
 }
 
 /* ---------------------------------------------------------------- list */
-.links {
-  margin-top: 0;
-}
-
 .links-title {
   font-size: var(--text-lg);
   font-weight: 700;
@@ -801,7 +795,6 @@ html:not([data-can-copy-image]) #copy-image {
 }
 
 .ticket-title {
-  flex: 0 1 auto;
   display: grid;
   justify-items: start;
   gap: 0.5rem;
@@ -843,12 +836,6 @@ html:not([data-can-copy-image]) #copy-image {
   grid-column: 1 / -1;
 }
 
-@media (max-width: 39.99rem) {
-  .ticket-facts {
-    column-gap: 1.5rem;
-  }
-}
-
 .ticket-facts dt {
   color: var(--ink-muted);
   font-size: var(--text-xs);
@@ -868,18 +855,6 @@ html:not([data-can-copy-image]) #copy-image {
 
 .ticket-actions .copy {
   flex: 1;
-}
-
-/* On a phone Share is an icon; its word stays for screen readers. */
-@media (max-width: 39.99rem) {
-  .share-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 }
 
 /* The stub: the code and Save image, under the details on a phone, beside
@@ -912,18 +887,22 @@ html:not([data-can-copy-image]) #copy-image {
   cursor: zoom-in;
 }
 
-/* Focus returned after a pointer click (see app.ts). */
+/* Focus that app.ts returns to the link after a pointer click shows no ring. */
 .qr-link[data-quiet-focus]:focus-visible {
   outline: none;
 }
 
 /* The code brings its own white ground, so it scans in the dark theme too. */
-.qr-code {
+.qr-code,
+.qr-large {
   display: block;
-  width: 100%;
   height: auto;
   aspect-ratio: 1;
   border-radius: 0.5rem;
+}
+
+.qr-code {
+  width: 100%;
 }
 
 .save {
@@ -957,9 +936,7 @@ html:not([data-can-copy-image]) #copy-image {
   padding: 0.25rem;
   border: 0;
   border-radius: 0.75rem;
-  background: var(--paper-raised);
   color: var(--ink);
-  box-shadow: 0 0 0 1px var(--rule), var(--shadow);
 }
 
 .save-menu:popover-open {
@@ -1046,17 +1023,11 @@ html:not([data-can-copy-image]) #copy-image {
   padding: 1rem;
   border: 0;
   border-radius: var(--radius);
-  background: var(--paper-raised);
   color: var(--ink);
-  box-shadow: 0 0 0 1px var(--rule), var(--shadow);
 }
 
 .qr-large {
-  display: block;
   width: min(100vw - 2 * var(--pad) - 2rem, 100dvh - 10rem, 30rem);
-  height: auto;
-  aspect-ratio: 1;
-  border-radius: 0.5rem;
 }
 
 .qr-caption {
@@ -1080,11 +1051,26 @@ html:not([data-can-copy-image]) #copy-image {
   color: var(--ink-muted);
 }
 
-/* A code this long fills a phone's line, so it takes the row's first line
-   alone. */
+/* ---------------------------------------------------------------- narrow */
 @media (max-width: 39.99rem) {
+  /* A code over 28 characters fills a phone's line, so it takes the row's
+     first line alone. */
   .link[data-long-code] {
     grid-template-areas: "short short short" "dest count act";
+  }
+
+  .ticket-facts {
+    column-gap: 1.5rem;
+  }
+
+  /* Share is an icon; its word stays for screen readers. */
+  .share-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -1195,9 +1181,7 @@ html:not([data-can-copy-image]) #copy-image {
     align-content: space-between;
     justify-items: center;
     height: auto;
-    padding: 1.25rem var(--inset);
   }
-
 }
 
 /* ---------------------------------------------------------------- motion */
@@ -1231,10 +1215,8 @@ html:not([data-can-copy-image]) #copy-image {
     display: none !important;
   }
 
-  body,
-  .ticket-card {
+  body {
     background: #fff;
-    box-shadow: none;
     color: #000;
   }
 

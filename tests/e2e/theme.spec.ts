@@ -1,7 +1,7 @@
-// Theme toggle (contract.html "theme"): the cookie carries an explicit choice,
+// Theme toggle: the cookie carries an explicit choice,
 // the server sets the <html> class from it, and the toggle's label never
 // changes; aria-pressed alone says whether dark is on.
-import { expect, seed, test, uniqueUrl } from "./fixtures";
+import { expect, rgbAt, seed, test, uniqueUrl } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 const html = (page: Page) => page.locator("html");
@@ -57,21 +57,7 @@ test.describe("system prefers dark", () => {
 // choice: a navy one turns the green-black paper purple. getComputedStyle
 // does not report ::backdrop in every engine, so this reads one pixel of the
 // page, before and after the code opens full size.
-const pixel = async (page: Page) => {
-  const png = await page.screenshot({ clip: { x: 2, y: 2, width: 1, height: 1 } });
-  // Decoded in a blank page: Tuck's CSP refuses data: images.
-  const blank = await page.context().newPage();
-  const rgb = await blank.evaluate(async (src) => {
-    const img = new Image();
-    img.src = src;
-    await img.decode();
-    const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d")!;
-    ctx.drawImage(img, 0, 0);
-    return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
-  }, `data:image/png;base64,${png.toString("base64")}`);
-  await blank.close();
-  return rgb;
-};
+const pixel = (page: Page) => rgbAt(page, 2, 2);
 const scrim = async (page: Page) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const paper = await pixel(page);

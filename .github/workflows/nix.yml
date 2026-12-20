@@ -2,9 +2,23 @@ name: Nix
 
 # Proves `nix run` works on Linux and on macOS arm64. Separate from CI and not required: a Nix
 # setup is several times slower than setup-uv and setup-node.
+# Prose-only changes skip this workflow; nothing under these paths is read by
+# a test (public/llms.txt and tests/fixtures/ are not ignored).
 on:
   push:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - ".agents/**"
+      - ".claude/**"
+      - ".codex/**"
   pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - ".agents/**"
+      - ".claude/**"
+      - ".codex/**"
 
 permissions:
   contents: read

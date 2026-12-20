@@ -1,4 +1,4 @@
-// PLAN.md §8 E2E variants: JS disabled, reduced motion.
+// The flows with JS disabled and with reduced motion.
 import { create, expect, field, formError, seed, shorten, test, uniqueUrl } from "./fixtures";
 
 test.describe("JS disabled", () => {
@@ -27,7 +27,6 @@ test.describe("JS disabled", () => {
     await expect(page.locator(".ticket-open")).toBeVisible();
     await page.getByRole("link", { name: "Links" }).click();
     await expect(page).toHaveURL(/:\d+\/$/);
-    // All links is a plain link too, to the page of every link.
     await page.getByRole("link", { name: "All links" }).click();
     await expect(page).toHaveURL(/:\d+\/links$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("All links");

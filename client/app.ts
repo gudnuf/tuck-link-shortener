@@ -23,10 +23,11 @@ interface HxDetail {
 
 // 422 (invalid), 409 (taken or reserved) and 503 (no free code, try again)
 // carry the re-rendered form, so they must swap. They are marked non-errors
-// because htmx logs error responses to the console, and the E2E suite fails on
-// any console error. They go first because htmx uses the first matching rule.
+// because htmx logs error responses to the console. They go first because htmx
+// uses the first matching rule.
+const FORM_STATUSES = [422, 409, 503];
 htmx.config.responseHandling = [
-  ...["422", "409", "503"].map((code) => ({ code, swap: true, error: false })),
+  ...FORM_STATUSES.map((code) => ({ code: String(code), swap: true, error: false })),
   ...htmx.config.responseHandling,
 ];
 // htmx has no timeout by default, so a hung request would leave "Shortening…"
@@ -53,9 +54,9 @@ const icon = (d: string, w: number) =>
   ` stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 // Clearing first makes a repeated message a change, so screen readers say it again.
 // A failure is also shown: data-state="error" turns the region into a toast,
-// which a timer takes down after 6 s. Failures never animate (PLAN.md §3).
-// The state is set with the text: WebKit kept an empty toast hidden when the
-// text arrived a frame after the state.
+// which a timer takes down after 6 s, without motion. The state is set with
+// the text: WebKit keeps an empty toast hidden if the text arrives a frame
+// after the state.
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 const announce = (text: string, failed = false) => {
   const region = $("#announce")!;
@@ -105,7 +106,7 @@ addEventListener("pageshow", (e) => {
 // Only Tuck's own form fragment may replace the form. Any other 422, 409 or
 // 503 (the outer handler's plain text, a proxy's HTML page) is an error.
 on("htmx:beforeSwap", (d) => {
-  if ([422, 409, 503].includes(d.xhr.status) && !d.xhr.responseText.startsWith('<form id="create-form"')) {
+  if (FORM_STATUSES.includes(d.xhr.status) && !d.xhr.responseText.startsWith('<form id="create-form"')) {
     d.shouldSwap = false;
     d.isError = true;
   }
@@ -114,10 +115,12 @@ on("htmx:beforeSwap", (d) => {
 // back. The input is untouched, so the user can resend it. responseError
 // fires before afterRequest, so the control is restored here. No field is at
 // fault, so a mark left by an earlier 409 or 422 goes and Shorten takes the
-// message, as in the server's 503 form.
-const showError = (d: HxDetail, text: string) => {
+// message, as in the server's 503 form. Without a text the form's own
+// network message is shown.
+const showError = (d: HxDetail, message?: string) => {
   const err = $("#form-error", d.elt);
   if (!err) return;
+  const text = message ?? err.dataset.networkError ?? "";
   setPending(d.elt, false);
   for (const input of d.elt.querySelectorAll("input")) {
     input.removeAttribute("aria-invalid");
@@ -132,7 +135,7 @@ const showError = (d: HxDetail, text: string) => {
   d.elt.dataset.state = "error";
 };
 for (const type of ["htmx:sendError", "htmx:timeout"]) {
-  on(type, (d) => showError(d, $("#form-error", d.elt)?.dataset.networkError ?? ""));
+  on(type, (d) => showError(d));
 }
 on("htmx:responseError", (d) => showError(d, "Tuck could not save that link. Try again."));
 
@@ -198,7 +201,8 @@ const listMark = (set = false) => {
     return false;
   }
 };
-if ($("#links")) listMark(true);
+const links = $("#links");
+if (links) listMark(true);
 $("#back")?.addEventListener("click", (e) => {
   const from = document.referrer ? new URL(document.referrer) : null;
   if (from?.origin !== location.origin || !["/", "/links"].includes(from.pathname)) return;
@@ -222,13 +226,14 @@ if (save) {
     e.preventDefault();
     void shared(navigator.share({ files: [file] }));
   });
+  const menu = $("#save-menu");
   $("#copy-image")?.addEventListener("click", () => {
-    $("#save-menu")?.hidePopover();
+    menu?.hidePopover();
     navigator.clipboard.write([new ClipboardItem({ "image/png": png() })])
       .then(() => announce("Image copied"), failed);
   });
   $("#print")?.addEventListener("click", () => {
-    $("#save-menu")?.hidePopover();
+    menu?.hidePopover();
     print();
   });
 }
@@ -265,14 +270,15 @@ if (qr && qrLink) {
     qrLink.focus({ focusVisible: false });
   });
   qr.addEventListener("click", (e) => {
+    if (e.target !== qr) return;
     const box = qr.getBoundingClientRect();
     const inside = e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
-    if (e.target === qr && !inside) qr.close();
+    if (!inside) qr.close();
   });
 }
 
 // One update for the Refresh button, the 15 s poll and returning to the tab.
-// Counts change in place without motion (PLAN.md §3) and missing rows are
+// Counts change in place without motion and missing rows are
 // inserted where the server lists them, so focus, scroll and selection stay
 // put; hx-trigger="every 15s" with a swap would replace the rows and lose all
 // three. Returns the number of new rows, null when the request failed, or
@@ -284,7 +290,7 @@ if (qr && qrLink) {
 // polls: longer than one, so a server slower than the poll still lands one.
 const POLL = 15_000;
 const update = async (auto = false): Promise<number | null | undefined> => {
-  // A create is about to swap the list itself.
+  // A pending create is about to leave the page for its ticket.
   if ($("#create-form")?.dataset.state === "pending") return undefined;
   // Offline, a fetch would only fail and log a console error.
   if (!navigator.onLine) return null;
@@ -298,21 +304,20 @@ const update = async (auto = false): Promise<number | null | undefined> => {
     const page = res.ok ? new DOMParser().parseFromString(await res.text(), "text/html") : null;
     const fresh = page && $("#links", page);
     if (mine !== generation) return undefined;
-    const list = $("#links");
-    if (!fresh || !list) return null;
+    if (!fresh || !links) return null;
     const rows = [...fresh.querySelectorAll<HTMLElement>(".link")];
-    const body = $("tbody", list);
+    const body = $("tbody", links);
     let added = 0;
     if (!body) {
       // No table yet (empty or unavailable): the fresh table or message takes
       // the note's place, and the heading and Refresh (which may hold focus) stay.
-      const next = $("table, .empty", fresh), old = $(".empty, .unavailable", list);
+      const next = $("table, .empty", fresh), old = $(".empty, .unavailable", links);
       if (next) old?.replaceWith(next);
       added = rows.length;
     } else {
       let prev: HTMLElement | null = null;
       for (const row of rows) {
-        const have = $(`#${row.id}`, list);
+        const have = $(`#${row.id}`, links);
         if (have) {
           // An unchanged count is left alone, so a selection in it survives.
           const cell = $("[data-count]", have);
@@ -333,7 +338,7 @@ const update = async (auto = false): Promise<number | null | undefined> => {
       for (const old of body.querySelectorAll<HTMLElement>(".link"))
         if (!keep.has(old.id) && !held.some((node) => node && old.contains(node))) old.remove();
     }
-    list.dataset.state = fresh.dataset.state;
+    links.dataset.state = fresh.dataset.state;
     return added;
   } catch {
     // The counts shown are still true as of the last update.
@@ -343,7 +348,7 @@ const update = async (auto = false): Promise<number | null | undefined> => {
   }
 };
 // Only a page with the list polls it: the 404 page never downloads it.
-if ($("#links")) {
+if (links) {
   const updateIfVisible = () => { if (document.visibilityState === "visible") void update(true); };
   setInterval(updateIfVisible, POLL);
   document.addEventListener("visibilitychange", updateIfVisible);
