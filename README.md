@@ -19,8 +19,8 @@
 [![Tuck’s desktop form and recent links in light mode beside a mobile detail page with four clicks and a QR code in dark mode](docs/images/tuck.png)](https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@29b1f48c3c0984f7ee9ffd2f204e01bbd0985993/docs/videos/Tuck-Product-Demo-504f429.mp4)
 
 - **Public preview** · Everyone can see every destination. Use public URLs only.
-- **Working time** · I estimated about five active hours for the original submission. I started planning around 1:50 pm on December 18, 2026 (Pacific). The app merged at 3:16 pm on December 19. I packaged the first videos around 7:15 pm. I kept refining the docs, development video and NixOS setup afterward.
-- **Breaks** · I took a long afternoon break on December 18 and stopped overnight. I excluded time when the agents ran unattended.
+- **Working time** · I estimate about five active hours in the loop; otherwise waiting for tokens (codex and I definitley over engineered the tests). I started planning around 1:50 pm on December 18, 2026 (Pacific). The app merged at 3:16 pm on December 19. I packaged the first videos around 7:15 pm. I kept refining the docs, development video and NixOS setup afterward.
+- **Breaks** · I took a long afternoon break on December 18 and stopped overnight. I excluded time when the agents ran unattended which is way longer than I wanted because my CI pipeline quickly became excessive.
 
 ## Run it
 
@@ -31,8 +31,6 @@ I use Nix with flakes enabled. This works from any directory.
 ```sh
 nix run github:gudnuf/tuck-link-shortener
 ```
-
-I had the launcher tested on [NixOS 26.11, Ubuntu and macOS](https://github.com/gudnuf/tuck-link-shortener/pull/13). On Linux, the flake supplies Python and sets the loader for its cached copies of uv and workerd. NixOS needs no system-wide `nix-ld`.
 
 ### Without Nix
 
@@ -69,14 +67,12 @@ I added custom aliases because the main reason I use a link shortener is to get 
 ## Decisions
 
 - I used a Python Cloudflare Worker to serve HTML. The core flow works without JavaScript. htmx and TypeScript handle inline feedback and list updates.
-- I wanted concurrent visits to count independently. One [D1 statement](src/links.py) increments the counter and returns the destination.
 - I used a 302 with `Cache-Control: no-store` so repeat visits reach the counter. Previews and prefetches can count. HEAD requests, unknown codes and detail views do not.
+- added automated deployment to Cloudflare, reproducible dev environment, and dark mode ;)
 
 ## Test it
 
 ### Set up once
-
-From a checkout, enter `nix develop` first if you use Nix. Install the dependencies and Playwright browsers.
 
 ```sh
 uv sync --locked && npm ci
@@ -96,24 +92,20 @@ npm run typecheck && npm run lint && npm run check:contract
 | --- | --- |
 | Integration | Creation, redirects, concurrent counts, validation and 404s against local D1 |
 | Browser | Form states, keyboard navigation, narrow screens, QR downloads and the no-JavaScript flow in Chromium and WebKit, with browser-specific skips |
-| Mutations | Each deliberately introduced bug must fail its corresponding test |
 | Static checks | Types, lint rules and UI markup |
 
-[CI passed at `33bc491`](https://github.com/gudnuf/tuck-link-shortener/pull/11/checks). The [Nix smoke tests](.github/workflows/nix.yml) run `nix run .` on Ubuntu and macOS and verify that the link and count survive a restart.
+[CI passed at `33bc491`](https://github.com/gudnuf/tuck-link-shortener/pull/11/checks).
 
 ## Known limits
 
 - Validation checks URL syntax. It cannot establish whether a site is safe or reachable. The shared list has no accounts or abuse controls.
-- Lists refresh every 15 seconds without a pause control, a gap under WCAG 2.2.2.
+- Lists refresh every 15 seconds without a pause control which is apparently a requirement for screen readers.
 - I haven’t tested Firefox or a screen reader.
 - Without JavaScript, a quick double submit can create two links. Clipboard actions and the share menu require JavaScript.
-- A [WebKit focus failure](docs/process/STATE.md#local-submission-checks) passed on rerun. Its cause remains unclear. A separate intermittent page error has stack logging but has yet to recur.
 
 ## With more time
 
-- I’d sketch the empty, pending, error and saved states together before polishing the UI. Repeated UI revisions meant reworking the layout and browser tests together.
-- I’d run the affected test while editing and save the full browser suite for merge checks. By the end, even small UI changes took a long time to verify.
-- I’d add a pause button for list updates and rate limits before wider use.
+- I’d add a nostr bot that can be tagged to shorten links. Requires payment in bitcoin or ecash. I started that with #4 then realized it was more than I felt like reviewing.
 
 ## Development records
 
