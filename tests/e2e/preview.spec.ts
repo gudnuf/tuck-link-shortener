@@ -2,13 +2,11 @@
 // the short link as the link, the 404 mark, and what an error does to the
 // highlight and the focus ring.
 import type { Locator, Page } from "@playwright/test";
-import { aliasField, create, createRow, expect, field, formError, seed, settled, shorten, test, ticketShort, uniqueUrl } from "./fixtures";
+import { aliasField, create, createRow, expect, field, fits, formError, seed, settled, shorten, test, ticketShort, uniqueAlias, uniqueUrl } from "./fixtures";
 
 // Measured in the document, so a scroll between two readings does not count.
 const linksTop = (page: Page) =>
   page.locator("#links").evaluate((el) => el.getBoundingClientRect().y + scrollY);
-const fits = (page: Page) =>
-  page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 // What hides part of the form error, empty when it shows whole: an ancestor
 // up to the form that clips its box, or anything drawn over its last line.
 const clipped = (page: Page) =>
@@ -32,11 +30,6 @@ const clipped = (page: Page) =>
     if (!hit || !el.contains(hit)) problems.push(`last line under ${hit?.tagName.toLowerCase() ?? "nothing"}`);
     return problems;
   });
-const uniqueAlias = (info: { workerIndex: number; project: { name: string } }) =>
-  `p${Date.now().toString(36)}${info.workerIndex}${info.project.name.length}`;
-// Computed colours as the browser serializes them, to compare without parsing.
-const style = (target: Locator, prop: "outlineColor" | "outlineStyle" | "boxShadow" | "color") =>
-  target.evaluate((el, p) => getComputedStyle(el)[p], prop);
 
 test.describe("alias field", () => {
   test("is on the page from the start, named by its label and the host it extends", async ({ page, baseURL }) => {
@@ -216,7 +209,7 @@ test.describe("Refresh icon", () => {
     await page.keyboard.press("Tab");
     await refresh.focus();
     await expect(refresh).toBeFocused();
-    expect(await style(refresh, "outlineStyle")).toBe("solid");
+    await expect(refresh).toHaveCSS("outline-style", "solid");
   });
 
   for (const motion of ["no-preference", "reduce"] as const) {
@@ -291,13 +284,14 @@ test("a focused field in error shows one ring, in the error colour", async ({ pa
     await expect(input).toBeFocused();
     await expect(input).toHaveAttribute("aria-invalid", "true");
     // Focused: the ring is the only red edge, so there is one indicator.
-    expect(await style(ringed, "outlineStyle")).toBe("solid");
-    expect(await style(ringed, "outlineColor")).toBe(red);
-    expect(await style(ringed, "boxShadow")).not.toContain(red);
-    expect(await style(input, "outlineStyle")).toBe("none");
+    // The ring can draw a frame after focus lands (seen on WebKit): wait for it.
+    await expect(ringed).toHaveCSS("outline-style", "solid");
+    await expect(ringed).toHaveCSS("outline-color", red);
+    expect(await ringed.evaluate((el) => getComputedStyle(el).boxShadow)).not.toContain(red);
+    await expect(input).toHaveCSS("outline-style", "none");
     // Not focused: the error edge alone, no ring.
     await page.getByRole("button", { name: "Shorten" }).focus();
-    expect(await style(ringed, "outlineStyle")).toBe("none");
+    await expect(ringed).toHaveCSS("outline-style", "none");
     await page.keyboard.press("Escape");
   }
 });
