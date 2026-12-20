@@ -104,10 +104,6 @@ npm run typecheck && npm run lint && npm run check:contract
 - I haven’t tested Firefox or a screen reader.
 - Without JavaScript, a quick double submit can create two links. Clipboard actions and the share menu require JavaScript.
 
-## With more time
-
-- I’d add a Nostr bot you could tag to shorten links for a small payment in bitcoin or ecash. I started that in [PR #4](https://github.com/gudnuf/tuck-link-shortener/pull/4), then realized it was more than I felt like reviewing.
-
 ## Development records
 
 - I used AI agents to write the code and help with the docs. My [AI notes](AI_NOTES.md) cover where I changed direction and what the agents missed.
