@@ -243,3 +243,7 @@ Format: time · decision · why · who decided · alternatives rejected.
 - 20:11 · PLAN drops the lanes, time budget, milestone ids and Gate 1 list and reads as a spec; cross-references become the statement · a new reader should not need the build history to read the plan · human
 - 20:11 · AGENTS.md keeps only commands, hard rules and verified gotchas (1379 to 586 words) · every agent loads it on every task · human
 - 20:19 · CI and Nix skip prose-only pushes and PRs (Markdown, docs/, .agents/, .claude/, .codex/); Playwright browsers are cached by version · main has no branch protection, so skipped checks block nothing, and no test reads those paths · human
+- 19:53 · The human rewrites README.md and AI_NOTES.md; agents stop editing both · the human owns the submission's front-facing docs · human
+- 20:05 · Keep the one-line writing reminder in AGENTS.md and leave STATE.md's model names as history · every agent loads AGENTS.md; STATE.md is a build record, not a reader-facing doc · lead
+- 20:14 · Skip CI and Nix on docs-only changes and cache npm, uv and Playwright browsers · docs edits should not rerun the full suite; repeated downloads slow every run · human
+- 20:34 · Merge the three simplify lanes (app e054a34, tests 44e2c1f, docs 71f26ea) and main into one PR; resolve the PLAN §5 conflict by keeping the lane's bootstrap text with main's Python 3.14 line · one review for the human, no lost change from either side · lead
