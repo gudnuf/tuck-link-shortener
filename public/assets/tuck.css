@@ -392,6 +392,13 @@ html:not([data-can-copy-image]) #copy-image {
   text-wrap: balance;
 }
 
+@media (width < 40rem) {
+  .lede {
+    /* Keep the heading readable and let it wrap when text is enlarged. */
+    font-size: clamp(1.2rem, 6vw, var(--text-display));
+  }
+}
+
 /* The two fields on one raised card, the message, then Shorten. From 40rem
    the card is one line and Shorten sits inside its end. */
 .create {

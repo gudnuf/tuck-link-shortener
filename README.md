@@ -20,7 +20,7 @@
 
 - **Public preview** · Everyone can see every destination. Use public URLs only.
 - **Working time** · I estimate about five active hours in the loop. I started planning around 1:50 pm on December 18, 2026 (Pacific). The app merged at 3:16 pm on December 19. I packaged the first videos around 7:15 pm, then kept refining the docs, development video and NixOS setup. I finished my review around 9:10 pm.
-- **Breaks** · I took a long afternoon break on December 18 and stopped overnight. I excluded time when the agents ran unattended. Codex and I definitely overengineered the tests, and I spent more time than I wanted waiting for tokens to generate and CI.
+- **Breaks** · I took a long afternoon break on December 18 and stopped overnight. I excluded time when the agents ran unattended.
 
 ## Run it
 
@@ -99,6 +99,7 @@ npm run typecheck && npm run lint && npm run check:contract
 
 ## Known limits
 
+- The deployed preview’s long hostname makes the short links look long and clutters the UI.
 - Validation checks URL syntax. It cannot establish whether a site is safe or reachable. The shared list has no accounts or abuse controls.
 - Lists refresh every 15 seconds. There’s no way to pause updates while reading.
 - I haven’t tested Firefox or a screen reader.
