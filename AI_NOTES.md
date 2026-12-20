@@ -11,15 +11,9 @@ I started by giving Codex the challenge brief directly and talking through how t
 
 From the beginning, I asked for the “best link shortener.” That led to excessive testing, but it gave me confidence that Tuck was normalizing URLs correctly. Having the tests in place from the start meant very few regressions, if any. I should’ve been more intentional about when they ran. I spent too much time waiting for CI.
 
-Between the prompt, Claude’s plan and the cross-model review, I got a working app right away. It was just ugly.
+Between the prompt, Claude’s plan and the cross-model review, I got a working app right away. It was just ugly. 
 
 The [development video](https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@a25a821a9f828f17f58da783f59623eaf9a31ed9/docs/videos/Tuck-Development-504f429.mp4) shows the builds and mockups at **0:55**. The original exchanges are in sections 1, 4 and 10 of my session export.
-
-## Where I changed direction
-
-- **Live counts** · I considered WebSockets. Adding a Durable Object to broadcast counts felt excessive, so I went with a [15-second poll and a refresh button](https://github.com/gudnuf/tuck-link-shortener/commit/d43fd1e).
-- **Browser dependencies** · Tuck originally used a QR code library in the browser. I moved QR generation to the server to keep the client small.
-- **Scope** · I moved my encrypted notes experiment, click metadata tracking and the Nostr bot to separate branches so I could finish the shortener.
 
 ## What AI got wrong
 
