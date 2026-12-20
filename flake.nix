@@ -11,18 +11,18 @@
       pkgsFor = system:
         (if system == "x86_64-darwin" then nixpkgs-intel-mac else nixpkgs).legacyPackages.${system};
       forAll = f: nixpkgs.lib.genAttrs systems (system: f (pkgsFor system));
-      # Host Python for uv. pywrangler picks the Worker's Python (3.14) from
-      # the compatibility date and downloads the matching Pyodide build itself.
-      # Linux gets no nixpkgs Python: its loader cannot find the system
-      # libstdc++ that PyPI wheels (pyjson5) link, and its setup hook exports
-      # _PYTHON_SYSCONFIGDATA_NAME, which breaks the Pyodide interpreter.
-      # uv's own pinned CPython build has neither problem.
-      tools = pkgs: [ pkgs.uv pkgs.nodejs_22 ]
-        ++ pkgs.lib.optional pkgs.stdenv.hostPlatform.isDarwin pkgs.python314;
-      uvPython = pkgs: if pkgs.stdenv.hostPlatform.isDarwin then ''
+      tools = pkgs: [ pkgs.uv pkgs.nodejs_22 pkgs.python314 ]
+        ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.patchelf pkgs.which ];
+      runtime = pkgs: ''
         export UV_PYTHON=${pkgs.python314}/bin/python3.14
-      '' else ''
-        export UV_PYTHON=3.14 UV_PYTHON_PREFERENCE=only-managed
+      '' + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+        # Pyodide queries its own sysconfig. Never pass the host module to it.
+        unset _PYTHON_SYSCONFIGDATA_NAME
+        # Workers also asks uv for python3.14 by name when building its venv.
+        export UV_PYTHON_PREFERENCE=system
+        # Native Python wheels (pyjson5) need libstdc++ even on a bare NixOS host.
+        export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.zlib ]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+        export TUCK_NIX_LOADER=${pkgs.stdenv.cc.bintools.dynamicLinker}
       '';
     in
     {
@@ -50,7 +50,7 @@
                 rm -rf "$tmp"
                 trap - EXIT
               fi
-              ${uvPython pkgs}
+              ${runtime pkgs}
               exec "$dest/scripts/bootstrap" "$@"
             '';
           };
@@ -58,7 +58,7 @@
         { default = { type = "app"; program = "${launch}/bin/tuck"; }; });
 
       devShells = forAll (pkgs: {
-        default = pkgs.mkShell { packages = tools pkgs; shellHook = uvPython pkgs; };
+        default = pkgs.mkShell { packages = tools pkgs; shellHook = runtime pkgs; };
       });
     };
 }
