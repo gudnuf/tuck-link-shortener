@@ -106,12 +106,15 @@ export const aliasField = (page: Page) => page.getByRole("textbox", { name: /^Al
 export const ticketDest = (page: Page) => page.locator(".ticket-dest dd");
 export const ticketShort = async (page: Page) => (await page.locator(".ticket [data-short-url]").textContent())!.trim();
 
-// Create through the real form; resolves once the new link's ticket shows.
+// Create through the real form; resolves once the new link's ticket shows
+// and has loaded. The ticket text shows while the page still loads; app.js
+// drops ?created=1 once it runs, and it runs only after the stylesheet applies.
 export async function create(page: Page, destination: string, alias?: string) {
   await field(page).fill(destination);
   if (alias !== undefined) await aliasField(page).fill(alias);
   await shorten(page).click();
   await expect(ticketDest(page)).toHaveText(destination);
+  await expect(page).toHaveURL(/\/links\/[a-z0-9-]+$/);
 }
 
 // Create through the form, then open the page of every link (the home page
