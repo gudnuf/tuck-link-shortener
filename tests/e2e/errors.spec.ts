@@ -18,14 +18,14 @@ test("invalid input shows the server message, focuses the field, keeps the input
   const rows = () => page.locator("#links tbody tr").evaluateAll((trs) => trs.map((tr) => tr.id));
   const before = await rows();
 
-  await field(page).fill("example.com/x");
+  await field(page).fill("example/x");
   await shorten(page).click();
-  await expect(formError(page)).toContainText("Add https:// to the start");
+  await expect(formError(page)).toContainText("Use a full domain name");
   await expect(field(page)).toBeFocused();
-  await expect(field(page)).toHaveAccessibleDescription(/Add https:\/\/ to the start/);
+  await expect(field(page)).toHaveAccessibleDescription(/Use a full domain name/);
   // One announcement only: focus reads the description, so no alert as well.
   await expect(formError(page)).not.toHaveAttribute("role", /.*/);
-  await expect(field(page)).toHaveValue("example.com/x");
+  await expect(field(page)).toHaveValue("example/x");
   await expect(page.locator("#create-form")).toHaveAttribute("data-state", "error");
   await oneFormOneList(page);
   expect(await rows()).toEqual(before);
@@ -42,20 +42,20 @@ test("the fields cannot change while a create is in flight, so a 422 shows what 
     await gate;
     await route.fallback();
   });
-  await field(page).fill("example.com/sent");
+  await field(page).fill("example/sent");
   await aliasField(page).fill("sent-alias");
   await shorten(page).click();
   await expect(page.locator("#create-form")).toHaveAttribute("data-state", "pending");
-  for (const [input, value] of [[field(page), "example.com/sent"], [aliasField(page), "sent-alias"]] as const) {
+  for (const [input, value] of [[field(page), "example/sent"], [aliasField(page), "sent-alias"]] as const) {
     await expect(input).not.toBeEditable();
     await input.click();
     await page.keyboard.type("x");
     await expect(input).toHaveValue(value);
   }
   release();
-  await expect(formError(page)).toContainText("Add https:// to the start");
-  expect([sent.get("url"), sent.get("alias")]).toEqual(["example.com/sent", "sent-alias"]);
-  await expect(field(page)).toHaveValue("example.com/sent");
+  await expect(formError(page)).toContainText("Use a full domain name");
+  expect([sent.get("url"), sent.get("alias")]).toEqual(["example/sent", "sent-alias"]);
+  await expect(field(page)).toHaveValue("example/sent");
   await expect(aliasField(page)).toHaveValue("sent-alias");
   await expect(field(page)).toBeEditable();
 });

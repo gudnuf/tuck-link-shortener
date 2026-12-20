@@ -30,7 +30,7 @@ Passive voice and precise adverbs ("atomically", "exactly") are fine in technica
 | Code comments | Explain why, never what. Delete comments that restate the line. Docstrings only where a contract is not obvious from the signature (e.g. `normalize_url`). |
 | Commit messages | Imperative subject under ~60 characters; body says what changed and why. No co-author trailers. |
 | PR descriptions | "Already verified" (brief evidence), "Needs your judgment" (yes/no questions), one decision. Detail lives in the docs, not the PR. |
-| UI copy | Say what happened and what to do next. Error messages state the rule ("Add https:// to the start"). Labels match the domain ("Clicks"). |
+| UI copy | Say what happened and what to do next. Error messages state the rule ("Use an http or https link"). Labels match the domain ("Clicks"). |
 
 ## Before handing off
 

@@ -123,15 +123,33 @@
     },
     {
       "input": "example.com/x",
-      "status": 422,
-      "message": "Add https:// to the start of the link.",
-      "note": "missing scheme"
+      "status": "created",
+      "stored": "https://example.com/x",
+      "note": "missing scheme becomes https"
     },
     {
       "input": "localhost:3000/x",
+      "status": "created",
+      "stored": "https://localhost:3000/x",
+      "note": "missing scheme becomes https (urlsplit would read localhost as a scheme)"
+    },
+    {
+      "input": "localhost:{port}/x",
       "status": 422,
-      "message": "Add https:// to the start of the link.",
-      "note": "missing scheme (urlsplit would read localhost as a scheme)"
+      "message": "That link points back to Tuck. Use a link to another site.",
+      "note": "prepended https still loops back to Tuck"
+    },
+    {
+      "input": "example/x",
+      "status": 422,
+      "message": "Use a full domain name, like example.com.",
+      "note": "prepended https still needs a full domain"
+    },
+    {
+      "input": "mailto:a@example.com",
+      "status": 422,
+      "message": "Use an http or https link.",
+      "note": "other schemes are not prepended"
     },
     {
       "input": "ftp://example.com",
