@@ -16,6 +16,10 @@ test("a 2,000-character URL causes no horizontal overflow", async ({ page }, inf
   const long = `${base}/${"a".repeat(2000 - base.length - 1)}`;
   expect(long).toHaveLength(2000);
   await create(page, long);
+  // The ticket text can be present before the browser applies its stylesheet.
+  await page.waitForLoadState("load");
+  const stylesheet = page.locator('link[rel="stylesheet"][href="/assets/tuck.css"]');
+  expect(await stylesheet.evaluate((link: HTMLLinkElement) => link.sheet !== null)).toBe(true);
   const overflow = await page.evaluate(() => ({
     scroll: document.documentElement.scrollWidth,
     client: document.documentElement.clientWidth,
