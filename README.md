@@ -24,7 +24,11 @@ Tuck shortens URLs, redirects visitors and counts clicks for each link.
 - **List** · Create a second link. Check both destinations, codes and independent counts under [All links](http://localhost:8787/links). Home shows the five newest.
 - **Restart** · Stop Wrangler and rerun the same command with the same state directory. Both links and their counts should survive.
 - **Errors** · Submit `not a url` for a validation message. Visit an unused path such as `/missing-example` for the 404 page.
-- **Optional extra** · Choose an alias such as `/slides` so someone hearing a link aloud can remember it. Leave the field blank for a generated code.
+
+### Additional Feature
+Choose an alias such as `/slides` so someone hearing a link aloud can remember it. Leave the field blank for a generated code.
+
+I chose this because memorable URLs is the primary reason that I would use a link shortener.
 
 ## Decisions
 
