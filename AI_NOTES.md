@@ -13,7 +13,7 @@ From the beginning, I asked for the “best link shortener.” That led to exces
 
 Between the prompt, Claude’s plan and the cross-model review, I got a working app right away. It was just ugly.
 
-The [development video](https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@a25a821a9f828f17f58da783f59623eaf9a31ed9/docs/videos/Tuck-Development-504f429.mp4) shows the builds and mockups at **0:55**. The original exchanges are in sections 1, 4 and 10 of my session export.
+The [development video](https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@a25a821a9f828f17f58da783f59623eaf9a31ed9/docs/videos/Tuck-Development-504f429.mp4) shows the builds and mockups at **0:55**. The [session excerpts](docs/evidence/SESSION_EVIDENCE.md) cover [the opening prompt](docs/evidence/SESSION_EVIDENCE.md#1-planning-and-approval), [the alias field](docs/evidence/SESSION_EVIDENCE.md#4-reviewing-the-alias-field) and [the ticket redesign](docs/evidence/SESSION_EVIDENCE.md#10-the-next-design-review). See the [four design mockups (PDF)](docs/evidence/Tuck-design-process.pdf).
 
 ## Where I changed direction
 

@@ -113,4 +113,4 @@ npm run typecheck && npm run lint && npm run check:contract
 - I used AI agents to write the code and help with the docs. My [AI notes](AI_NOTES.md) cover where I changed direction and what the agents missed.
 - [Commit history](https://github.com/gudnuf/tuck-link-shortener/commits/main/) · [Product](docs/PRODUCT.md) · [Plan](docs/PLAN.md) · [Decision log](docs/process/DECISIONS.md)
 - I recorded the product demo against a local database at `504f429` with Codex. Its QR points to the recording machine. Support for bare domains came later.
-- [MP4 files](docs/videos/) · I’ve included timestamped session excerpts and design mockups in the separate `Tuck-session-evidence.zip`.
+- [Timestamped AI session excerpts](docs/evidence/SESSION_EVIDENCE.md) · [Design mockups (PDF)](docs/evidence/Tuck-design-process.pdf) · [MP4 files](docs/videos/)
