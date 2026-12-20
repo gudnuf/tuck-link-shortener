@@ -62,17 +62,15 @@ jobs:
           cache: npm
       - run: uv sync --locked
       - run: npm ci --no-audit --no-fund
-      # public/assets/app.js is git-ignored; the Worker serves the built file.
-      - run: npm run build
       # The helpers sync the Worker's Python once under a lock, then start
       # pywrangler dev with a temp D1 state on free ports.
       - run: npm run test:integration
       # Linux runners need the browsers' system libraries too. With WebKit
       # installed, playwright.config.ts adds the webkit-desktop and
       # webkit-mobile projects.
-      - run: npx playwright install --with-deps chromium webkit
-      # The config only has a list reporter; add html here so a failure leaves
-      # a report to upload. playwright.config.ts belongs to the E2E lane.
+      - run: npm run test:e2e:install -- --with-deps
+      # The config has only a list reporter; html here leaves a report to
+      # upload on failure. pretest:e2e builds public/assets/app.js first.
       - run: npm run test:e2e -- --reporter=list,html
         env:
           PLAYWRIGHT_HTML_OPEN: never
