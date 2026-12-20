@@ -112,7 +112,7 @@ def normalize_url(raw: str, *, own_origin: str) -> str:
     """
     s = raw.strip()
     if not s:
-        raise Rejected("Paste a link that starts with https://.")
+        raise Rejected("Paste a link, like example.com/page.")
     if any(c.isspace() or ord(c) < 0x20 or 0x7F <= ord(c) < 0xA0 for c in s):
         raise Rejected("Remove spaces and control characters from the link.")
     try:

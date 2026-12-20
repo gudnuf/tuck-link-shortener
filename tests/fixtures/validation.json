@@ -152,6 +152,12 @@
       "note": "other schemes are not prepended"
     },
     {
+      "input": "a.b://x",
+      "status": 422,
+      "message": "Use an http or https link.",
+      "note": "an input with :// keeps its scheme, even when it looks like a host"
+    },
+    {
       "input": "ftp://example.com",
       "status": 422,
       "message": "Use an http or https link.",
@@ -370,13 +376,13 @@
     {
       "input": "",
       "status": 422,
-      "message": "Paste a link that starts with https://.",
+      "message": "Paste a link, like example.com/page.",
       "note": "empty input"
     },
     {
       "input": "   ",
       "status": 422,
-      "message": "Paste a link that starts with https://.",
+      "message": "Paste a link, like example.com/page.",
       "note": "whitespace only is empty after trim"
     }
   ]
