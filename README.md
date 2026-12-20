@@ -1,13 +1,26 @@
-# Tuck
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/tuck-dark.png">
+    <img src="docs/images/tuck-light.png" width="166" alt="Tuck">
+  </picture>
+</h1>
 
-- **Working time** · About five active hours by the developer’s estimate. Planning started around 1:50 pm on December 18, 2026 (Pacific). The app merged at 3:16 pm on December 19. Video packaging finished around 7:15 pm.
+<p align="center">
+  Shorten a URL, share it and see how many times it was opened.
+</p>
+
+<p align="center">
+  <a href="https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@29b1f48c3c0984f7ee9ffd2f204e01bbd0985993/docs/videos/Tuck-Product-Demo-504f429.mp4"><strong>Watch&nbsp;the&nbsp;demo&nbsp;(1:04)</strong></a>
+  &nbsp; · &nbsp; <a href="https://tuck-preview.damiangoodenough1.workers.dev/">Try&nbsp;Tuck</a>
+  &nbsp;&nbsp;&nbsp; <a href="#run-it">Run&nbsp;locally</a>
+  &nbsp; · &nbsp; <a href="https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@29b1f48c3c0984f7ee9ffd2f204e01bbd0985993/docs/videos/Tuck-Development-504f429.mp4">How&nbsp;it&nbsp;was&nbsp;built&nbsp;(1:55)</a>
+</p>
+
+[![Tuck’s desktop form and recent links in light mode beside a mobile detail page with four clicks and a QR code in dark mode](docs/images/tuck.png)](https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@29b1f48c3c0984f7ee9ffd2f204e01bbd0985993/docs/videos/Tuck-Product-Demo-504f429.mp4)
+
+- **Public preview** · Everyone can see every destination. Use public URLs only.
+- **Working time** · About five active hours by the developer’s estimate. Planning began around 1:50 pm on December 18, 2026 (Pacific). The app merged at 3:16 pm on December 19. Video packaging finished around 7:15 pm.
 - **Breaks** · A long afternoon break on December 18, an overnight break and periods when agents ran unattended.
-
-Tuck shortens URLs, redirects visitors and counts clicks for each link.
-
-- [Watch the product demo (1:04)](https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@29b1f48c3c0984f7ee9ffd2f204e01bbd0985993/docs/videos/Tuck-Product-Demo-504f429.mp4)
-- [Watch the development video (1:55)](https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@29b1f48c3c0984f7ee9ffd2f204e01bbd0985993/docs/videos/Tuck-Development-504f429.mp4)
-- [Try the preview](https://tuck-preview.damiangoodenough1.workers.dev/) · Everyone can see every destination. Use public URLs only.
 
 ## Run it
 
@@ -38,13 +51,32 @@ I chose this because memorable URLs is the primary reason that I would use a lin
 
 ## Test it
 
-[CI at `33bc491`](https://github.com/gudnuf/tuck-link-shortener/pull/11/checks) passed. From a checkout, run `uv sync --locked && npm ci` once. With Nix, enter `nix develop` first.
+### Set up once
 
-- `npm run test:integration` checks creation, redirects, concurrent counts, validation and 404s against local D1.
-- `npm run test:e2e:install && npm run test:e2e` covers form states, keyboard navigation, narrow screens, QR downloads and the no-JavaScript flow in Chromium and WebKit, with browser-specific skips.
-- `npm run test:mutations` checks that tests catch deliberately introduced bugs.
-- `npm run typecheck && npm run lint && npm run check:contract` checks types, lint rules and UI markup.
-- The [Nix smoke tests](.github/workflows/nix.yml) run `nix run .` and verify the link and count after restart on Ubuntu and macOS.
+From a checkout, enter `nix develop` first if you use Nix. Install the dependencies and Playwright browsers.
+
+```sh
+uv sync --locked && npm ci
+npm run test:e2e:install
+```
+
+### Run the checks
+
+```sh
+npm run test:integration
+npm run test:e2e
+npm run test:mutations
+npm run typecheck && npm run lint && npm run check:contract
+```
+
+| Check | Coverage |
+| --- | --- |
+| Integration | Creation, redirects, concurrent counts, validation and 404s against local D1 |
+| Browser | Form states, keyboard navigation, narrow screens, QR downloads and the no-JavaScript flow in Chromium and WebKit, with browser-specific skips |
+| Mutations | Each deliberately introduced bug must fail its corresponding test |
+| Static checks | Types, lint rules and UI markup |
+
+[CI passed at `33bc491`](https://github.com/gudnuf/tuck-link-shortener/pull/11/checks). The [Nix smoke tests](.github/workflows/nix.yml) run `nix run .` on Ubuntu and macOS and verify that the link and count survive a restart.
 
 ## Known limits
 
