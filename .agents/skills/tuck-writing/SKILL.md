@@ -23,8 +23,8 @@ Passive voice and precise adverbs ("atomically", "exactly") are fine in technica
 
 | Document | Standard |
 |---|---|
-| README.md | Follows the challenge's order: working time first, run it, what it does plus the addition (who benefits, why), decisions and tradeoffs (non-obvious only), verification table (layer, what, how, result with SHA), limitations and UI gaps, with more time, assumptions. Objective voice: say AI agents wrote the code and docs, and credit the human only with decisions DECISIONS.md marks `· human`. |
-| AI_NOTES.md | A few bullets: tools and roles, the one exchange that mattered most, real AI errors with how each was caught and fixed, how output was verified. Under ~40 lines. |
+| README.md | Follows the challenge's order: working time first, run it, what it does plus the addition (who benefits, why), decisions and tradeoffs (non-obvious only), verification table (layer, what, how, result with SHA), limitations and UI gaps, with more time, assumptions. Objective voice: say AI agents wrote the code and docs, name no model, and credit the human only with decisions DECISIONS.md marks `· human`. |
+| AI_NOTES.md | A few bullets: tools and roles, the one exchange that mattered most, real AI errors with how each was caught and fixed, how output was verified. Tools by name, no model names. Under ~40 lines. |
 | PLAN.md | The single plan. Checklists are observable: each item names its check. Verified facts are separate from assumptions. |
 | AGENTS.md | Instructions an agent needs before touching code: layout, commands, conventions, gotchas. No narrative. |
 | Code comments | Explain why, never what. Delete comments that restate the line. Docstrings only where a contract is not obvious from the signature (e.g. `normalize_url`). |

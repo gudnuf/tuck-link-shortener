@@ -14,6 +14,7 @@ Phase 1 shipped on `main`; every route in PLAN.md §4 is tested. Phase 2 is on t
 ## Repo layout
 
 ```
+flake.nix  flake.lock  dev  # launchers; both run scripts/bootstrap (uv sync, npm ci, build, migrate, serve)
 wrangler.toml             # Worker config: python_workers, assets ./public, D1 binding DB
 pyproject.toml  uv.lock   # Python dev tools (workers-py/pywrangler, ruff, pyright)
 typings/js.pyi            # stub for the Worker-only `js` module
@@ -31,9 +32,12 @@ public/manifest.webmanifest  public/apple-touch-icon.png   # installable web app
 tests/fixtures/contract.html  # frozen UI contract: every state, ids, data-state values
 tests/fixtures/validation.json  # PLAN.md §4 validation table as literal rows
 tests/unit/               # CPython unit tests: in-memory D1, stubbed js/workers
-tests/integration/  tests/e2e/  # real Worker over HTTP; Playwright
+tests/integration/  tests/e2e/  # real Worker over HTTP; Playwright (playwright.config.ts)
+tests/contract-check.mjs  tests/mutations.mjs  tests/mutations.json   # check:contract, test:mutations
 public/_headers           # nosniff for static assets
-PLAN.md  README.md  PRODUCT.md  docs/   # PRODUCT.md: product context for Impeccable
+PLAN.md  README.md  AI_NOTES.md  PRODUCT.md   # PRODUCT.md: product context for Impeccable
+docs/process/             # DECISIONS.md (append-only decision log), STATE.md (how the build ran)
+.github/workflows/        # ci.yml (required checks), nix.yml (nix run smoke test)
 .agents/skills/           # tuck-change (process), writing and design (impeccable) skills for any harness; .claude/skills links here
 .claude/agents/  .codex/agents/   # Impeccable's helper agents, one format per harness
 ```
@@ -78,16 +82,7 @@ npm run test:mutations              # plants each bug in tests/mutations.json in
 
 ## Writing standards
 
-Applies to every doc, comment, commit and PR. Load `.agents/skills/tuck-writing`, then run `.agents/skills/stop-slop` as an editing pass. Codex reads `.agents/skills` directly, Claude Code through the links in `.claude/skills`; other harnesses can read the `SKILL.md` files as plain instructions.
-
-- README.md and AI_NOTES.md are objective and say AI agents wrote the code and docs. No model name. Credit the human only with decisions `docs/process/DECISIONS.md` marks `· human`.
-
-- Every result names its command and short SHA; anything unmeasured is marked `_(pending: what)_`. Never invent results or timings.
-- Say it once: PLAN.md is the plan, README.md is setup/decisions/verification/limits, AI_NOTES.md is AI use. Link instead of repeating.
-- Specific over vague; lead with the point. No throat-clearing, em dashes, emoji or marketing tone.
-- Comments and docstrings explain why, only where the code can't. Commits: imperative subject, body says what and why, no co-author trailers.
-- PR descriptions: "Already verified", "Needs your judgment" (yes/no questions), one decision.
-- No local paths, job ids, secrets, transcripts or private brief text in committed files.
+Every doc, comment, commit and PR follows `.agents/skills/tuck-writing`, then `.agents/skills/stop-slop` as an editing pass. Codex reads `.agents/skills` directly, Claude Code through the links in `.claude/skills`; other harnesses can read the `SKILL.md` files as plain instructions. The rules most often missed: every result cites its command and short SHA or is marked `_(pending: what)_`; no em dashes, emoji, model names or co-author trailers; no local paths or private brief text.
 
 ## Gotchas
 
