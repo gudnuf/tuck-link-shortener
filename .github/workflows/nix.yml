@@ -57,6 +57,17 @@ jobs:
           count() { curl -sf "$base/" | grep -o '<span data-count>[0-9]*' | cut -d'>' -f2; }
 
           start
+          # Ubuntu also supplies a system loader. Check the running binary
+          # uses the flake's glibc so Ubuntu cannot hide a NixOS regression.
+          if [ "$RUNNER_OS" = Linux ]; then
+            for worker in $(pgrep -x workerd); do
+              if grep -E '/nix/store/[^/]+-glibc-[^/]+/lib/ld-linux-' "/proc/$worker/maps"; then
+                nix_loader=1
+                break
+              fi
+            done
+            [ "${nix_loader:-0}" = 1 ] || { cat "$log"; echo "workerd did not use Nix glibc"; exit 1; }
+          fi
           code=$(curl -s -o /dev/null -w '%{http_code}' --data 'url=https://example.com/nix&alias=nixci' "$base/links")
           [ "$code" = 303 ] || { echo "create returned $code"; exit 1; }
           hop=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$base/nixci")

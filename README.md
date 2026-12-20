@@ -11,7 +11,7 @@ Tuck shortens URLs, redirects visitors and counts clicks for each link.
 
 ## Run it
 
-- **Nix with flakes** · Run `nix run github:gudnuf/tuck-link-shortener` from any directory. Tested on Ubuntu and macOS. On NixOS, the Linux launcher can fail at `uv sync` because the system cannot run uv’s prebuilt Python.
+- **Nix with flakes** · Run `nix run github:gudnuf/tuck-link-shortener` from any directory. On Linux, the launcher uses Bubblewrap to supply the loader for Python and workerd without system-wide `nix-ld`. This requires user namespaces. CI runs on Ubuntu and macOS.
 - **From a checkout** · Run `./dev` with uv and Node.js 22 or newer. Use WSL2 on Windows.
 - Both commands install dependencies, build the client, migrate local D1 and start Wrangler at [localhost:8787](http://localhost:8787).
 - Set `TUCK_PORT` to change the port or `TUCK_STATE` to choose a data directory. The default is `~/.local/state/tuck` unless `XDG_STATE_HOME` is set.

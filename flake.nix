@@ -54,8 +54,15 @@
               exec "$dest/scripts/bootstrap" "$@"
             '';
           };
+          # uv's CPython and npm's workerd expect the standard Linux loader.
+          # Give both the same private filesystem layout, including on NixOS.
+          app = if pkgs.stdenv.hostPlatform.isLinux then pkgs.buildFHSEnv {
+            name = "tuck";
+            targetPkgs = p: [ p.zlib ];
+            runScript = "${launch}/bin/tuck";
+          } else launch;
         in
-        { default = { type = "app"; program = "${launch}/bin/tuck"; }; });
+        { default = { type = "app"; program = "${app}/bin/tuck"; }; });
 
       devShells = forAll (pkgs: {
         default = pkgs.mkShell { packages = tools pkgs; shellHook = uvPython pkgs; };
