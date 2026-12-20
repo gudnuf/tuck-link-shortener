@@ -1,21 +1,24 @@
 # Building Tuck with AI
 
-AI agents wrote the code and documentation. The developer used Codex to plan the work and review changes, and Claude Code to coordinate implementation and testing. Skydive tracked the release and coordinated the recording. Tuck makes no AI calls.
+- Codex helped plan the work, review changes and verify the release.
+- Claude Code coordinated implementation and testing. AI agents wrote the code and documentation.
+- Skydive tracked release progress and coordinated the recording. Tuck makes no AI calls.
 
-## The exchange that changed the interface
+## The design decision that mattered most
 
-The developer expected the agents to design a good link shortener with little direction. Trying successive versions exposed problems the tests missed.
+- The developer expected a simple form to need little design direction. Trying successive builds exposed a harder question. What should happen when someone selects a link in the list?
+- The first QR control could display a code. The developer wanted to save it for a presentation, reviewed four mockups and asked whether a separate panel was necessary.
+- The chosen design gives each link a detail page. Selecting a row shows the destination, count and QR image without recording a visit. The arrow opens the short URL and counts the redirect.
+- A [browser test](tests/e2e/share-qr.spec.ts) downloads the PNG and decodes it to verify the exact short URL.
 
-- **Where do I type the alias?** The developer clicked the grey domain expecting to type an alias after the slash. Nothing happened. Revealing the optional field also pushed the list down. The revised form keeps the alias visible and makes the domain part of its label. Clicking either focuses the input.
-- **How do I put this QR code on a slide?** The first QR control could display a code. The developer wanted to save it for a presentation, reviewed four mockups and questioned why a separate panel was needed. The chosen design gives each link a detail page called a ticket. A row opens the ticket, where the user can save the image. Only following the short URL counts a visit. A [browser test](tests/e2e/share-qr.spec.ts) downloads the PNG and decodes it to check the exact URL.
+## Where the developer changed direction
 
-## What else needed direction
+- **Slow saves** · Asking what users would see if saving stalled exposed a missing timeout. The agents added a [ten-second limit](client/app.ts) and a [browser test](tests/e2e/failure.spec.ts). Retrying automatically could duplicate a link if the server saved it before the response was lost.
+- **Scope** · The developer moved an experiment with notes to a separate branch so the submission could focus on shortening, redirecting and counting.
 
-- **Failure handling.** The developer asked what a user would see if saving stalled. That exposed a missing timeout. The agents added a [ten-second limit](client/app.ts) and [tested the timeout](tests/e2e/failure.spec.ts). Tuck leaves retries to the user. The first request might have saved the link even if its response never arrived.
-- **Scope.** The developer moved an experiment with notes out of the submission. That left a single addition to demonstrate, a memorable alias for a link someone needs to type.
+## What AI got wrong
 
-## A mistake caught in review
+- The first Python validator turned `faß` into `fass`, potentially sending a visitor to a different site. An AI reviewer caught the change.
+- The [validator](src/links.py) now uses the Worker’s browser-compatible URL parser. The [validation fixtures](tests/fixtures/validation.json) specify the expected destination independently.
 
-The first Python validator could silently send a visitor to the wrong site. Its hostname encoder turned `faß` into `fass`. An AI reviewer spotted the difference. The [validator](src/links.py) now uses the browser URL parser provided by the Worker, and the [test cases](tests/fixtures/validation.json) give the expected destination explicitly.
-
-See the [decision log](docs/process/DECISIONS.md) and sections 4, 5, 7 and 10 of the session export in `Tuck-session-evidence.zip` for the exchanges and mockups.
+See the [decision log](docs/process/DECISIONS.md) and sections 3, 5, 7 and 10 of the separate session export for the exchanges and mockups.

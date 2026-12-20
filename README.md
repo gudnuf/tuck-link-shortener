@@ -1,71 +1,64 @@
 # Tuck
 
-**Working time** · About five active hours by the developer’s estimate. Planning began around 1:50 pm on December 18, 2026 (Pacific). The app merged at 3:16 pm on December 19. Documentation and video packaging finished around 7:15 pm on the 19th. The elapsed time includes a long afternoon break on the 18th, an overnight break and periods when agents ran unattended.
+- **Working time** · About five active hours by the developer’s estimate. Planning started around 1:50 pm on December 18, 2026 (Pacific). The app merged at 3:16 pm on December 19. Video packaging finished around 7:15 pm.
+- **Breaks** · A long afternoon break on December 18, an overnight break and periods when agents ran unattended.
 
-Tuck turns a long URL into a short link and counts visits. A Python Cloudflare Worker serves HTML and stores the links in D1. The core flow works without JavaScript. htmx and TypeScript add inline feedback and live counts.
+Tuck shortens URLs, redirects visitors and counts clicks for each link.
 
-[Watch the product demo (1:04)](docs/videos/Tuck-Product-Demo-504f429.mp4) · [Try the preview](https://tuck-preview.damiangoodenough1.workers.dev/) · [How AI was used](AI_NOTES.md) · [Commit history](https://github.com/gudnuf/tuck-link-shortener/commits/main/)
-
-**Every destination is public on the preview.** Use a sample URL. For a private test, run a local instance.
+- [Watch the product demo (1:04)](https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@29b1f48c3c0984f7ee9ffd2f204e01bbd0985993/docs/videos/Tuck-Product-Demo-504f429.mp4)
+- [Watch the development video (1:55)](https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@29b1f48c3c0984f7ee9ffd2f204e01bbd0985993/docs/videos/Tuck-Development-504f429.mp4)
+- [Try the preview](https://tuck-preview.damiangoodenough1.workers.dev/) · Everyone can see every destination. Use public URLs only.
 
 ## Run it
 
-With Nix and flakes enabled, run this from any directory.
+- **Nix with flakes** · Run `nix run github:gudnuf/tuck-link-shortener` from any directory. Tested on Ubuntu and macOS. On NixOS, the Linux launcher can fail at `uv sync` because the system cannot run uv’s prebuilt Python.
+- **From a checkout** · Run `./dev` with uv and Node.js 22 or newer. Use WSL2 on Windows.
+- Both commands install dependencies, build the client, migrate local D1 and start Wrangler at [localhost:8787](http://localhost:8787).
+- Set `TUCK_PORT` to change the port or `TUCK_STATE` to choose a data directory. The default is `~/.local/state/tuck` unless `XDG_STATE_HOME` is set.
 
-```sh
-nix run github:gudnuf/tuck-link-shortener
-```
+## Check the core flow
 
-Or run `./dev` from a checkout with uv and Node.js 22 or newer. Both commands install pinned dependencies, build the client, apply local D1 migrations and start Wrangler at [localhost:8787](http://localhost:8787). Set `TUCK_PORT` to change the port. Local state lives in `~/.local/state/tuck` unless you set `TUCK_STATE`. On Windows, use WSL2.
+- **Create** · Shorten `https://example.org/page?source=tuck#intro`. The detail page shows a generated code, the destination, a QR code and zero clicks. You can also paste `example.org/page` and Tuck will add `https://`.
+- **Redirect** · Click the arrow beside the short link. The destination opens in a new tab with the query and fragment intact.
+- **Count** · Return to the list and select Refresh. The count should be one. Opening the detail page again should leave it at one.
+- **List** · Create a second link. Check both destinations, codes and independent counts under [All links](http://localhost:8787/links). Home shows the five newest.
+- **Restart** · Stop Wrangler and rerun the same command with the same state directory. Both links and their counts should survive.
+- **Errors** · Submit `not a url` for a validation message. Visit an unused path such as `/missing-example` for the 404 page.
+- **Optional extra** · Choose an alias such as `/slides` so someone hearing a link aloud can remember it. Leave the field blank for a generated code.
 
-## Try it as a speaker
+## Decisions
 
-**The extra feature is a custom alias.** Someone looking at a slide can remember and type `/slides` when scanning a QR code is inconvenient. Leave the alias blank for a generated code.
-
-1. On a fresh instance, shorten `https://example.org/?talk=design#slides`. The result page, called a ticket, shows the short link, original URL, QR code and zero clicks.
-2. Use the arrow beside the short link to open the destination in a new tab. Return to Tuck, go back to the list and select Refresh. The count should be one. Opening the ticket again leaves it at one.
-3. Create another link with the alias `slides`. Save its QR image for a slide. Try the same alias again to see the conflict message.
-4. Open **All links** at `/links`. Check both codes, destinations and separate counts. The home page shows the five newest links.
-5. Stop the server and start it with the same command and state directory. Both links and counts should survive.
-6. Submit `not a url` to see the validation message. Visit an unused path such as `/missing-example` to see the 404 page.
-
-The product demo shows the same flow with a sample slide served locally. Its QR code points to the recording machine. The preview has its own database.
-
-## What counts as a click?
-
-A GET of a short URL increments its counter and returns a 302 with `Cache-Control: no-store`. The [database update](src/links.py) increments the count and returns the destination in one statement so simultaneous visits cannot overwrite each other. Caching a permanent redirect could bypass the counter on repeat visits.
-
-Link previews and prefetches can count. HEAD requests, unknown codes and ticket views leave counts unchanged. One person can account for several redirects.
+- A Python Cloudflare Worker serves HTML. The core flow works without JavaScript. htmx and TypeScript handle inline feedback and list updates.
+- One [D1 statement](src/links.py) increments the counter and returns the destination. Concurrent requests cannot overwrite each other’s increments.
+- A 302 with `Cache-Control: no-store` keeps repeat visits going through the counter. Previews and prefetches can count. HEAD requests, unknown codes and detail views do not.
 
 ## Test it
 
-From a checkout, run `uv sync --locked && npm ci` once. With Nix, use `nix develop` first.
+[CI at `33bc491`](https://github.com/gudnuf/tuck-link-shortener/pull/11/checks) passed. From a checkout, run `uv sync --locked && npm ci` once. With Nix, enter `nix develop` first.
 
-| What was checked | How to repeat it | Result at [`1ebcc4a`](https://github.com/gudnuf/tuck-link-shortener/pull/9/checks) |
-|---|---|---|
-| Creation, redirect, concurrent counts, invalid URLs and 404s against local D1 | `npm run test:integration` | Passed |
-| Empty, pending, error and success states, keyboard navigation, narrow screens, QR downloads and no-JS flow in Chromium and WebKit | `npm run test:e2e:install && npm run test:e2e` | Passed with browser-specific skips |
-| Whether tests detect deliberately introduced bugs | `npm run test:mutations` | All 21 detected |
-| Types, lint and UI markup | `npm run typecheck && npm run lint && npm run check:contract` | Passed |
-| Create, redirect, stop and restart with saved data | `nix run` via [Nix smoke tests](.github/workflows/nix.yml) | Passed on Ubuntu and macOS |
+- `npm run test:integration` checks creation, redirects, concurrent counts, validation and 404s against local D1.
+- `npm run test:e2e:install && npm run test:e2e` covers form states, keyboard navigation, narrow screens, QR downloads and the no-JavaScript flow in Chromium and WebKit, with browser-specific skips.
+- `npm run test:mutations` checks that tests catch deliberately introduced bugs.
+- `npm run typecheck && npm run lint && npm run check:contract` checks types, lint rules and UI markup.
+- The [Nix smoke tests](.github/workflows/nix.yml) run `nix run .` and verify the link and count after restart on Ubuntu and macOS.
 
-The [test investigation](docs/process/STATE.md#local-submission-checks) explains why the long-URL test now waits for CSS. An earlier WebKit focus failure passed on rerun. Its cause remains unclear. A separate intermittent page error has better logging and has yet to reproduce.
+## Known limits
 
-## Limits and next steps
+- Validation checks URL syntax. It cannot establish whether a site is safe or reachable. The shared list has no accounts or abuse controls.
+- Lists refresh every 15 seconds without a pause control, a gap under WCAG 2.2.2.
+- A physical phone, Firefox and a screen reader remain untested.
+- Without JavaScript, a quick double submit can create two links. Clipboard actions and the share menu require JavaScript.
+- A [WebKit focus failure](docs/process/STATE.md#local-submission-checks) passed on rerun. Its cause remains unclear. A separate intermittent page error has stack logging but has yet to recur.
 
-- The server accepts HTTP and HTTPS destinations after [validation](src/links.py). It cannot tell whether a site is reachable or safe. The shared list has no accounts or abuse controls. Add rate limits and reporting before wider use.
-- Lists refresh every 15 seconds with JavaScript and have no pause control, an accessibility gap under WCAG 2.2.2. Add pause and resume first. As the list grows, load it in pages.
-- Playwright covers desktop browsers and emulates a phone. A physical phone, Firefox and a screen reader remain untested. Check sharing and clipboard fallback on a real phone next.
-- Without JavaScript, users can create links and save the QR image. Clipboard actions and the share menu need JavaScript. A quick double submit without JavaScript can create two links.
+## With more time
 
-### What took longer than expected
+- Sketch the empty, pending, error and saved states together earlier. Repeated UI revisions meant reworking the layout and browser tests together.
+- Run the affected spec while editing. Keep the full browser matrix for merge checks. By the end, even small UI changes took a long time to verify.
+- Add pause and resume, check sharing on a real phone, and add rate limits before wider use.
 
-Trying the first build exposed problems with the alias field. Each later redesign meant changing both the layout and its browser tests. By the end, even small edits took a long time to check. Next time, sketch the empty form, error and saved result together up front, then run the affected browser test during edits and the full suite before merging.
+## Development records
 
-## How it was built
-
-[Development video (1:55)](docs/videos/Tuck-Development-504f429.mp4) · [UI time-lapse (0:18)](docs/videos/Tuck-UI-Timelapse.mp4)
-
-The development edit combines screen recordings, a local replay of the counter test and a time-lapse reconstructed from nine Git revisions. Download the MP4 files from GitHub if your browser does not preview them.
-
-AI agents wrote the code and documentation. The separate `Tuck-session-evidence.zip` contains timestamped session excerpts and design mockups. See the [plan](PLAN.md) and [decision log](docs/process/DECISIONS.md) for details.
+- AI agents wrote the code and documentation. [AI notes](AI_NOTES.md) cover the developer’s decisions and mistakes caught in review.
+- [Commit history](https://github.com/gudnuf/tuck-link-shortener/commits/main/) · [Plan](PLAN.md) · [Decision log](docs/process/DECISIONS.md)
+- The product demo used a local database at `504f429`. Its QR points to the recording machine. Support for bare domains came later.
+- [MP4 files](docs/videos/) · The separate `Tuck-session-evidence.zip` contains timestamped session excerpts and design mockups.
