@@ -41,7 +41,7 @@ Repeated quick use on a wide desktop and on a 360px phone, by touch, keyboard an
 
 - Name: Tuck, with a small original mark (a T with a folded corner) used as the favicon.
 - Personality: precise, quiet, a little playful.
-- Direction "Shorthand" (PLAN.md §3): a steno-pad green ground and blue-black ink in light mode, a green-black ground and pale green ink in dark mode. Cobalt marks only the live action; red is reserved for errors and the mark's folded corner.
+- Direction "Shorthand": a steno-pad green ground and blue-black ink in light mode, a green-black ground and pale green ink in dark mode. Cobalt marks only the live action; red is reserved for errors and the mark's folded corner.
 - No marketing hero, decorative dashboard or fake stats.
 
 ## Evidence on Hand

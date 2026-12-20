@@ -49,7 +49,7 @@ If you changed the left column, update the right one in the same branch.
 | UI markup or states | `tests/fixtures/contract.html`; `PRODUCT.md`; README Known limits |
 | `src/` or `client/` size or structure | AGENTS.md line counts (Conventions) and Repo layout |
 | Commands, scripts, dependencies | AGENTS.md Commands and Stack; README Run it and Test it; `flake.nix`; `uv.lock` or `package-lock.json` |
-| Tests or their results | README results table, refilled from CI on the pushed SHA with the command and short SHA; else `_(pending: what)_` |
+| Tests or their results | README Test it, refilled from CI on the pushed SHA with the command and short SHA; else `_(pending: what)_` |
 | A decision | One line in `docs/process/DECISIONS.md` (below) |
 | How AI was used, or an AI error caught | `AI_NOTES.md` |
 | Process state: lanes, gates, reviews | `docs/process/STATE.md` |
