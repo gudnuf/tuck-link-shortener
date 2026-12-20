@@ -82,7 +82,7 @@ npm run typecheck && npm run lint && npm run check:contract
 
 - Validation checks URL syntax. It cannot establish whether a site is safe or reachable. The shared list has no accounts or abuse controls.
 - Lists refresh every 15 seconds without a pause control, a gap under WCAG 2.2.2.
-- A physical phone, Firefox and a screen reader remain untested.
+- Firefox and screen readers remain untested.
 - Without JavaScript, a quick double submit can create two links. Clipboard actions and the share menu require JavaScript.
 - A [WebKit focus failure](docs/process/STATE.md#local-submission-checks) passed on rerun. Its cause remains unclear. A separate intermittent page error has stack logging but has yet to recur.
 
@@ -90,7 +90,7 @@ npm run typecheck && npm run lint && npm run check:contract
 
 - Sketch the empty, pending, error and saved states together earlier. Repeated UI revisions meant reworking the layout and browser tests together.
 - Run the affected spec while editing. Keep the full browser matrix for merge checks. By the end, even small UI changes took a long time to verify.
-- Add pause and resume, check sharing on a real phone, and add rate limits before wider use.
+- Add pause and resume controls for list updates and rate limits before wider use.
 
 ## Development records
 
