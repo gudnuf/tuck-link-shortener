@@ -45,6 +45,10 @@ export function uniqueUrl(info: TestInfo, base = "https://example.com"): string 
   return `${base}/e2e/${salt}`;
 }
 
+// An alias no other test (or project) takes: the project names differ in length.
+export const uniqueAlias = (info: TestInfo) =>
+  `a${Date.now().toString(36)}${info.workerIndex}${info.project.name.length}`;
+
 // Safari's Tab skips buttons and links unless "Press Tab to highlight each
 // item" is on; Option+Tab reaches every control, as Tab does elsewhere.
 export const tabKey = (page: Page) => (page.context().browser()?.browserType().name() === "webkit" ? "Alt+Tab" : "Tab");
@@ -61,6 +65,33 @@ export const settled = (page: Page) =>
         .map((a) => a.finished.catch(() => {})),
     ),
   );
+
+// Resolves after two animation frames: whatever the last change set off has painted.
+export const frames = (page: Page) =>
+  page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+// The page scrolls no wider than its viewport.
+export const fits = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+
+// A PNG's pixels as RGBA, decoded in a blank page: Tuck's CSP refuses data: images.
+export async function pngPixels(page: Page, png: Buffer) {
+  const blank = await page.context().newPage();
+  const pixels = await blank.evaluate(async (src) => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const ctx = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    return { width: img.width, height: img.height, data: [...ctx.getImageData(0, 0, img.width, img.height).data] };
+  }, `data:image/png;base64,${png.toString("base64")}`);
+  await blank.close();
+  return pixels;
+}
+
+// One pixel of the page, as [r, g, b].
+export const rgbAt = async (page: Page, x: number, y: number) =>
+  (await pngPixels(page, await page.screenshot({ clip: { x, y, width: 1, height: 1 } }))).data.slice(0, 3);
 
 export const field = (page: Page) => page.getByLabel("Long URL");
 export const shorten = (page: Page) => page.getByRole("button", { name: /^(Shorten|Shortening…)$/ });
@@ -102,9 +133,9 @@ export async function seed(page: Page, destination: string, alias = "", origin =
 }
 
 // Server truth, independent of what the page currently shows.
-export async function serverRowsFor(page: Page, destination: string): Promise<number> {
+export async function serverRowsFor(page: Page, destination: string, origin = ""): Promise<number> {
   // /links, the page of every link: the home page shows only the five newest.
-  const res = await page.request.get("/links", { maxRedirects: 0 });
+  const res = await page.request.get(`${origin}/links`, { maxRedirects: 0 });
   expect(res.status()).toBe(200);
   const html = await res.text();
   const escaped = destination.replaceAll("&", "&amp;");

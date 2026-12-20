@@ -1,20 +1,11 @@
 // The home page lists the five newest links and links to /links, the page of
 // every link, newest first. Runs on its own server so the counts are exact.
 import { expect, seed, test } from "./fixtures";
-import { startOwnServer, type OwnServer } from "./own-server";
+import { useOwnServer } from "./own-server";
 
 test.describe.configure({ mode: "serial" });
 
-let tuck: OwnServer;
-
-test.beforeAll(async () => {
-  test.setTimeout(240_000);
-  tuck = await startOwnServer();
-});
-
-test.afterAll(async () => {
-  await tuck?.stop();
-});
+const tuck = useOwnServer();
 
 test("the home page shows the five newest; All links shows every link", async ({ page }) => {
   await page.goto(`${tuck.origin}/`);

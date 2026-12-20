@@ -5,28 +5,19 @@
 // announces; poll ticks are silent. Runs on its own server so "N new links"
 // counts only this file's rows.
 import type { Browser, Page, TestInfo } from "@playwright/test";
-import { expect, field, rowFor, seed, test, uniqueUrl } from "./fixtures";
-import { startOwnServer, type OwnServer } from "./own-server";
+import { expect, field, frames, rowFor, seed, test, uniqueUrl } from "./fixtures";
+import { useOwnServer } from "./own-server";
 
 test.describe.configure({ mode: "serial" });
 
-let tuck: OwnServer;
-
-test.beforeAll(async () => {
-  test.setTimeout(240_000);
-  tuck = await startOwnServer();
-});
-
-test.afterAll(async () => {
-  await tuck?.stop();
-});
+const tuck = useOwnServer();
 
 const TICK = 15_000;
 const rows = (page: Page) => page.locator("#links tbody").getByRole("row");
 const rowIds = (page: Page) => rows(page).evaluateAll((trs) => trs.map((tr) => tr.id));
 
 // Another browser (a second context: separate cookies and storage).
-async function elsewhere(browser: Browser, info: TestInfo) {
+async function elsewhere(browser: Browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
   return {
@@ -36,13 +27,13 @@ async function elsewhere(browser: Browser, info: TestInfo) {
       expect(res.status()).toBe(302);
     },
     close: () => context.close(),
-    info,
   };
 }
 
 async function saved(page: Page, info: TestInfo) {
   return `${tuck.origin}/${await seed(page, uniqueUrl(info), "", tuck.origin)}`;
 }
+
 // Runs first, while this server still has no links.
 test("Refresh on the empty state adds the first row and keeps focus", async ({ page, request }) => {
   await page.goto(`${tuck.origin}/`);
@@ -64,7 +55,7 @@ test("a link created elsewhere appears at the top within one tick; order and foc
   const before = await rowIds(page);
   await field(page).fill("https://example.com/half-typed");
   await field(page).focus();
-  const other = await elsewhere(browser, info);
+  const other = await elsewhere(browser);
   const destination = uniqueUrl(info);
   await other.create(destination);
   await other.close();
@@ -93,7 +84,7 @@ test("a count bumped elsewhere updates in place; focus and scroll stay put", asy
   const focused = await copy.elementHandle();
   const scroll = await page.evaluate(() => scrollY);
 
-  const other = await elsewhere(browser, info);
+  const other = await elsewhere(browser);
   await other.visit(short);
   await other.visit(short);
   await other.close();
@@ -117,7 +108,7 @@ for (const hold of ["focus", "selection"] as const) {
     else await short.evaluate((el) => getSelection()!.selectAllChildren(el));
     const text = (await short.textContent())!;
 
-    const other = await elsewhere(browser, info);
+    const other = await elsewhere(browser);
     await other.create(uniqueUrl(info));
     await other.close();
     await page.clock.fastForward(TICK);
@@ -153,7 +144,7 @@ test("a list request that never answers does not stop the poll", async ({ page, 
   await page.clock.fastForward(TICK);
   await expect.poll(() => held).toBe(true);
 
-  const other = await elsewhere(browser, info);
+  const other = await elsewhere(browser);
   await other.visit(short);
   await other.visit(short);
   await other.close();
@@ -187,7 +178,7 @@ test("no request goes out while the page is hidden; polling resumes when visible
   });
   await setHidden(true);
   for (let i = 0; i < 4; i++) await page.clock.fastForward(TICK);
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+  await frames(page);
   expect(requests, "no requests while hidden").toBe(0);
 
   // Becoming visible refreshes at once (the older return-to-tab behaviour)...
@@ -209,7 +200,7 @@ test("the Refresh button updates the list and announces it, without a reload", a
   await refresh.click();
   await expect(page.locator("#announce")).toHaveText("List updated");
 
-  const other = await elsewhere(browser, info);
+  const other = await elsewhere(browser);
   const a = uniqueUrl(info);
   const b = uniqueUrl(info);
   await other.create(a);

@@ -1,11 +1,12 @@
 // PLAN.md §8 E2E: invalid input, taken alias, alias creation, 404 page.
-import { aliasField, create, expect, field, formError, rowFor, seed, shorten, test, ticketShort, uniqueUrl } from "./fixtures";
+import type { Page } from "@playwright/test";
+import { aliasField, create, expect, field, formError, rowFor, seed, shorten, test, ticketShort, uniqueAlias, uniqueUrl } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
 
-async function oneFormOneList(page: import("@playwright/test").Page) {
+async function oneFormOneList(page: Page) {
   await expect(page.locator("#create-form")).toHaveCount(1);
   await expect(page.locator("#links")).toHaveCount(1);
 }
@@ -61,7 +62,7 @@ test("the fields cannot change while a create is in flight, so a 422 shows what 
 });
 
 test("a taken alias shows a 409 message in place; fixing it opens the new link's ticket", async ({ page }, info) => {
-  const alias = `t${Date.now().toString(36)}${info.workerIndex}${info.project.name.length}`;
+  const alias = uniqueAlias(info);
   const origin = new URL(page.url()).origin;
   await create(page, uniqueUrl(info), alias);
   await expect(page.locator(".ticket .badge")).toHaveText("Created");

@@ -1,8 +1,9 @@
 // Create failures the UI must recover from: a real database failure (503) and
 // a request that never answers (htmx timeout). Each test allows exactly the
 // console messages its failure produces; every other test allows none.
-import { aliasField, expect, field, formError, serverRowsFor, shorten, test, ticketDest, uniqueUrl } from "./fixtures";
-import { startOwnServer, type OwnServer } from "./own-server";
+import type { Route } from "@playwright/test";
+import { aliasField, expect, field, formError, frames, serverRowsFor, shorten, test, ticketDest, uniqueAlias, uniqueUrl } from "./fixtures";
+import { useOwnServer } from "./own-server";
 
 test.describe("database failure (503)", () => {
   test.describe.configure({ mode: "serial" });
@@ -11,14 +12,7 @@ test.describe("database failure (503)", () => {
       /^(Failed to load resource: the server responded with a status of 503 \(Service Unavailable\)|htmx:afterRequest\b.*)$/,
   });
 
-  let tuck: OwnServer;
-  test.beforeAll(async () => {
-    test.setTimeout(240_000);
-    tuck = await startOwnServer();
-  });
-  test.afterAll(async () => {
-    await tuck?.stop();
-  });
+  const tuck = useOwnServer();
 
   test("a 503 swaps in the re-rendered form with the input and a retry message; a retry succeeds", async ({ page }, info) => {
     const destination = uniqueUrl(info);
@@ -46,8 +40,7 @@ test.describe("database failure (503)", () => {
     }
     await shorten(page).click();
     await expect(ticketDest(page)).toHaveText(destination);
-    const res = await page.request.get(`${tuck.origin}/`);
-    expect((await res.text()).split(`title="${destination}"`).length - 1).toBe(1);
+    expect(await serverRowsFor(page, destination, tuck.origin)).toBe(1);
   });
 });
 
@@ -62,7 +55,7 @@ test.describe("request timeout", () => {
     const destination = uniqueUrl(info);
     await page.goto("/");
     // Hold the first POST forever; htmx's own timeout must give the form back.
-    let held: import("@playwright/test").Route | undefined;
+    let held: Route | undefined;
     await page.route("**/links", async (route) => {
       if (route.request().method() === "POST" && !held) {
         held = route;
@@ -99,11 +92,11 @@ test.describe("network failure after a refused alias", () => {
     // WebKit runs a swapped-in autofocus again at its next rendering update,
     // even after focus has moved. Let the error paint first, as a person sees
     // it, or that update can pull focus back from Shorten to the alias.
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+    await frames(page);
 
     await page.route("**/links", (route) =>
       route.request().method() === "POST" ? route.abort() : route.fallback());
-    await aliasField(page).fill(`n${info.workerIndex}${Date.now().toString(36)}`);
+    await aliasField(page).fill(uniqueAlias(info));
     await aliasField(page).press("Enter");
     await expect(formError(page)).toContainText("Could not reach Tuck");
     await expect(aliasField(page)).not.toHaveAttribute("aria-invalid", /.*/);

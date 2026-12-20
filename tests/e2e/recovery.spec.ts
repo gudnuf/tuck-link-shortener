@@ -2,11 +2,9 @@
 // the list read failed, list updates that arrive out of order or race a
 // create, pages without a list, the clipboard fallback, and quiet motion.
 import type { Page, Route } from "@playwright/test";
-import { expect, field, formError, rowFor, seed, settled, shorten, test, ticketDest, uniqueUrl } from "./fixtures";
+import { expect, field, formError, frames, rowFor, seed, settled, shorten, test, ticketDest, uniqueUrl } from "./fixtures";
 
 const SAVE_ERROR = "Tuck could not save that link. Try again.";
-const frames = (page: Page) =>
-  page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
 // The click count a /links fragment holds for one short URL.
 const countIn = (html: string, short: string) =>
   html.match(new RegExp(`href="/links/${short.slice(short.lastIndexOf("/") + 1)}"[\\s\\S]*?<span data-count>(\\d+)</span>`))?.[1];

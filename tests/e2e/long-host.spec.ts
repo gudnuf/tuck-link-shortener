@@ -3,15 +3,13 @@
 // that host (tests/unit/long_host_page.py, also checked by test_views.py) with
 // the real stylesheet and script.
 import { execFileSync } from "node:child_process";
-import type { Locator, Page } from "@playwright/test";
-import { expect, seed, test, uniqueUrl } from "./fixtures";
+import type { Locator } from "@playwright/test";
+import { expect, fits, seed, test, uniqueUrl } from "./fixtures";
 
 const HOST = "tuck-preview.example-account42.workers.dev";
 const html = execFileSync("uv", ["run", "python", "-B", "tests/unit/long_host_page.py"], { encoding: "utf8" });
 
 const box = async (target: Locator) => (await target.boundingBox())!;
-const fits = (page: Page) =>
-  page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 // Width of n characters in the element's own font.
 const chars = (target: Locator, n: number) =>
   target.evaluate((el, n) => {
