@@ -35,7 +35,7 @@ hash_file() {
 # half-finished install never leaves a matching stamp behind. The checkout
 # path is hashed too: a copied tree has a venv that points at the original.
 STAMP=node_modules/.tuck-deps-stamp
-want="$( { hash_file uv.lock package-lock.json pyproject.toml package.json; node --version; uv --version; pwd -P; } | hash_file | cut -c1-64)"
+want="$( { hash_file uv.lock package-lock.json pyproject.toml package.json; node --version; uv --version; echo "${TUCK_NIX_LOADER:-} ${UV_PYTHON:-}"; pwd -P; } | hash_file | cut -c1-64)"
 # TUCK_SKIP_INSTALL=1 uses the installed toolchain as is. The integration
 # test sets it: an `npm ci` there would delete wrangler under the other test
 # files that run at the same time.
@@ -47,7 +47,22 @@ else
   log "uv sync --locked"
   uv sync --locked >&2
   log "npm ci"
-  npm ci --no-audit --no-fund >&2
+  if [ -n "${TUCK_NIX_LOADER:-}" ]; then
+    # workerd's postinstall runs the unpatched Linux binary. Resolve the
+    # platform package directly and patch only this checkout's copy instead.
+    npm ci --ignore-scripts --no-audit --no-fund >&2
+    worker=$(node -p "require('workerd').default")
+    # Pywrangler calls the wheel's uv directly. Its executable can be a
+    # hard link into uv's shared cache, so replace it instead of editing it.
+    for binary in .venv/bin/uv "$worker"; do
+      patchelf --set-interpreter "$TUCK_NIX_LOADER" --output "$binary.nix" "$binary"
+      chmod +x "$binary.nix"
+      mv -f "$binary.nix" "$binary"
+      "$binary" --version >&2
+    done
+  else
+    npm ci --no-audit --no-fund >&2
+  fi
   echo "$want" >"$STAMP"
 fi
 
