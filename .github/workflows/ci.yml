@@ -79,11 +79,13 @@ jobs:
       # The helpers sync the Worker's Python once under a lock, then start
       # pywrangler dev with a temp D1 state on free ports.
       - run: npm run test:integration
-      - id: pw
+      - name: Read the Playwright version
+        id: pw
         run: echo "version=$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)" >>"$GITHUB_OUTPUT"
       # Browsers come from the cache when the Playwright version is unchanged;
       # the install step then only adds the system libraries.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
