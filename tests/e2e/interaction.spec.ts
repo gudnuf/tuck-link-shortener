@@ -1,6 +1,6 @@
 // PLAN.md §3 visual goals and §8 E2E: layout, keyboard, double submit, pending
 // control, failed request recovery, the alias prefix.
-import { aliasField, create, expect, field, formError, serverRowsFor, shorten, tabKey, test, ticketDest, uniqueUrl } from "./fixtures";
+import { aliasField, create, expect, field, fits, formError, serverRowsFor, shorten, tabKey, test, ticketDest, uniqueUrl } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -16,15 +16,12 @@ test("a 2,000-character URL causes no horizontal overflow", async ({ page }, inf
   const long = `${base}/${"a".repeat(2000 - base.length - 1)}`;
   expect(long).toHaveLength(2000);
   await create(page, long);
-  // The ticket text can be present before the browser applies its stylesheet.
-  await page.waitForLoadState("load");
+  // The ticket text shows while the page still loads. app.js drops ?created=1
+  // once it runs, and it runs only after the stylesheet has applied.
+  await expect(page).toHaveURL(/\/links\/[a-km-np-z2-9]{6}$/);
   const stylesheet = page.locator('link[rel="stylesheet"][href="/assets/tuck.css"]');
   expect(await stylesheet.evaluate((link: HTMLLinkElement) => link.sheet !== null)).toBe(true);
-  const overflow = await page.evaluate(() => ({
-    scroll: document.documentElement.scrollWidth,
-    client: document.documentElement.clientWidth,
-  }));
-  expect(overflow.scroll).toBeLessThanOrEqual(overflow.client);
+  expect(await fits(page)).toBe(true);
 });
 
 test("keyboard only: Tab reaches Shorten, Enter opens the ticket with its heading focused", async ({ page }, info) => {
