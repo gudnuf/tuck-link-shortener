@@ -115,7 +115,7 @@ CREATE TABLE links (
 1. Trim surrounding whitespace.
 2. Reject any remaining whitespace or control character.
 3. Parse inside `try/except ValueError`, and read `.port` inside the same `try`.
-4. Require the `http` or `https` scheme. A missing scheme gets "Add https:// to the start".
+4. Require the `http` or `https` scheme. Input with no scheme (`example.com/x`, and `localhost:3000/x`, which a URL parser reads as scheme `localhost`) gets `https://` prepended and goes through every later step as that URL.
 5. Require a hostname whose labels are all non-empty and which contains a dot or is `localhost`.
 6. Reject userinfo (`user:pass@`).
 7. Canonicalize the host with the runtime's WHATWG URL parser, so it is the host a browser visits: UTS-46 IDNA (`faß` becomes `xn--fa-hia`), numeric IPv4 forms (`127.1`, `0x7f.0.0.1`), IPv6 literals, default port dropped. A trailing dot is kept (`example.com.` is its own browser origin) and ignored only when comparing hosts. Reject what that parser refuses (`999.999.999.999`, an IPv6 scope id), and DNS names it accepts but RFC 1035 does not (a label over 63 octets, a name over 253). Percent-encode non-ASCII characters elsewhere, keeping existing `%XX` sequences; the path, query and fragment are otherwise kept exactly as typed. The result must be ASCII and parse again.
@@ -130,8 +130,9 @@ CREATE TABLE links (
 | `https://example.com/你好` | Created as `https://example.com/%E4%BD%A0%E5%A5%BD` |
 | `https://例え.jp/パス` | Created with an `xn--…` host and a percent-encoded path. `Location` is ASCII. |
 | `http://localhost:8788/landing?x=1#y` (local fixture) | Created |
-| `example.com/x`, `localhost:3000/x` | 422 "Add https:// to the start" |
-| `ftp://example.com`, `javascript:alert(1)` | 422 "Use an http or https link" |
+| `example.com/x`, `localhost:3000/x` | Created as `https://example.com/x`, `https://localhost:3000/x` |
+| `localhost:8787/x`, `example/x` | 422 "That link points back to Tuck", 422 "Use a full domain name" (the rules apply after `https://` is prepended) |
+| `ftp://example.com`, `javascript:alert(1)`, `mailto:a@example.com` | 422 "Use an http or https link" |
 | `https://a.com/a\tb`, `https://a.com/a b` | 422 (inner whitespace or control character) |
 | `http://[x`, `https://[broken.example/path` | 422, never 500 |
 | `https://example.com:99999/path`, `https://example.com:abc/path`, `https://example.com:0/path` | 422, never 500 |

@@ -75,7 +75,7 @@ FORM = """<form id="create-form" class="create" action="/links" method="post"
 <label class="field" for="url"><span class="field-label">Long URL</span>
 <input id="url" name="url" type="text" inputmode="url" autocomplete="off"
 autocapitalize="none" autocorrect="off" spellcheck="false"
-placeholder="https://" value="{url}"{url_invalid}></label>
+placeholder="example.com/page" value="{url}"{url_invalid}></label>
 <label class="field" for="alias"><span class="field-label">Alias, optional</span>
 <span class="field-prefix"><bdi>{host}/</bdi></span>\
 <input id="alias" name="alias" type="text" inputmode="text" autocomplete="off"

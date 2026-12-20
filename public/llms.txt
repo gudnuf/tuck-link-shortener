@@ -14,7 +14,7 @@ curl -i -X POST --data-urlencode "url=https://example.com/a/long/path" --data-ur
 ```
 
 - `303` with `Location: /links/<code>?created=1`: created. The short link is `https://tuck.example/<code>`.
-- `url`: an `http` or `https` link that does not point back to Tuck, 2048 characters or fewer after normalization (the host in ASCII form, other non-ASCII characters percent-encoded).
+- `url`: an `http` or `https` link that does not point back to Tuck, 2048 characters or fewer after normalization (the host in ASCII form, other non-ASCII characters percent-encoded). A link with no scheme, such as `example.com/page`, is stored as `https://example.com/page`.
 - `alias`: 3 to 32 ASCII letters, digits or hyphens, starting and ending with a letter or digit, stored lowercased. Without it, Tuck picks a random six-character code.
 - `422`: the URL or alias is invalid. The HTML page states the rule in the element with `id="form-error"`.
 - `409`: the alias is taken or reserved.

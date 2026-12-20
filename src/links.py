@@ -112,18 +112,19 @@ def normalize_url(raw: str, *, own_origin: str) -> str:
     """
     s = raw.strip()
     if not s:
-        raise Rejected("Paste a link that starts with https://.")
+        raise Rejected("Paste a link, like example.com/page.")
     if any(c.isspace() or ord(c) < 0x20 or 0x7F <= ord(c) < 0xA0 for c in s):
         raise Rejected("Remove spaces and control characters from the link.")
     try:
         parts = urlsplit(s)
+        if not parts.scheme or (HOSTLIKE.match(s) and "://" not in s):
+            s = f"https://{s}"
+            parts = urlsplit(s)
         # Reading .port raises on a malformed port; port 0 reaches no server.
         if parts.port == 0:
             raise ValueError("port 0")
     except ValueError:
         raise Rejected("Use a link like https://example.com/page.") from None
-    if not parts.scheme or (HOSTLIKE.match(s) and "://" not in s):
-        raise Rejected("Add https:// to the start of the link.")
     if parts.scheme not in PORTS:
         raise Rejected("Use an http or https link.")
     if not s[len(parts.scheme) + 1 :].startswith("//"):

@@ -236,3 +236,4 @@ Format: time · decision · why · who decided · alternatives rejected.
 
 - 15:28 · Wait for ticket load before measuring overflow. Keep the WebKit focus checks unchanged. · Only the overflow reproduced locally, before CSS loaded. Both checks detected broken styles. · lead
 - 18:58 · Report about five hours of active work separately from elapsed time. · The developer estimated the hours and identified repeated UI changes and slow test feedback as the main costs. · human
+- 19:16 · Accept a link without a scheme as https · users should not have to type https:// · human

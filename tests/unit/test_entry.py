@@ -271,11 +271,11 @@ class Outages(unittest.TestCase):
 
     def test_an_invalid_post_keeps_both_fields_and_its_message(self):
         db = FakeDB(fail={"list"})
-        res = post(db, "url=example.com%2Fx&alias=My-Alias", {})
+        res = post(db, "url=example%2Fx&alias=My-Alias", {})
         self.assertEqual(res.status, 422)
-        self.assertIn('value="example.com/x"', res.body)
+        self.assertIn('value="example/x"', res.body)
         self.assertIn('value="My-Alias"', res.body)
-        self.assertIn("Add https:// to the start of the link.", res.body)
+        self.assertIn("Use a full domain name, like example.com.", res.body)
         self.assertEqual(links_state(res.body), "unavailable")
 
     def test_a_failed_save_page_still_has_the_list_container(self):
@@ -303,7 +303,7 @@ class Outages(unittest.TestCase):
                       'saving your link. Try again.</div>', res.body)
 
     def test_an_invalid_htmx_post_announces_nothing_out_of_band(self):
-        res = post(FakeDB(), "url=example.com&alias=", HX)
+        res = post(FakeDB(), "url=example&alias=", HX)
         self.assertEqual(res.status, 422)
         self.assertNotIn("hx-swap-oob", res.body)
         self.assertNotIn('aria-describedby="form-error" autofocus>Shorten', res.body)

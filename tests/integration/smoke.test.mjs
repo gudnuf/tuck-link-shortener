@@ -165,11 +165,11 @@ describe("htmx create", () => {
   });
 
   test("422 and 409 answer the form alone, for htmx to swap in place", async () => {
-    const invalid = await c.post({ url: "example.com/x" }, { "hx-request": "true" });
+    const invalid = await c.post({ url: "example/x" }, { "hx-request": "true" });
     assert.equal(invalid.status, 422);
     assert.equal(invalid.headers.get("hx-retarget"), null);
     assert.match(invalid.body, /^<form id="create-form"/);
-    assert.equal(formErrorText(invalid.body), "Add https:// to the start of the link.");
+    assert.equal(formErrorText(invalid.body), "Use a full domain name, like example.com.");
     await c.create("https://example.com/first-owner", "htmx-taken");
     const taken = await c.post({ url: "https://example.com/second", alias: "htmx-taken" }, { "hx-request": "true" });
     assert.equal(taken.status, 409);
@@ -515,7 +515,7 @@ describe("security headers", () => {
     await c.request(`/links/${await c.create("https://example.com/ticket-headers")}`),
     await c.request("/"),
     await c.request("/nope42"),
-    await c.post({ url: "example.com" }),
+    await c.post({ url: "example" }),
     await c.post({ url: "https://example.com/headers", alias: "links" }, { "hx-request": "true" }),
   ];
 
