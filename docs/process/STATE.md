@@ -105,7 +105,7 @@ The human asked for all their feedback and UI polish in Phase 1, the docs rewrit
 
 [PR #8](https://github.com/gudnuf/tuck-link-shortener/pull/8) merged into main on December 19 at 15:16 PST. The reviewed head `f5eb707` and merge `504f429` have the same Git tree. The separate [release log](https://github.com/gudnuf/tuck-link-shortener/commit/0c254442d038dd2b019311e0c7e8e2c41a13f0fe) on `phase-1/polish` records the preview deployment. Phase 2 remains separate in PR #4.
 
-The deployment used a clean checkout of main. The preview CSS and compiled JavaScript matched the release build. The product demo used a fresh local database and a local destination assembled from the design mockups. The [README](../../README.md) names the recording and session evidence files.
+The deployment used a clean checkout of main. The preview CSS and compiled JavaScript matched the release build. The first recording used a gallery of design mockups. The final product demo uses a fresh local database and redirects to a sample presentation slide. Both recordings used the same app revision. The [README](../../README.md) names the recording and session evidence files.
 
 ## Local submission checks
 

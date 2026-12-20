@@ -1,6 +1,6 @@
 # Tuck
 
-**Working time** · About five active hours by the developer’s estimate. Planning began around 1:50 pm on December 18, 2026 (Pacific). The app merged at 3:16 pm on December 19. The final documentation pass began around 7 pm on the 19th. The elapsed time includes a long afternoon break on the 18th, an overnight break and periods when agents ran unattended.
+**Working time** · About five active hours by the developer’s estimate. Planning began around 1:50 pm on December 18, 2026 (Pacific). The app merged at 3:16 pm on December 19. The submission edits finished around 7:10 pm on the 19th. The elapsed time includes a long afternoon break on the 18th, an overnight break and periods when agents ran unattended.
 
 Tuck turns a long URL into a short link and counts visits. A Python Cloudflare Worker serves HTML and stores the links in D1. The core flow works without JavaScript. htmx and TypeScript add inline feedback and live counts.
 
@@ -55,7 +55,7 @@ The [test investigation](docs/process/STATE.md#local-submission-checks) explains
 
 - The server accepts HTTP and HTTPS destinations after [validation](src/links.py). It cannot tell whether a site is reachable or safe. The shared list has no accounts or abuse controls. Add rate limits and reporting before wider use.
 - Lists refresh every 15 seconds with JavaScript and have no pause control, an accessibility gap under WCAG 2.2.2. Add pause and resume first. As the list grows, load it in pages.
-- The browser tests emulate a phone. A physical phone, Firefox and a screen reader remain untested. Check sharing and clipboard fallback on a real phone next.
+- Playwright covers desktop browsers and emulates a phone. A physical phone, Firefox and a screen reader remain untested. Check sharing and clipboard fallback on a real phone next.
 - Without JavaScript, users can create links and save the QR image. Clipboard actions and the share menu need JavaScript. A quick double submit without JavaScript can create two links.
 
 ### What took longer than expected
