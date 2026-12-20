@@ -1,13 +1,26 @@
-# Tuck
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/tuck-dark.png">
+    <img src="docs/images/tuck-light.png" width="166" alt="Tuck">
+  </picture>
+</h1>
 
-- **Working time** · About five active hours by the developer’s estimate. Planning started around 1:50 pm on December 18, 2026 (Pacific). The app merged at 3:16 pm on December 19. Video packaging finished around 7:15 pm.
+<p align="center">
+  Shorten a URL, share it and see how many times it was opened.
+</p>
+
+<p align="center">
+  <a href="https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@29b1f48c3c0984f7ee9ffd2f204e01bbd0985993/docs/videos/Tuck-Product-Demo-504f429.mp4"><strong>Watch the demo (1:04)</strong></a>
+  &nbsp; · &nbsp; <a href="https://tuck-preview.damiangoodenough1.workers.dev/">Try Tuck</a>
+  &nbsp; · &nbsp; <a href="#run-it">Run locally</a>
+  &nbsp; · &nbsp; <a href="https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@29b1f48c3c0984f7ee9ffd2f204e01bbd0985993/docs/videos/Tuck-Development-504f429.mp4">How it was built (1:55)</a>
+</p>
+
+[![Tuck’s desktop form and recent links in light mode beside a mobile detail page with four clicks and a QR code in dark mode](docs/images/tuck.png)](https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@29b1f48c3c0984f7ee9ffd2f204e01bbd0985993/docs/videos/Tuck-Product-Demo-504f429.mp4)
+
+- **Public preview** · Everyone can see every destination. Use public URLs only.
+- **Working time** · About five active hours by the developer’s estimate. Planning began around 1:50 pm on December 18, 2026 (Pacific). The app merged at 3:16 pm on December 19. Video packaging finished around 7:15 pm.
 - **Breaks** · A long afternoon break on December 18, an overnight break and periods when agents ran unattended.
-
-Tuck shortens URLs, redirects visitors and counts clicks for each link.
-
-- [Watch the product demo (1:04)](https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@29b1f48c3c0984f7ee9ffd2f204e01bbd0985993/docs/videos/Tuck-Product-Demo-504f429.mp4)
-- [Watch the development video (1:55)](https://cdn.jsdelivr.net/gh/gudnuf/tuck-link-shortener@29b1f48c3c0984f7ee9ffd2f204e01bbd0985993/docs/videos/Tuck-Development-504f429.mp4)
-- [Try the preview](https://tuck-preview.damiangoodenough1.workers.dev/) · Everyone can see every destination. Use public URLs only.
 
 ## Run it
 
